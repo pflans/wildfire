@@ -206,7 +206,7 @@ def test_index_score_breakdown_rows_link_to_findings_and_scores_sections(client)
 @patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_index_shows_zones_map_image_above_overall_risk_table(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+def test_index_shows_zones_map_image_in_reference_map_gallery(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -224,11 +224,12 @@ def test_index_shows_zones_map_image_above_overall_risk_table(mock_geometry, moc
     resp = client.get("/")
     text = resp.data.decode()
 
-    overall_risk_idx = text.index("Overall Risk")
-    zones_map_idx = text.index("/static/generated/zones_map.png", overall_risk_idx)
-    table_idx = text.index("<table>", overall_risk_idx)
+    reference_map_idx = text.index("Reference Map and Locations of Concern")
+    property_info_idx = text.index("Property Info")
+    zones_map_idx = text.index("/static/generated/zones_map.png", reference_map_idx)
 
-    assert overall_risk_idx < zones_map_idx < table_idx
+    assert reference_map_idx < zones_map_idx < property_info_idx
+    assert "Defensible Space Zones" in text
 
 
 @patch("app.arcgis_client.fetch_all_features")
