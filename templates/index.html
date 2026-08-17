@@ -481,12 +481,20 @@
           </div>
         </div>
 
-        {% if report.map_image_url %}
+        {% if report.map_image_url or report.elevation_image_url %}
           <div class="gallery">
-            <figure>
-              <img src="{{ report.map_image_url }}" alt="Map of parcel and building outline">
-              <figcaption>Parcel &amp; footprint outline - Satellite</figcaption>
-            </figure>
+            {% if report.map_image_url %}
+              <figure>
+                <img src="{{ report.map_image_url }}" alt="Map of parcel and building outline">
+                <figcaption>Parcel &amp; footprint outline - Satellite</figcaption>
+              </figure>
+            {% endif %}
+            {% if report.elevation_image_url %}
+              <figure>
+                <img src="{{ report.elevation_image_url }}" alt="Hillshade and elevation contours of parcel and building outline">
+                <figcaption>Parcel &amp; footprint outline - Elevation &amp; terrain</figcaption>
+              </figure>
+            {% endif %}
           </div>
         {% endif %}
       {% else %}
