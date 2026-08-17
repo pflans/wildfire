@@ -26,7 +26,11 @@ METERS_PER_MILE = 1609.344
 GENERATED_DIR = "static/generated"
 MAP_IMAGE_FILENAME = "map.png"
 ELEVATION_IMAGE_FILENAME = "elevation.png"
+ZONES_MAP_IMAGE_FILENAME = "zones_map.png"
 STREETVIEW_IMAGE_FILENAME = "streetview.jpg"
+
+FEET_PER_METER = 3.28084
+ZONE_DISTANCES_FT = [100, 30, 5]  # outermost to innermost, matches mapping.ZONE_COLORS order
 os.makedirs(GENERATED_DIR, exist_ok=True)
 
 EXPORT_DIR = "export"
@@ -378,6 +382,7 @@ def _copy_report_images(report):
     for url_key, filename in (
         ("map_image_url", MAP_IMAGE_FILENAME),
         ("elevation_image_url", ELEVATION_IMAGE_FILENAME),
+        ("zones_map_image_url", ZONES_MAP_IMAGE_FILENAME),
         ("streetview_image_url", STREETVIEW_IMAGE_FILENAME),
     ):
         dest = _export_image_path(filename)
@@ -406,6 +411,12 @@ def _build_report_view(report_row):
             url_for("static", filename=report_row["elevation_image_path"]) + f"?t={cache_bust}"
         )
 
+    zones_map_image_url = None
+    if report_row["zones_map_image_path"]:
+        zones_map_image_url = (
+            url_for("static", filename=report_row["zones_map_image_path"]) + f"?t={cache_bust}"
+        )
+
     streetview_image_url = None
     if report_row["streetview_status"] == "OK" and report_row["streetview_image_path"]:
         streetview_image_url = (
@@ -417,6 +428,7 @@ def _build_report_view(report_row):
         "building_sqft": report_row["building_sqft"],
         "map_image_url": map_image_url,
         "elevation_image_url": elevation_image_url,
+        "zones_map_image_url": zones_map_image_url,
         "streetview_image_url": streetview_image_url,
         "streetview_status": report_row["streetview_status"],
         "generated_at": report_row["generated_at"],
@@ -596,6 +608,25 @@ def generate_report():
     except Exception as exc:
         notes.append(f"elevation image failed: {exc}")
 
+    zones_map_image_path = None
+    if building is not None:
+        try:
+            zone_geometries = [
+                geometry.buffer_polygon_m(building["geometry"], distance_ft / FEET_PER_METER)
+                for distance_ft in ZONE_DISTANCES_FT
+            ]
+            image_bytes = mapping.fetch_zones_map_image(
+                parcel["geometry"],
+                building["geometry"],
+                zone_geometries,
+                config.AZURE_MAPS_KEY,
+            )
+            with open(_generated_file_path(ZONES_MAP_IMAGE_FILENAME), "wb") as f:
+                f.write(image_bytes)
+            zones_map_image_path = _static_relative_path(ZONES_MAP_IMAGE_FILENAME)
+        except Exception as exc:
+            notes.append(f"zones map failed: {exc}")
+
     streetview_image_path = None
     streetview_status = None
     try:
@@ -619,6 +650,7 @@ def generate_report():
         building_sqft=building_sqft,
         map_image_path=map_image_path,
         elevation_image_path=elevation_image_path,
+        zones_map_image_path=zones_map_image_path,
         streetview_image_path=streetview_image_path,
         streetview_status=streetview_status,
         generated_at=generated_at,

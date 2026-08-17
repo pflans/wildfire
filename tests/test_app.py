@@ -231,6 +231,9 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevatio
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
     mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_mapping.fetch_zones_map_image.return_value = b"fake-zones-map-bytes"
+    zone_geometries = [{"type": "Polygon", "coordinates": [[[0, 0]]]}] * 3
+    mock_geometry.buffer_polygon_m.side_effect = zone_geometries
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -243,12 +246,16 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevatio
     assert report["building_sqft"] == 2781.6
     assert report["streetview_status"] == "OK"
     assert report["elevation_image_path"] is not None
+    assert report["zones_map_image_path"] is not None
     map_path = app_module.GENERATED_DIR + "/" + app_module.MAP_IMAGE_FILENAME
     with open(map_path, "rb") as f:
         assert f.read() == b"fake-map-bytes"
     elevation_path = app_module.GENERATED_DIR + "/" + app_module.ELEVATION_IMAGE_FILENAME
     with open(elevation_path, "rb") as f:
         assert f.read() == b"fake-elevation-bytes"
+    zones_map_path = app_module.GENERATED_DIR + "/" + app_module.ZONES_MAP_IMAGE_FILENAME
+    with open(zones_map_path, "rb") as f:
+        assert f.read() == b"fake-zones-map-bytes"
     streetview_path = app_module.GENERATED_DIR + "/" + app_module.STREETVIEW_IMAGE_FILENAME
     with open(streetview_path, "rb") as f:
         assert f.read() == b"fake-streetview-bytes"
@@ -256,6 +263,9 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevatio
         parcel["geometry"], building["geometry"], config.GPXZ_API_KEY,
         resolution_m=config.GPXZ_RESOLUTION_M, pad_m=config.GPXZ_PAD_M,
         contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
+    )
+    mock_mapping.fetch_zones_map_image.assert_called_once_with(
+        parcel["geometry"], building["geometry"], zone_geometries, config.AZURE_MAPS_KEY,
     )
 
 
@@ -285,6 +295,59 @@ def test_generate_report_elevation_image_failure_is_non_fatal(mock_geometry, moc
     assert report is not None
     assert report["elevation_image_path"] is None
     assert report["map_image_path"] is not None  # other steps still succeeded
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_generate_report_zones_map_failure_is_non_fatal(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = building
+    mock_geometry.acres.return_value = 0.56
+    mock_geometry.square_feet.return_value = 2781.6
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_mapping.fetch_zones_map_image.side_effect = RuntimeError("Azure Maps 401: invalid key")
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = True
+
+    resp = client.post("/generate-report", follow_redirects=True)
+
+    assert resp.status_code == 200
+    assert b"zones map failed" in resp.data
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    assert report is not None
+    assert report["zones_map_image_path"] is None
+    assert report["map_image_path"] is not None  # other steps still succeeded
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_generate_report_zones_map_skipped_when_no_building(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = None
+    mock_geometry.acres.return_value = 0.56
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = True
+
+    resp = client.post("/generate-report", follow_redirects=True)
+
+    assert resp.status_code == 200
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    assert report["zones_map_image_path"] is None
+    mock_mapping.fetch_zones_map_image.assert_not_called()
 
 
 @patch("app.streetview")
@@ -1131,6 +1194,7 @@ def test_copy_report_images_does_not_mutate_input_dict(tmp_path, monkeypatch):
     report = {
         "map_image_url": "/static/generated/map.png?t=x",
         "elevation_image_url": None,
+        "zones_map_image_url": None,
         "streetview_image_url": None,
         "parcel_acres": 0.56,
     }
