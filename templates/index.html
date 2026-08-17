@@ -197,6 +197,17 @@
       color: var(--ink-soft);
       width: 55%;
     }
+    td.field a {
+      color: inherit;
+      text-decoration: none;
+      border-bottom: 1px dotted var(--ink-soft);
+      transition: color 120ms ease, border-color 120ms ease;
+    }
+    td.field a:hover,
+    td.field a:focus-visible {
+      color: var(--ember);
+      border-bottom-color: var(--ember);
+    }
     td.value {
       font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
       font-variant-numeric: tabular-nums;

@@ -12,7 +12,7 @@ ZONE_COLORS = ["2E7D32", "F2C200", "D32F2F"]  # green, yellow, red
 
 DEFAULT_ZOOM = 18
 DEFAULT_SIZE = 800
-ZONES_ZOOM = 17
+ZONES_ZOOM = 19
 
 
 def _polygon_path_param(geometry_dict, style):
