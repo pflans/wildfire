@@ -133,12 +133,12 @@
 
     .gallery {
       display: flex;
+      flex-direction: column;
       gap: 1rem;
       margin-bottom: 1.5rem;
     }
     .gallery figure {
       margin: 0;
-      flex: 1;
     }
     .gallery img {
       display: block;
@@ -518,6 +518,10 @@
           <h3 class="subheading">Overall Risk</h3>
           <p class="body-text">The home appears to be at <strong>{{ risk_rate }} risk</strong> of ignition in the event of a wildfire with an <strong>overall ignition vulnerability rating of {{ total_score if total_score is not none else "—" }}.</strong></p>
           <p class="body-text">The property benefits from a well-maintained roof and favorable conditions within the site access and extended zone areas. Areas for improvement are concentrated within the immediate and intermediate ignition zones: combustible bark mulch and landscaping vegetation within five feet of the structure, along with dense vegetation, tree crowns lacking adequate spacing, and standing dead or declining trees between five and thirty feet of the home.</p>
+
+          {% if report and report.zones_map_image_url %}
+            <img class="full-width-image" src="{{ report.zones_map_image_url }}" alt="Satellite view of the parcel and structure with Zone 1 (0-5 ft, red), Zone 2 (5-30 ft, yellow), and Zone 3 (30-100 ft, green) defensible space rings overlaid">
+          {% endif %}
 
           <table>
             <tbody>

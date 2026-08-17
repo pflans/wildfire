@@ -182,6 +182,36 @@ def test_index_shows_assessment_results_score_breakdown(client):
     assert "High (30+)" in section_html
 
 
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_index_shows_zones_map_image_above_overall_risk_table(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = building
+    mock_geometry.acres.return_value = 0.56
+    mock_geometry.square_feet.return_value = 2781.6
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_mapping.fetch_zones_map_image.return_value = b"fake-zones-map-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = True
+    client.post("/generate-report")
+
+    resp = client.get("/")
+    text = resp.data.decode()
+
+    overall_risk_idx = text.index("Overall Risk")
+    zones_map_idx = text.index("/static/generated/zones_map.png", overall_risk_idx)
+    table_idx = text.index("<table>", overall_risk_idx)
+
+    assert overall_risk_idx < zones_map_idx < table_idx
+
+
 @patch("app.arcgis_client.fetch_all_features")
 @patch("app.arcgis_client.get_access_token")
 def test_sync_success_flashes_message_and_upserts(mock_get_token, mock_fetch, client):
