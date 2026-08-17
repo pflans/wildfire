@@ -343,6 +343,14 @@
       margin-bottom: 1rem;
     }
 
+    .zones-map-image {
+      display: block;
+      width: 100%;
+      max-width: 3.5in;
+      margin: 0 auto 1rem;
+      border: 1pt solid var(--line);
+    }
+
     .purpose-section, .education-section, .checklist-section, .conclusion-section {
       break-before: page;
       page-break-before: always;
@@ -531,7 +539,7 @@
           <p class="body-text">The property benefits from a well-maintained roof and favorable conditions within the site access and extended zone areas. Areas for improvement are concentrated within the immediate and intermediate ignition zones: combustible bark mulch and landscaping vegetation within five feet of the structure, along with dense vegetation, tree crowns lacking adequate spacing, and standing dead or declining trees between five and thirty feet of the home.</p>
 
           {% if report and report.zones_map_image_url %}
-            <img class="full-width-image" src="{{ report.zones_map_image_url }}" alt="Satellite view of the parcel and structure with Zone 1 (0-5 ft, red), Zone 2 (5-30 ft, yellow), and Zone 3 (30-100 ft, green) defensible space rings overlaid">
+            <img class="zones-map-image" src="{{ report.zones_map_image_url }}" alt="Satellite view of the parcel and structure with Zone 1 (0-5 ft, red), Zone 2 (5-30 ft, yellow), and Zone 3 (30-100 ft, green) defensible space rings overlaid">
           {% endif %}
 
           <table>
