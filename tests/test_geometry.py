@@ -120,3 +120,37 @@ def test_nearest_point_m_picks_closest_point():
 
 def test_nearest_point_m_returns_none_for_empty_list():
     assert geometry.nearest_point_m(40.7, -111.6, []) is None
+
+
+def test_buffer_polygon_m_expands_bbox_by_distance():
+    geom = _square_feature(1, -111.6, 40.7, 0.0001)["geometry"]
+
+    buffered = geometry.buffer_polygon_m(geom, 30.48)  # 100 ft
+
+    orig_lons = [pt[0] for pt in geom["coordinates"][0]]
+    orig_lats = [pt[1] for pt in geom["coordinates"][0]]
+    buf_lons = [pt[0] for pt in buffered["coordinates"][0]]
+    buf_lats = [pt[1] for pt in buffered["coordinates"][0]]
+
+    assert min(buf_lons) < min(orig_lons)
+    assert max(buf_lons) > max(orig_lons)
+    assert min(buf_lats) < min(orig_lats)
+    assert max(buf_lats) > max(orig_lats)
+
+
+def test_buffer_polygon_m_area_scales_with_distance():
+    geom = _square_feature(1, -111.6, 40.7, 0.0001)["geometry"]
+
+    small_buffer = geometry.buffer_polygon_m(geom, 5)
+    large_buffer = geometry.buffer_polygon_m(geom, 50)
+
+    assert geometry.polygon_area_m2(large_buffer) > geometry.polygon_area_m2(small_buffer)
+
+
+def test_buffer_polygon_m_returns_polygon_geometry_dict():
+    geom = _square_feature(1, -111.6, 40.7, 0.0001)["geometry"]
+
+    buffered = geometry.buffer_polygon_m(geom, 10)
+
+    assert buffered["type"] == "Polygon"
+    assert len(buffered["coordinates"][0]) > 3

@@ -1,13 +1,15 @@
 import json
+import math
 
 from pyproj import Geod
 from shapely.geometry import Point, shape
-from shapely.ops import nearest_points
+from shapely.ops import nearest_points, transform
 
 _GEOD = Geod(ellps="WGS84")
 
 METERS_PER_ACRE = 4046.8564224
 METERS_PER_SQUARE_FOOT = 0.09290304
+METERS_PER_DEGREE_LAT = 111_320
 
 
 def _load_features(geojson_path):
@@ -83,6 +85,24 @@ def nearest_point_m(lat, lon, points):
     if best is None:
         return None
     return best_distance, best
+
+
+def buffer_polygon_m(geometry_dict, distance_m):
+    """Buffer a GeoJSON polygon outward by distance_m meters, using a local
+    equirectangular approximation centered on the polygon (accurate enough at
+    the scale of a single property). Returns a new Polygon geometry dict."""
+    polygon = shape(geometry_dict)
+    center_lon, center_lat = polygon.centroid.x, polygon.centroid.y
+    lon_scale = METERS_PER_DEGREE_LAT * math.cos(math.radians(center_lat))
+    lat_scale = METERS_PER_DEGREE_LAT
+
+    to_local = lambda lon, lat: ((lon - center_lon) * lon_scale, (lat - center_lat) * lat_scale)
+    to_lonlat = lambda x, y: (x / lon_scale + center_lon, y / lat_scale + center_lat)
+
+    local_polygon = transform(to_local, polygon)
+    buffered_local = local_polygon.buffer(distance_m)
+    buffered = transform(to_lonlat, buffered_local)
+    return {"type": "Polygon", "coordinates": [list(buffered.exterior.coords)]}
 
 
 def polygon_area_m2(geometry_dict):
