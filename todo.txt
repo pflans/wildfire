@@ -1,0 +1,3 @@
+- Generate a map with parcel outlined, building footprint outlined, and building footprint size calculated
+- Get streetview photo of the front of house
+- Get parcel size (Acres)

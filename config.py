@@ -1,0 +1,34 @@
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ARCGIS_TOKEN_URL = "https://www.arcgis.com/sharing/rest/oauth2/token"
+
+ARCGIS_CLIENT_ID = os.environ["ARCGIS_CLIENT_ID"]
+ARCGIS_CLIENT_SECRET = os.environ["ARCGIS_CLIENT_SECRET"]
+ARCGIS_FEATURE_LAYER_URL = os.environ["ARCGIS_FEATURE_LAYER_URL"]
+FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
+DATABASE = os.environ.get("DATABASE", "wildfire.db")
+
+AZURE_MAPS_KEY = os.environ["AZURE_MAPS_KEY"]
+GOOGLE_MAPS_KEY = os.environ["GOOGLE_MAPS_KEY"]
+GPXZ_API_KEY = os.environ["GPXZ_API_KEY"]
+GPXZ_RESOLUTION_M = float(os.environ.get("GPXZ_RESOLUTION_M", "1"))
+GPXZ_PAD_M = float(os.environ.get("GPXZ_PAD_M", "15"))
+GPXZ_CONTOUR_INTERVAL_FT = float(os.environ.get("GPXZ_CONTOUR_INTERVAL_FT", "5"))
+PARCELS_GEOJSON_PATH = os.environ.get(
+    "PARCELS_GEOJSON_PATH", "data/Parcels_Summit_County-1708208589039504075.geojson"
+)
+BUILDING_FOOTPRINTS_PATH = os.environ.get(
+    "BUILDING_FOOTPRINTS_PATH", "data/building_footprints_extract.geojson"
+)
+WUI_LAYER_URL = os.environ.get(
+    "WUI_LAYER_URL",
+    "https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_High_Risk_WUI_Properties/FeatureServer/1",
+)
+FIRE_STATIONS_LAYER_URL = os.environ.get(
+    "FIRE_STATIONS_LAYER_URL",
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/FireStations/FeatureServer/0",
+)

@@ -1,0 +1,10 @@
+.env
+*.db
+__pycache__/
+venv/
+.pytest_cache/
+data/*.geojson
+!data/building_footprints_extract.geojson
+data/*.zip
+static/generated/
+export/

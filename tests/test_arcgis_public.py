@@ -1,0 +1,89 @@
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+import arcgis_public
+
+
+def _mock_response(json_data):
+    resp = MagicMock()
+    resp.json.return_value = json_data
+    return resp
+
+
+@patch("arcgis_public.requests.get")
+def test_point_intersects_layer_returns_true_when_features_present(mock_get):
+    mock_get.return_value = _mock_response({"features": [{"attributes": {"FID": 285, "Id": 0}}]})
+
+    result = arcgis_public.point_intersects_layer(40.7, -111.6, "https://example.com/FeatureServer/1")
+
+    assert result is True
+
+
+@patch("arcgis_public.requests.get")
+def test_point_intersects_layer_returns_false_when_no_features(mock_get):
+    mock_get.return_value = _mock_response({"features": []})
+
+    result = arcgis_public.point_intersects_layer(40.7, -111.6, "https://example.com/FeatureServer/1")
+
+    assert result is False
+
+
+@patch("arcgis_public.requests.get")
+def test_point_intersects_layer_raises_on_error_response(mock_get):
+    mock_get.return_value = _mock_response({"error": {"message": "Invalid layer"}})
+
+    with pytest.raises(RuntimeError, match="Invalid layer"):
+        arcgis_public.point_intersects_layer(40.7, -111.6, "https://example.com/FeatureServer/1")
+
+
+@patch("arcgis_public.requests.get")
+def test_point_intersects_layer_sends_correct_query_params(mock_get):
+    mock_get.return_value = _mock_response({"features": []})
+    lat, lon = 40.743337980327205, -111.60892606823687
+
+    arcgis_public.point_intersects_layer(lat, lon, "https://example.com/FeatureServer/1")
+
+    args, kwargs = mock_get.call_args
+    assert args[0] == "https://example.com/FeatureServer/1/query"
+    params = kwargs["params"]
+    assert params["geometry"] == f"{lon},{lat}"
+    assert params["geometryType"] == "esriGeometryPoint"
+    assert params["inSR"] == 4326
+    assert params["spatialRel"] == "esriSpatialRelIntersects"
+    assert params["returnGeometry"] == "false"
+    assert params["f"] == "json"
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_point_features_returns_features_list(mock_get):
+    features = [{"attributes": {"NAME": "Station 1"}, "geometry": {"x": -111.6, "y": 40.7}}]
+    mock_get.return_value = _mock_response({"features": features})
+
+    result = arcgis_public.fetch_point_features("https://example.com/FeatureServer/0")
+
+    assert result == features
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_point_features_raises_on_error_response(mock_get):
+    mock_get.return_value = _mock_response({"error": {"message": "Invalid layer"}})
+
+    with pytest.raises(RuntimeError, match="Invalid layer"):
+        arcgis_public.fetch_point_features("https://example.com/FeatureServer/0")
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_point_features_sends_correct_query_params(mock_get):
+    mock_get.return_value = _mock_response({"features": []})
+
+    arcgis_public.fetch_point_features("https://example.com/FeatureServer/0")
+
+    args, kwargs = mock_get.call_args
+    assert args[0] == "https://example.com/FeatureServer/0/query"
+    params = kwargs["params"]
+    assert params["where"] == "1=1"
+    assert params["outFields"] == "*"
+    assert params["returnGeometry"] == "true"
+    assert params["outSR"] == 4326
+    assert params["f"] == "json"

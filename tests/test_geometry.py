@@ -1,0 +1,122 @@
+import json
+
+import pytest
+
+import geometry
+
+
+def _write_geojson(tmp_path, features):
+    path = tmp_path / "test.geojson"
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+    return str(path)
+
+
+def _square_feature(objectid, center_lon, center_lat, half_size_deg):
+    coords = [
+        [center_lon - half_size_deg, center_lat - half_size_deg],
+        [center_lon + half_size_deg, center_lat - half_size_deg],
+        [center_lon + half_size_deg, center_lat + half_size_deg],
+        [center_lon - half_size_deg, center_lat + half_size_deg],
+        [center_lon - half_size_deg, center_lat - half_size_deg],
+    ]
+    return {
+        "type": "Feature",
+        "properties": {"OBJECTID": objectid},
+        "geometry": {"type": "Polygon", "coordinates": [coords]},
+    }
+
+
+def test_find_containing_feature_returns_match(tmp_path):
+    features = [_square_feature(1, 0.0, 0.0, 0.01)]
+    path = _write_geojson(tmp_path, features)
+
+    result = geometry.find_containing_feature(0.0, 0.0, path)
+
+    assert result is not None
+    assert result["properties"]["OBJECTID"] == 1
+
+
+def test_find_containing_feature_returns_none_when_outside(tmp_path):
+    features = [_square_feature(1, 0.0, 0.0, 0.01)]
+    path = _write_geojson(tmp_path, features)
+
+    result = geometry.find_containing_feature(5.0, 5.0, path)
+
+    assert result is None
+
+
+def test_find_nearest_feature_returns_close_match(tmp_path):
+    features = [_square_feature(1, 0.0, 0.0, 0.01)]
+    path = _write_geojson(tmp_path, features)
+
+    result = geometry.find_nearest_feature(0.0, 0.0101, path, max_distance_m=25)
+
+    assert result is not None
+    assert result["properties"]["OBJECTID"] == 1
+
+
+def test_find_nearest_feature_returns_none_when_too_far(tmp_path):
+    features = [_square_feature(1, 0.0, 0.0, 0.01)]
+    path = _write_geojson(tmp_path, features)
+
+    result = geometry.find_nearest_feature(0.0, 1.0, path, max_distance_m=25)
+
+    assert result is None
+
+
+def test_polygon_area_m2_matches_expected_for_equator_square(tmp_path):
+    feature = _square_feature(1, 0.0, 0.0, 0.01)
+
+    area = geometry.polygon_area_m2(feature["geometry"])
+
+    side_m = 0.02 * 111320
+    expected = side_m ** 2
+    assert area == pytest.approx(expected, rel=0.02)
+
+
+def test_acres_conversion():
+    assert geometry.acres(4046.8564224) == pytest.approx(1.0)
+
+
+def test_square_feet_conversion():
+    assert geometry.square_feet(0.09290304) == pytest.approx(1.0)
+
+
+def test_find_largest_feature_within_picks_biggest_intersecting_building(tmp_path):
+    parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+    small_building = _square_feature(10, 0.003, 0.003, 0.001)  # small, inside parcel
+    large_building = _square_feature(20, -0.003, -0.003, 0.003)  # bigger, inside parcel
+    outside_building = _square_feature(30, 0.5, 0.5, 0.002)  # far outside parcel
+    path = _write_geojson(tmp_path, [small_building, large_building, outside_building])
+
+    result = geometry.find_largest_feature_within(parcel, path)
+
+    assert result is not None
+    assert result["properties"]["OBJECTID"] == 20
+
+
+def test_find_largest_feature_within_returns_none_when_nothing_intersects(tmp_path):
+    parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+    outside_building = _square_feature(30, 0.5, 0.5, 0.002)
+    path = _write_geojson(tmp_path, [outside_building])
+
+    result = geometry.find_largest_feature_within(parcel, path)
+
+    assert result is None
+
+
+def test_nearest_point_m_picks_closest_point():
+    points = [
+        (40.8, -111.6, "far"),
+        (40.701, -111.6, "near"),
+        (41.5, -111.6, "farthest"),
+    ]
+
+    distance_m, payload = geometry.nearest_point_m(40.7, -111.6, points)
+
+    assert payload == "near"
+    assert distance_m == pytest.approx(111.2, rel=0.05)
+
+
+def test_nearest_point_m_returns_none_for_empty_list():
+    assert geometry.nearest_point_m(40.7, -111.6, []) is None

@@ -1,0 +1,15 @@
+{% macro field_row(row) %}
+  <tr class="{{ 'highlight' if row.highlight else '' }}">
+    <td class="field">{{ row.field }}</td>
+    <td class="value {{ 'text' if row.is_text else '' }}">{{ row.value }}</td>
+    <td class="score-dot-cell">{% if row.score_color %}<span class="score-dot {{ row.score_color }}"></span>{{ row.score_label }}{% endif %}</td>
+  </tr>
+{% endmacro %}
+
+{% macro finding_row(row) %}
+  <tr>
+    <td class="field">{{ row.field }}</td>
+    <td class="condition">{{ row.condition }}</td>
+    <td class="value">{{ row.value }}</td>
+  </tr>
+{% endmacro %}
