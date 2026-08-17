@@ -40,7 +40,7 @@ def test_build_static_map_params_includes_building_path_when_provided():
     _, params = mapping.build_static_map_params(parcel, building)
 
     assert len(params["path"]) == 2
-    assert params["path"][1].startswith("lcFF0000")
+    assert params["path"][1].startswith("lcFFFFFF")
 
 
 @patch("mapping.requests.get")

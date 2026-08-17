@@ -4,7 +4,6 @@ BASE_URL = "https://atlas.microsoft.com/map/static"
 API_VERSION = "2024-04-01"
 
 PARCEL_STYLE = "lc0000FF|fc0000FF|fa0.15|lw3"
-BUILDING_STYLE = "lcFF0000|fcFF0000|fa0.25|lw3"
 WHITE_BUILDING_STYLE = "lcFFFFFF|fcFFFFFF|fa0|lw3"
 
 # Ordered outermost (100 ft) to innermost (5 ft) so smaller zones paint over larger ones.
@@ -38,7 +37,7 @@ def build_static_map_params(parcel_geometry, building_geometry=None):
 
     paths = [_polygon_path_param(parcel_geometry, PARCEL_STYLE)]
     if building_geometry:
-        paths.append(_polygon_path_param(building_geometry, BUILDING_STYLE))
+        paths.append(_polygon_path_param(building_geometry, WHITE_BUILDING_STYLE))
 
     params = {
         "api-version": API_VERSION,

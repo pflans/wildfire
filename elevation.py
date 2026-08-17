@@ -104,7 +104,8 @@ def render_elevation_image(
     if building_geometry:
         ax.add_patch(MplPolygon(
             building_geometry["coordinates"][0], closed=True, fill=False,
-            edgecolor="red", linewidth=2,
+            edgecolor="white", linewidth=2,
+            path_effects=[path_effects.withStroke(linewidth=3.5, foreground="black")],
         ))
 
     ax.set_xticks([])
