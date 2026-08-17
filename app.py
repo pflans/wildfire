@@ -198,6 +198,10 @@ def _field_label(field, include_raw=True):
     return f"{label} ({field})" if include_raw else label
 
 
+def _slugify(label):
+    return label.lower().replace(" ", "-")
+
+
 def _format_value(field, value):
     if value is None:
         return "—"
@@ -304,9 +308,10 @@ SCORE_BREAKDOWN_FIELDS = ["score_acc", "score_str", "score_z1", "score_z2", "sco
 
 
 def _build_score_breakdown(attrs, total_score):
+    section_labels = [label for label, *_ in ASSESSMENT_GROUPS]
     rows = [
-        _field_row(field, attrs, include_raw=False, show_score=True)
-        for field in SCORE_BREAKDOWN_FIELDS
+        {**_field_row(field, attrs, include_raw=False, show_score=True), "href": f"#{_slugify(label)}"}
+        for field, label in zip(SCORE_BREAKDOWN_FIELDS, section_labels)
     ]
     rows.append({
         "field": "Overall Ignition Vulnerability Rating",
@@ -338,6 +343,7 @@ def _build_assessment_groups(attrs):
         total_value = attrs.get(total_field)
         groups.append({
             "label": label,
+            "anchor": _slugify(label),
             "table_header": table_header,
             "rubric": SCORING_RUBRIC[label],
             "rows": rows,

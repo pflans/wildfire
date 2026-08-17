@@ -182,6 +182,25 @@ def test_index_shows_assessment_results_score_breakdown(client):
     assert "High (30+)" in section_html
 
 
+def test_index_score_breakdown_rows_link_to_findings_and_scores_sections(client):
+    _sync_display_record()
+
+    resp = client.get("/")
+    text = resp.data.decode()
+
+    assert '<a href="#site-and-access">Site and Access</a>' in text
+    assert '<a href="#structural-hardening-and-ember-resistance">Structural Hardening and Ember Resistance</a>' in text
+    assert '<a href="#zone-1">Zone 1</a>' in text
+    assert '<a href="#zone-2">Zone 2</a>' in text
+    assert '<a href="#zone-3">Zone 3</a>' in text
+
+    assert 'id="site-and-access"' in text
+    assert 'id="zone-1"' in text
+    assert 'id="zone-2"' in text
+    assert 'id="zone-3"' in text
+    assert 'id="structural-hardening-and-ember-resistance"' in text
+
+
 @patch("app.arcgis_public")
 @patch("app.streetview")
 @patch("app.elevation")
@@ -800,6 +819,22 @@ def test_build_assessment_groups_has_a_table_per_category_with_its_own_total():
     assert comb_veg_row["value"] == 2
 
     assert "Remove or relocate flammable landscaping vegetation and replace with noncombustible ground cover or low growing, well spaced plants." in zone_1["recommendations"]
+
+    anchors = [g["anchor"] for g in groups]
+    assert anchors == ["site-and-access", "structural-hardening-and-ember-resistance", "zone-1", "zone-2", "zone-3"]
+
+
+def test_build_score_breakdown_rows_link_to_matching_findings_and_scores_section():
+    attrs = _full_attrs()
+    breakdown = app_module._build_score_breakdown(attrs, app_module._total_score(attrs))
+
+    by_field = {row["field"]: row for row in breakdown}
+    assert by_field["Site and Access"]["href"] == "#site-and-access"
+    assert by_field["Structural Hardening and Ember Resistance"]["href"] == "#structural-hardening-and-ember-resistance"
+    assert by_field["Zone 1"]["href"] == "#zone-1"
+    assert by_field["Zone 2"]["href"] == "#zone-2"
+    assert by_field["Zone 3"]["href"] == "#zone-3"
+    assert "href" not in by_field["Overall Ignition Vulnerability Rating"]
 
 
 def test_item_condition_label_binary_field_has_no_severity_word():

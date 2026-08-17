@@ -545,7 +545,7 @@
         <div class="field-assessment-data">
           <h2>Findings and Scores</h2>
           {% for group in assessment_groups %}
-            <h3 class="subheading">{{ group.label }}</h3>
+            <h3 class="subheading" id="{{ group.anchor }}">{{ group.label }}</h3>
 
             <div class="rubric-block">
               {% for line in group.rubric %}
