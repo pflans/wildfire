@@ -25,8 +25,13 @@ def _polygon_path_param(geometry_dict, style):
 def satellite_extent_m(center_lat):
     """Real-world width/height (meters) covered by the satellite/zones map image,
     given its fixed zoom and pixel size. Used to frame other generated images
-    (e.g. the elevation hillshade) to match this image's scale."""
-    meters_per_pixel = 156543.03392 * math.cos(math.radians(center_lat)) / (2 ** DEFAULT_ZOOM)
+    (e.g. the elevation hillshade) to match this image's scale.
+
+    The constant below is calibrated against real Azure Maps static-image output
+    (measured parcel pixel width vs. its known real-world size) rather than the
+    textbook Web Mercator ground-resolution formula (156543.03392) — that formula's
+    predicted extent was ~3.5x too large compared to what Azure actually renders."""
+    meters_per_pixel = 45048.54 * math.cos(math.radians(center_lat)) / (2 ** DEFAULT_ZOOM)
     return meters_per_pixel * DEFAULT_SIZE
 
 

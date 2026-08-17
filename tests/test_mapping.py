@@ -120,11 +120,13 @@ def test_fetch_zones_map_image_raises_on_non_image_response(mock_get):
         mapping.fetch_zones_map_image(parcel, building, zones, "bad-key")
 
 
-def test_satellite_extent_m_matches_web_mercator_formula_at_equator():
+def test_satellite_extent_m_matches_calibrated_constant_at_equator():
     # At the equator, cos(lat) == 1, so this is the simplest sanity check.
+    # 45048.54 is calibrated against real Azure Maps output, not the textbook
+    # Web Mercator ground-resolution constant (see satellite_extent_m docstring).
     extent = mapping.satellite_extent_m(0.0)
 
-    meters_per_pixel = 156543.03392 / (2 ** mapping.DEFAULT_ZOOM)
+    meters_per_pixel = 45048.54 / (2 ** mapping.DEFAULT_ZOOM)
     expected = meters_per_pixel * mapping.DEFAULT_SIZE
     assert extent == pytest.approx(expected)
 
