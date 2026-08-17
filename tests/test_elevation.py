@@ -1,0 +1,102 @@
+import io
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import elevation
+
+
+def _square_geometry(center_lon, center_lat, half_size):
+    coords = [
+        [center_lon - half_size, center_lat - half_size],
+        [center_lon + half_size, center_lat - half_size],
+        [center_lon + half_size, center_lat + half_size],
+        [center_lon - half_size, center_lat + half_size],
+        [center_lon - half_size, center_lat - half_size],
+    ]
+    return {"type": "Polygon", "coordinates": [coords]}
+
+
+def _fake_tiff_bytes(array):
+    buf = io.BytesIO()
+    Image.fromarray(array.astype(np.float32), mode="F").save(buf, format="TIFF")
+    return buf.getvalue()
+
+
+def test_bbox_with_padding_expands_around_geometry():
+    geom = _square_geometry(-111.6, 40.7, 0.001)
+
+    left, right, bottom, top = elevation._bbox_with_padding(geom, pad_m=100)
+
+    assert left < -111.601
+    assert right > -111.599
+    assert bottom < 40.699
+    assert top > 40.701
+
+
+def test_hillshade_returns_values_in_0_1_range():
+    grid = np.tile(np.linspace(0, 10, 20), (20, 1))  # a simple ramp
+
+    shaded = elevation.hillshade(grid, cellsize_m=1.0)
+
+    assert shaded.shape == grid.shape
+    assert np.nanmin(shaded) >= 0.0
+    assert np.nanmax(shaded) <= 1.0
+
+
+def test_hillshade_flat_surface_is_uniform():
+    flat = np.full((10, 10), 100.0)
+
+    shaded = elevation.hillshade(flat, cellsize_m=1.0)
+
+    assert np.allclose(shaded, shaded[0, 0])
+
+
+@patch("elevation.requests.get")
+def test_fetch_elevation_raster_returns_array_on_success(mock_get):
+    fake_array = np.full((4, 4), 2100.0)
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/tiff; application=geotiff"}
+    resp.content = _fake_tiff_bytes(fake_array)
+    mock_get.return_value = resp
+
+    result = elevation.fetch_elevation_raster((-111.61, -111.60, 40.74, 40.75), 1, "test-key")
+
+    assert result.shape == (4, 4)
+    assert result[0, 0] == pytest.approx(2100.0)
+    _, kwargs = mock_get.call_args
+    assert kwargs["headers"]["x-api-key"] == "test-key"
+
+
+@patch("elevation.requests.get")
+def test_fetch_elevation_raster_raises_on_non_image_response(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "application/json"}
+    resp.text = '{"status": "INVALID_REQUEST", "error": "API Key required"}'
+    mock_get.return_value = resp
+
+    with pytest.raises(RuntimeError, match="API Key required"):
+        elevation.fetch_elevation_raster((-111.61, -111.60, 40.74, 40.75), 1, "bad-key")
+
+
+@patch("elevation.fetch_elevation_raster")
+def test_render_elevation_image_returns_png_bytes(mock_fetch):
+    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+    building = _square_geometry(-111.609, 40.744, 0.0001)
+
+    png_bytes = elevation.render_elevation_image(parcel, building, "test-key")
+
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"  # PNG file signature
+
+
+@patch("elevation.fetch_elevation_raster")
+def test_render_elevation_image_works_without_building(mock_fetch):
+    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+
+    png_bytes = elevation.render_elevation_image(parcel, None, "test-key")
+
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
