@@ -600,6 +600,9 @@ def generate_report():
 
     elevation_image_path = None
     try:
+        frame_geometries = [parcel["geometry"]] + ([building["geometry"]] if building else [])
+        center_lon, center_lat = geometry.bbox_center(frame_geometries)
+        half_extent_m = mapping.satellite_extent_m(center_lat) / 2
         image_bytes = elevation.render_elevation_image(
             parcel["geometry"],
             building["geometry"] if building else None,
@@ -607,6 +610,8 @@ def generate_report():
             resolution_m=config.GPXZ_RESOLUTION_M,
             pad_m=config.GPXZ_PAD_M,
             contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
+            center=(center_lon, center_lat),
+            half_extent_m=half_extent_m,
         )
         with open(_generated_file_path(ELEVATION_IMAGE_FILENAME), "wb") as f:
             f.write(image_bytes)

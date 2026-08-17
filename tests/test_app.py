@@ -284,6 +284,8 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevatio
     mock_mapping.fetch_zones_map_image.return_value = b"fake-zones-map-bytes"
     zone_geometries = [{"type": "Polygon", "coordinates": [[[0, 0]]]}] * 3
     mock_geometry.buffer_polygon_m.side_effect = zone_geometries
+    mock_geometry.bbox_center.return_value = (-111.6, 40.7)
+    mock_mapping.satellite_extent_m.return_value = 360.0
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -313,6 +315,7 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevatio
         parcel["geometry"], building["geometry"], config.GPXZ_API_KEY,
         resolution_m=config.GPXZ_RESOLUTION_M, pad_m=config.GPXZ_PAD_M,
         contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
+        center=(-111.6, 40.7), half_extent_m=180.0,
     )
     mock_mapping.fetch_zones_map_image.assert_called_once_with(
         parcel["geometry"], building["geometry"], zone_geometries, config.AZURE_MAPS_KEY,

@@ -72,6 +72,18 @@ def find_largest_feature_within(parcel_geometry_dict, geojson_path):
     return best_feature
 
 
+def bbox_center(geometries):
+    """(lon, lat) center of the combined bounding box of one or more Polygon geometry dicts."""
+    lons = []
+    lats = []
+    for geometry_dict in geometries:
+        for ring in geometry_dict["coordinates"]:
+            for lon, lat in ring:
+                lons.append(lon)
+                lats.append(lat)
+    return (min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2
+
+
 def nearest_point_m(lat, lon, points):
     best = None
     best_distance = None

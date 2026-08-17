@@ -100,3 +100,32 @@ def test_render_elevation_image_works_without_building(mock_fetch):
     png_bytes = elevation.render_elevation_image(parcel, None, "test-key")
 
     assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_bbox_centered_expands_symmetrically_around_center():
+    left, right, bottom, top = elevation._bbox_centered(-111.6, 40.7, half_extent_m=100)
+
+    center_lon = (left + right) / 2
+    center_lat = (bottom + top) / 2
+    assert center_lon == pytest.approx(-111.6)
+    assert center_lat == pytest.approx(40.7)
+    assert left < -111.6 < right
+    assert bottom < 40.7 < top
+
+
+@patch("elevation.fetch_elevation_raster")
+def test_render_elevation_image_uses_explicit_center_and_extent_when_given(mock_fetch):
+    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+    building = _square_geometry(-111.609, 40.744, 0.0001)
+
+    elevation.render_elevation_image(
+        parcel, building, "test-key", center=(-111.7, 40.8), half_extent_m=150,
+    )
+
+    bbox_arg = mock_fetch.call_args[0][0]
+    left, right, bottom, top = bbox_arg
+    center_lon = (left + right) / 2
+    center_lat = (bottom + top) / 2
+    assert center_lon == pytest.approx(-111.7, abs=1e-4)
+    assert center_lat == pytest.approx(40.8, abs=1e-4)

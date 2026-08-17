@@ -154,3 +154,23 @@ def test_buffer_polygon_m_returns_polygon_geometry_dict():
 
     assert buffered["type"] == "Polygon"
     assert len(buffered["coordinates"][0]) > 3
+
+
+def test_bbox_center_of_single_geometry_is_its_own_bbox_center():
+    geom = _square_feature(1, -111.6, 40.7, 0.01)["geometry"]
+
+    center_lon, center_lat = geometry.bbox_center([geom])
+
+    assert center_lon == pytest.approx(-111.6)
+    assert center_lat == pytest.approx(40.7)
+
+
+def test_bbox_center_combines_multiple_geometries():
+    parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+    building = _square_feature(2, 0.02, 0.02, 0.001)["geometry"]
+
+    center_lon, center_lat = geometry.bbox_center([parcel, building])
+
+    # Combined bbox spans -0.01..0.021, so the center is not at either shape's own center.
+    assert center_lon == pytest.approx(0.0055)
+    assert center_lat == pytest.approx(0.0055)

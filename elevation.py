@@ -25,6 +25,14 @@ def _bbox_with_padding(geometry_dict, pad_m):
     return (min(lons) - dlon, max(lons) + dlon, min(lats) - dlat, max(lats) + dlat)
 
 
+def _bbox_centered(center_lon, center_lat, half_extent_m):
+    """Return (left, right, bottom, top) in degrees: a square bbox of the given
+    half-extent (meters) centered on (center_lon, center_lat)."""
+    dlat = half_extent_m / METERS_PER_DEGREE_LAT
+    dlon = half_extent_m / (METERS_PER_DEGREE_LAT * np.cos(np.radians(center_lat)))
+    return (center_lon - dlon, center_lon + dlon, center_lat - dlat, center_lat + dlat)
+
+
 def fetch_elevation_raster(bbox, resolution_m, api_key):
     """Fetch a GPXZ elevation raster for bbox=(left, right, bottom, top) in degrees.
     Returns a 2D numpy array of elevation values in meters."""
@@ -66,11 +74,19 @@ def render_elevation_image(
     resolution_m=1,
     pad_m=15,
     contour_interval_ft=5,
+    center=None,
+    half_extent_m=None,
 ):
-    """Fetch elevation for the parcel's padded bbox and render a hillshade + contours PNG,
-    with the parcel boundary (blue) and building footprint (red, if given) overlaid.
-    Returns PNG bytes."""
-    bbox = _bbox_with_padding(parcel_geometry, pad_m)
+    """Fetch elevation and render a hillshade + contours PNG, with the parcel boundary
+    (blue) and building footprint (white, if given) overlaid. Returns PNG bytes.
+
+    By default frames the parcel's own bbox padded by pad_m meters. Pass center=(lon, lat)
+    and half_extent_m to instead frame an explicit square area (e.g. to match another
+    generated image's scale/position)."""
+    if center is not None and half_extent_m is not None:
+        bbox = _bbox_centered(center[0], center[1], half_extent_m)
+    else:
+        bbox = _bbox_with_padding(parcel_geometry, pad_m)
     elevation_m = fetch_elevation_raster(bbox, resolution_m, api_key)
     shaded = hillshade(elevation_m, resolution_m)
 

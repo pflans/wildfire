@@ -118,3 +118,19 @@ def test_fetch_zones_map_image_raises_on_non_image_response(mock_get):
 
     with pytest.raises(RuntimeError, match="invalid subscription key"):
         mapping.fetch_zones_map_image(parcel, building, zones, "bad-key")
+
+
+def test_satellite_extent_m_matches_web_mercator_formula_at_equator():
+    # At the equator, cos(lat) == 1, so this is the simplest sanity check.
+    extent = mapping.satellite_extent_m(0.0)
+
+    meters_per_pixel = 156543.03392 / (2 ** mapping.DEFAULT_ZOOM)
+    expected = meters_per_pixel * mapping.DEFAULT_SIZE
+    assert extent == pytest.approx(expected)
+
+
+def test_satellite_extent_m_shrinks_at_higher_latitude():
+    equator_extent = mapping.satellite_extent_m(0.0)
+    park_city_extent = mapping.satellite_extent_m(40.7)
+
+    assert park_city_extent < equator_extent

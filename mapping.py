@@ -1,3 +1,5 @@
+import math
+
 import requests
 
 BASE_URL = "https://atlas.microsoft.com/map/static"
@@ -18,6 +20,14 @@ def _polygon_path_param(geometry_dict, style):
     ring = geometry_dict["coordinates"][0]
     points = "|".join(f"{lon} {lat}" for lon, lat in ring)
     return f"{style}||{points}"
+
+
+def satellite_extent_m(center_lat):
+    """Real-world width/height (meters) covered by the satellite/zones map image,
+    given its fixed zoom and pixel size. Used to frame other generated images
+    (e.g. the elevation hillshade) to match this image's scale."""
+    meters_per_pixel = 156543.03392 * math.cos(math.radians(center_lat)) / (2 ** DEFAULT_ZOOM)
+    return meters_per_pixel * DEFAULT_SIZE
 
 
 def _center(geometries):
