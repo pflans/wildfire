@@ -68,3 +68,53 @@ def test_fetch_static_map_image_raises_on_non_image_response(mock_get):
 
     with pytest.raises(RuntimeError, match="invalid subscription key"):
         mapping.fetch_static_map_image(parcel, None, "bad-key")
+
+
+def test_build_zones_map_params_orders_paths_largest_zone_first():
+    parcel = _square_geometry(0.0, 0.0, 0.01)
+    building = _square_geometry(0.0, 0.0, 0.001)
+    zone_100, zone_30, zone_5 = (
+        _square_geometry(0.0, 0.0, 0.003),
+        _square_geometry(0.0, 0.0, 0.002),
+        _square_geometry(0.0, 0.0, 0.0015),
+    )
+
+    _, params = mapping.build_zones_map_params(parcel, building, [zone_100, zone_30, zone_5])
+
+    assert len(params["path"]) == 5
+    assert params["path"][0].startswith(f"lc{mapping.ZONE_COLORS[0]}")
+    assert params["path"][1].startswith(f"lc{mapping.ZONE_COLORS[1]}")
+    assert params["path"][2].startswith(f"lc{mapping.ZONE_COLORS[2]}")
+    assert params["path"][3].startswith("lc0000FF")
+    assert params["path"][4].startswith("lcFFFFFF")
+
+
+@patch("mapping.requests.get")
+def test_fetch_zones_map_image_returns_bytes_on_success(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/png"}
+    resp.content = b"fake-zones-png-bytes"
+    mock_get.return_value = resp
+    parcel = _square_geometry(0.0, 0.0, 0.01)
+    building = _square_geometry(0.0, 0.0, 0.001)
+    zones = [_square_geometry(0.0, 0.0, s) for s in (0.003, 0.002, 0.0015)]
+
+    result = mapping.fetch_zones_map_image(parcel, building, zones, "test-key")
+
+    assert result == b"fake-zones-png-bytes"
+    _, kwargs = mock_get.call_args
+    assert kwargs["headers"]["subscription-key"] == "test-key"
+
+
+@patch("mapping.requests.get")
+def test_fetch_zones_map_image_raises_on_non_image_response(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "application/json"}
+    resp.text = '{"error": "invalid subscription key"}'
+    mock_get.return_value = resp
+    parcel = _square_geometry(0.0, 0.0, 0.01)
+    building = _square_geometry(0.0, 0.0, 0.001)
+    zones = [_square_geometry(0.0, 0.0, s) for s in (0.003, 0.002, 0.0015)]
+
+    with pytest.raises(RuntimeError, match="invalid subscription key"):
+        mapping.fetch_zones_map_image(parcel, building, zones, "bad-key")

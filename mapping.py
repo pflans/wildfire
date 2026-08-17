@@ -5,9 +5,14 @@ API_VERSION = "2024-04-01"
 
 PARCEL_STYLE = "lc0000FF|fc0000FF|fa0.15|lw3"
 BUILDING_STYLE = "lcFF0000|fcFF0000|fa0.25|lw3"
+WHITE_BUILDING_STYLE = "lcFFFFFF|fcFFFFFF|fa0|lw3"
+
+# Ordered outermost (100 ft) to innermost (5 ft) so smaller zones paint over larger ones.
+ZONE_COLORS = ["2E7D32", "F2C200", "D32F2F"]  # green, yellow, red
 
 DEFAULT_ZOOM = 18
 DEFAULT_SIZE = 800
+ZONES_ZOOM = 17
 
 
 def _polygon_path_param(geometry_dict, style):
@@ -53,4 +58,38 @@ def fetch_static_map_image(parcel_geometry, building_geometry, api_key):
     content_type = response.headers.get("Content-Type", "")
     if not content_type.startswith("image/"):
         raise RuntimeError(f"Failed to fetch static map: {response.text}")
+    return response.content
+
+
+def build_zones_map_params(parcel_geometry, building_geometry, zone_geometries):
+    """zone_geometries: [100ft, 30ft, 5ft] buffered building polygons, largest first,
+    so each smaller zone paints over the larger one beneath it."""
+    geometries = [parcel_geometry, building_geometry] + zone_geometries
+    center_lon, center_lat = _center(geometries)
+
+    paths = [
+        _polygon_path_param(zone_geometry, f"lc{color}|fc{color}|fa0.45|lw2")
+        for zone_geometry, color in zip(zone_geometries, ZONE_COLORS)
+    ]
+    paths.append(_polygon_path_param(parcel_geometry, PARCEL_STYLE))
+    paths.append(_polygon_path_param(building_geometry, WHITE_BUILDING_STYLE))
+
+    params = {
+        "api-version": API_VERSION,
+        "center": f"{center_lon},{center_lat}",
+        "zoom": ZONES_ZOOM,
+        "width": DEFAULT_SIZE,
+        "height": DEFAULT_SIZE,
+        "path": paths,
+        "tilesetId": "microsoft.imagery",
+    }
+    return BASE_URL, params
+
+
+def fetch_zones_map_image(parcel_geometry, building_geometry, zone_geometries, api_key):
+    url, params = build_zones_map_params(parcel_geometry, building_geometry, zone_geometries)
+    response = requests.get(url, params=params, headers={"subscription-key": api_key})
+    content_type = response.headers.get("Content-Type", "")
+    if not content_type.startswith("image/"):
+        raise RuntimeError(f"Failed to fetch zones map: {response.text}")
     return response.content
