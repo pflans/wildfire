@@ -100,7 +100,7 @@ def buffer_polygon_m(geometry_dict, distance_m):
     to_lonlat = lambda x, y: (x / lon_scale + center_lon, y / lat_scale + center_lat)
 
     local_polygon = transform(to_local, polygon)
-    buffered_local = local_polygon.buffer(distance_m)
+    buffered_local = local_polygon.buffer(distance_m, resolution=4).simplify(0.5, preserve_topology=True)
     buffered = transform(to_lonlat, buffered_local)
     return {"type": "Polygon", "coordinates": [list(buffered.exterior.coords)]}
 
