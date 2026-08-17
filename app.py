@@ -9,6 +9,7 @@ import arcgis_client
 import arcgis_public
 import config
 import db
+import elevation
 import geometry
 import mapping
 import streetview
@@ -24,6 +25,7 @@ METERS_PER_MILE = 1609.344
 
 GENERATED_DIR = "static/generated"
 MAP_IMAGE_FILENAME = "map.png"
+ELEVATION_IMAGE_FILENAME = "elevation.png"
 STREETVIEW_IMAGE_FILENAME = "streetview.jpg"
 os.makedirs(GENERATED_DIR, exist_ok=True)
 
@@ -375,6 +377,7 @@ def _copy_report_images(report):
     os.makedirs(os.path.join(EXPORT_DIR, "images"), exist_ok=True)
     for url_key, filename in (
         ("map_image_url", MAP_IMAGE_FILENAME),
+        ("elevation_image_url", ELEVATION_IMAGE_FILENAME),
         ("streetview_image_url", STREETVIEW_IMAGE_FILENAME),
     ):
         dest = _export_image_path(filename)
@@ -397,6 +400,12 @@ def _build_report_view(report_row):
     if report_row["map_image_path"]:
         map_image_url = url_for("static", filename=report_row["map_image_path"]) + f"?t={cache_bust}"
 
+    elevation_image_url = None
+    if report_row["elevation_image_path"]:
+        elevation_image_url = (
+            url_for("static", filename=report_row["elevation_image_path"]) + f"?t={cache_bust}"
+        )
+
     streetview_image_url = None
     if report_row["streetview_status"] == "OK" and report_row["streetview_image_path"]:
         streetview_image_url = (
@@ -407,6 +416,7 @@ def _build_report_view(report_row):
         "parcel_acres": report_row["parcel_acres"],
         "building_sqft": report_row["building_sqft"],
         "map_image_url": map_image_url,
+        "elevation_image_url": elevation_image_url,
         "streetview_image_url": streetview_image_url,
         "streetview_status": report_row["streetview_status"],
         "generated_at": report_row["generated_at"],
@@ -570,6 +580,22 @@ def generate_report():
     except Exception as exc:
         notes.append(f"map image failed: {exc}")
 
+    elevation_image_path = None
+    try:
+        image_bytes = elevation.render_elevation_image(
+            parcel["geometry"],
+            building["geometry"] if building else None,
+            config.GPXZ_API_KEY,
+            resolution_m=config.GPXZ_RESOLUTION_M,
+            pad_m=config.GPXZ_PAD_M,
+            contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
+        )
+        with open(_generated_file_path(ELEVATION_IMAGE_FILENAME), "wb") as f:
+            f.write(image_bytes)
+        elevation_image_path = _static_relative_path(ELEVATION_IMAGE_FILENAME)
+    except Exception as exc:
+        notes.append(f"elevation image failed: {exc}")
+
     streetview_image_path = None
     streetview_status = None
     try:
@@ -592,6 +618,7 @@ def generate_report():
         parcel_acres=parcel_acres,
         building_sqft=building_sqft,
         map_image_path=map_image_path,
+        elevation_image_path=elevation_image_path,
         streetview_image_path=streetview_image_path,
         streetview_status=streetview_status,
         generated_at=generated_at,

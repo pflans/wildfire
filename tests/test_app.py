@@ -218,9 +218,10 @@ def test_sync_failure_flashes_error_message(mock_get_token, client):
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_full_success(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -229,6 +230,7 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_streetvi
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -240,18 +242,56 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_streetvi
     assert report["parcel_acres"] == 0.56
     assert report["building_sqft"] == 2781.6
     assert report["streetview_status"] == "OK"
+    assert report["elevation_image_path"] is not None
     map_path = app_module.GENERATED_DIR + "/" + app_module.MAP_IMAGE_FILENAME
     with open(map_path, "rb") as f:
         assert f.read() == b"fake-map-bytes"
+    elevation_path = app_module.GENERATED_DIR + "/" + app_module.ELEVATION_IMAGE_FILENAME
+    with open(elevation_path, "rb") as f:
+        assert f.read() == b"fake-elevation-bytes"
     streetview_path = app_module.GENERATED_DIR + "/" + app_module.STREETVIEW_IMAGE_FILENAME
     with open(streetview_path, "rb") as f:
         assert f.read() == b"fake-streetview-bytes"
+    mock_elevation.render_elevation_image.assert_called_once_with(
+        parcel["geometry"], building["geometry"], config.GPXZ_API_KEY,
+        resolution_m=config.GPXZ_RESOLUTION_M, pad_m=config.GPXZ_PAD_M,
+        contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
+    )
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_generate_report_elevation_image_failure_is_non_fatal(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = building
+    mock_geometry.acres.return_value = 0.56
+    mock_geometry.square_feet.return_value = 2781.6
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.side_effect = RuntimeError("GPXZ 401: API Key required")
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = True
+
+    resp = client.post("/generate-report", follow_redirects=True)
+
+    assert resp.status_code == 200
+    assert b"elevation image failed" in resp.data
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    assert report is not None
+    assert report["elevation_image_path"] is None
+    assert report["map_image_path"] is not None  # other steps still succeeded
 
 
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_no_record_synced_yet(mock_geometry, mock_mapping, mock_streetview, client):
+def test_generate_report_no_record_synced_yet(mock_geometry, mock_mapping, mock_elevation, mock_streetview, client):
     resp = client.post("/generate-report", follow_redirects=True)
 
     assert resp.status_code == 200
@@ -261,9 +301,10 @@ def test_generate_report_no_record_synced_yet(mock_geometry, mock_mapping, mock_
 
 
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_no_parcel_match_aborts(mock_geometry, mock_mapping, mock_streetview, client):
+def test_generate_report_no_parcel_match_aborts(mock_geometry, mock_mapping, mock_elevation, mock_streetview, client):
     _sync_display_record()
     mock_geometry.find_containing_feature.return_value = None
     mock_geometry.find_nearest_feature.return_value = None
@@ -278,15 +319,17 @@ def test_generate_report_no_parcel_match_aborts(mock_geometry, mock_mapping, moc
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_no_building_found_partial_success(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_no_building_found_partial_success(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -302,9 +345,10 @@ def test_generate_report_no_building_found_partial_success(mock_geometry, mock_m
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_streetview_not_found_partial_success(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_streetview_not_found_partial_success(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -313,6 +357,7 @@ def test_generate_report_streetview_not_found_partial_success(mock_geometry, moc
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (None, "ZERO_RESULTS")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -327,15 +372,17 @@ def test_generate_report_streetview_not_found_partial_success(mock_geometry, moc
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_stores_wui_true_when_in_zone(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_stores_wui_true_when_in_zone(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record(lat=40.7, lon=-111.6)
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -348,15 +395,17 @@ def test_generate_report_stores_wui_true_when_in_zone(mock_geometry, mock_mappin
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_stores_wui_false_when_not_in_zone(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_stores_wui_false_when_not_in_zone(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = False
 
@@ -368,15 +417,17 @@ def test_generate_report_stores_wui_false_when_not_in_zone(mock_geometry, mock_m
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_wui_check_failure_is_soft_fail(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_wui_check_failure_is_soft_fail(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.side_effect = RuntimeError("boom")
 
@@ -392,15 +443,17 @@ def test_generate_report_wui_check_failure_is_soft_fail(mock_geometry, mock_mapp
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_stores_fire_station_distance_when_found(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_stores_fire_station_distance_when_found(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record(lat=40.7, lon=-111.6)
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = False
     mock_arcgis_public.fetch_point_features.return_value = [
@@ -418,15 +471,17 @@ def test_generate_report_stores_fire_station_distance_when_found(mock_geometry, 
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_generate_report_fire_station_lookup_failure_is_soft_fail(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_generate_report_fire_station_lookup_failure_is_soft_fail(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = False
     mock_arcgis_public.fetch_point_features.side_effect = RuntimeError("boom")
@@ -476,15 +531,17 @@ def test_wui_zone_row_no_when_false():
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_index_shows_wui_zone_yes_row(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_index_shows_wui_zone_yes_row(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -497,15 +554,17 @@ def test_index_shows_wui_zone_yes_row(mock_geometry, mock_mapping, mock_streetvi
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_index_shows_fire_station_distance_row(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_index_shows_fire_station_distance_row(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = False
     mock_arcgis_public.fetch_point_features.return_value = [
@@ -534,15 +593,17 @@ def test_index_hides_wui_zone_row_when_no_report_yet(client):
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_index_hides_wui_zone_row_when_report_exists_but_wui_check_failed(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_index_hides_wui_zone_row_when_report_exists_but_wui_check_failed(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.side_effect = RuntimeError("boom")
     client.post("/generate-report")
@@ -555,9 +616,10 @@ def test_index_hides_wui_zone_row_when_report_exists_but_wui_check_failed(mock_g
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_index_shows_generated_report(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_index_shows_generated_report(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -566,6 +628,7 @@ def test_index_shows_generated_report(mock_geometry, mock_mapping, mock_streetvi
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -867,15 +930,17 @@ def test_export_report_no_report_yet_redirects_with_flash(client):
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_flash_message_not_baked_into_exported_html(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_flash_message_not_baked_into_exported_html(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -889,9 +954,10 @@ def test_flash_message_not_baked_into_exported_html(mock_geometry, mock_mapping,
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_export_report_writes_standalone_html_with_both_images(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_export_report_writes_standalone_html_with_both_images(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -900,6 +966,7 @@ def test_export_report_writes_standalone_html_with_both_images(mock_geometry, mo
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -924,15 +991,17 @@ def test_export_report_writes_standalone_html_with_both_images(mock_geometry, mo
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_export_report_omits_action_buttons(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_export_report_omits_action_buttons(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -947,15 +1016,17 @@ def test_export_report_omits_action_buttons(mock_geometry, mock_mapping, mock_st
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_export_report_only_map_image_when_streetview_failed(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_export_report_only_map_image_when_streetview_failed(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (None, "ZERO_RESULTS")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -970,15 +1041,17 @@ def test_export_report_only_map_image_when_streetview_failed(mock_geometry, mock
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_export_report_stale_generated_file_not_reused(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_export_report_stale_generated_file_not_reused(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_arcgis_public.point_intersects_layer.return_value = True
 
     mock_streetview.fetch_streetview_image.return_value = (b"old-streetview-bytes", "OK")
@@ -996,15 +1069,17 @@ def test_export_report_stale_generated_file_not_reused(mock_geometry, mock_mappi
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_export_report_removes_stale_image_from_previous_export(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_export_report_removes_stale_image_from_previous_export(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_arcgis_public.point_intersects_layer.return_value = True
 
     mock_streetview.fetch_streetview_image.return_value = (b"old-streetview-bytes", "OK")
@@ -1021,15 +1096,17 @@ def test_export_report_removes_stale_image_from_previous_export(mock_geometry, m
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_index_unaffected_after_export(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_index_unaffected_after_export(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
     mock_geometry.find_largest_feature_within.return_value = None
     mock_geometry.acres.return_value = 0.56
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -1053,6 +1130,7 @@ def test_copy_report_images_does_not_mutate_input_dict(tmp_path, monkeypatch):
 
     report = {
         "map_image_url": "/static/generated/map.png?t=x",
+        "elevation_image_url": None,
         "streetview_image_url": None,
         "parcel_acres": 0.56,
     }
@@ -1065,9 +1143,10 @@ def test_copy_report_images_does_not_mutate_input_dict(tmp_path, monkeypatch):
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_print_report_route_renders_with_data(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_print_report_route_renders_with_data(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -1076,6 +1155,7 @@ def test_print_report_route_renders_with_data(mock_geometry, mock_mapping, mock_
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -1104,9 +1184,10 @@ def test_print_report_shows_logos_even_without_record(client):
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_print_report_cover_uses_streetview_as_main_image(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_print_report_cover_uses_streetview_as_main_image(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -1115,6 +1196,7 @@ def test_print_report_cover_uses_streetview_as_main_image(mock_geometry, mock_ma
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -1147,9 +1229,10 @@ def test_print_report_cover_uses_streetview_as_main_image(mock_geometry, mock_ma
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_print_report_shows_common_report_sections(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_print_report_shows_common_report_sections(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -1158,6 +1241,7 @@ def test_print_report_shows_common_report_sections(mock_geometry, mock_mapping, 
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
@@ -1179,9 +1263,10 @@ def test_print_report_shows_common_report_sections(mock_geometry, mock_mapping, 
 
 @patch("app.arcgis_public")
 @patch("app.streetview")
+@patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_export_report_copies_report_assets_with_relative_paths(mock_geometry, mock_mapping, mock_streetview, mock_arcgis_public, client):
+def test_export_report_copies_report_assets_with_relative_paths(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -1190,6 +1275,7 @@ def test_export_report_copies_report_assets_with_relative_paths(mock_geometry, m
     mock_geometry.acres.return_value = 0.56
     mock_geometry.square_feet.return_value = 2781.6
     mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
     client.post("/generate-report")
