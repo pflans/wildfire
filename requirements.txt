@@ -3,3 +3,6 @@ python-dotenv
 requests
 shapely
 pyproj
+numpy
+matplotlib
+Pillow
