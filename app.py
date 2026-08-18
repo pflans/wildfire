@@ -448,6 +448,8 @@ def _build_report_view(report_row):
             json.loads(report_row["historical_fires_json"])
             if report_row["historical_fires_json"] else []
         ),
+        "site_slope_building_deg": report_row["site_slope_building_deg"],
+        "site_slope_parcel_deg": report_row["site_slope_parcel_deg"],
     }
 
 
@@ -503,6 +505,25 @@ def _historical_fire_rows(report):
     return rows
 
 
+def _slope_rows(report):
+    if report is None:
+        return []
+    rows = []
+    if report["site_slope_building_deg"] is not None:
+        rows.append({
+            "field": "Slope at Structure",
+            "value": f"{report['site_slope_building_deg']:.0f}°",
+            "is_text": True,
+        })
+    if report["site_slope_parcel_deg"] is not None:
+        rows.append({
+            "field": "Slope Across Parcel",
+            "value": f"{report['site_slope_parcel_deg']:.0f}° avg",
+            "is_text": True,
+        })
+    return rows
+
+
 def _build_page_context():
     rows = db.list_features(config.DATABASE, objectid=DISPLAY_OBJECTID)
     header = None
@@ -529,6 +550,7 @@ def _build_page_context():
     if identification_rows and fire_station_row:
         identification_rows.append(fire_station_row)
     if identification_rows:
+        identification_rows.extend(_slope_rows(report))
         identification_rows.append(_wind_exposure_row())
     historical_fire_rows = _historical_fire_rows(report)
 
@@ -627,6 +649,19 @@ def generate_report():
             fire_station_distance_mi = distance_m / METERS_PER_MILE
     except Exception as exc:
         notes.append(f"fire station lookup failed: {exc}")
+
+    site_slope_building_deg = None
+    site_slope_parcel_deg = None
+    try:
+        site_slope_building_deg, site_slope_parcel_deg = elevation.compute_site_slope_degrees(
+            parcel["geometry"],
+            building["geometry"] if building else None,
+            config.GPXZ_API_KEY,
+            resolution_m=config.GPXZ_RESOLUTION_M,
+            pad_m=config.GPXZ_PAD_M,
+        )
+    except Exception as exc:
+        notes.append(f"site slope lookup failed: {exc}")
 
     historical_fires_json = None
     try:
@@ -733,6 +768,8 @@ def generate_report():
         fire_station_distance_mi=fire_station_distance_mi,
         fire_station_name=fire_station_name,
         historical_fires_json=historical_fires_json,
+        site_slope_building_deg=site_slope_building_deg,
+        site_slope_parcel_deg=site_slope_parcel_deg,
     )
 
     summary = "Report generated"

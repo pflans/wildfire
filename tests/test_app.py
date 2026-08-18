@@ -1578,3 +1578,94 @@ def test_export_report_copies_report_assets_with_relative_paths(mock_geometry, m
     assert "images/circle_logo.png" in exported
     assert "images/zones_diagram.png" in exported
     assert "/static/report_assets" not in exported
+
+
+def test_slope_rows_empty_when_no_report():
+    assert app_module._slope_rows(None) == []
+
+
+def test_slope_rows_empty_when_both_values_missing():
+    assert app_module._slope_rows({
+        "site_slope_building_deg": None, "site_slope_parcel_deg": None,
+    }) == []
+
+
+def test_slope_rows_formats_both_values():
+    rows = app_module._slope_rows({
+        "site_slope_building_deg": 24.4, "site_slope_parcel_deg": 18.2,
+    })
+    assert rows == [
+        {"field": "Slope at Structure", "value": "24°", "is_text": True},
+        {"field": "Slope Across Parcel", "value": "18° avg", "is_text": True},
+    ]
+
+
+def test_slope_rows_omits_missing_building_value():
+    rows = app_module._slope_rows({
+        "site_slope_building_deg": None, "site_slope_parcel_deg": 18.2,
+    })
+    assert rows == [{"field": "Slope Across Parcel", "value": "18° avg", "is_text": True}]
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_generate_report_stores_site_slope_degrees(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = building
+    mock_geometry.acres.return_value = 0.56
+    mock_geometry.square_feet.return_value = 2781.6
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_elevation.compute_site_slope_degrees.return_value = (24.4, 18.2)
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = False
+
+    client.post("/generate-report")
+
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    assert report["site_slope_building_deg"] == pytest.approx(24.4)
+    assert report["site_slope_parcel_deg"] == pytest.approx(18.2)
+    args, kwargs = mock_elevation.compute_site_slope_degrees.call_args
+    assert args[0] == parcel["geometry"]
+    assert args[1] == building["geometry"]
+    assert args[2] == config.GPXZ_API_KEY
+    assert kwargs["resolution_m"] == config.GPXZ_RESOLUTION_M
+    assert kwargs["pad_m"] == config.GPXZ_PAD_M
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_index_shows_slope_rows(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = building
+    mock_geometry.acres.return_value = 0.56
+    mock_geometry.square_feet.return_value = 2781.6
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_elevation.compute_site_slope_degrees.return_value = (24.4, 18.2)
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = False
+    client.post("/generate-report")
+
+    resp = client.get("/")
+    text = resp.data.decode()
+    property_info_idx = text.index("Property Info")
+    end_idx = text.index("</table>", property_info_idx)
+    property_info_html = text[property_info_idx:end_idx]
+
+    assert "Slope at Structure" in property_info_html
+    assert "24°" in property_info_html
+    assert "Slope Across Parcel" in property_info_html
+    assert "18° avg" in property_info_html
