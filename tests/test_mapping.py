@@ -1,8 +1,16 @@
+import io
 from unittest.mock import MagicMock, patch
 
 import pytest
+from PIL import Image
 
 import mapping
+
+
+def _fake_png_bytes(size=(800, 800)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, color=(100, 120, 100)).save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def _square_geometry(center_lon, center_lat, half_size):
@@ -44,16 +52,17 @@ def test_build_static_map_params_includes_building_path_when_provided():
 
 
 @patch("mapping.requests.get")
-def test_fetch_static_map_image_returns_bytes_on_success(mock_get):
+def test_fetch_static_map_image_returns_annotated_png_on_success(mock_get):
     resp = MagicMock()
     resp.headers = {"Content-Type": "image/png"}
-    resp.content = b"fake-png-bytes"
+    resp.content = _fake_png_bytes()
     mock_get.return_value = resp
     parcel = _square_geometry(0.0, 0.0, 0.01)
 
     result = mapping.fetch_static_map_image(parcel, None, "test-key")
 
-    assert result == b"fake-png-bytes"
+    assert result[:8] == b"\x89PNG\r\n\x1a\n"
+    assert Image.open(io.BytesIO(result)).size == (800, 800)
     _, kwargs = mock_get.call_args
     assert kwargs["headers"]["subscription-key"] == "test-key"
 
@@ -90,10 +99,10 @@ def test_build_zones_map_params_orders_paths_largest_zone_first():
 
 
 @patch("mapping.requests.get")
-def test_fetch_zones_map_image_returns_bytes_on_success(mock_get):
+def test_fetch_zones_map_image_returns_annotated_png_on_success(mock_get):
     resp = MagicMock()
     resp.headers = {"Content-Type": "image/png"}
-    resp.content = b"fake-zones-png-bytes"
+    resp.content = _fake_png_bytes()
     mock_get.return_value = resp
     parcel = _square_geometry(0.0, 0.0, 0.01)
     building = _square_geometry(0.0, 0.0, 0.001)
@@ -101,7 +110,8 @@ def test_fetch_zones_map_image_returns_bytes_on_success(mock_get):
 
     result = mapping.fetch_zones_map_image(parcel, building, zones, "test-key")
 
-    assert result == b"fake-zones-png-bytes"
+    assert result[:8] == b"\x89PNG\r\n\x1a\n"
+    assert Image.open(io.BytesIO(result)).size == (800, 800)
     _, kwargs = mock_get.call_args
     assert kwargs["headers"]["subscription-key"] == "test-key"
 
@@ -120,19 +130,32 @@ def test_fetch_zones_map_image_raises_on_non_image_response(mock_get):
         mapping.fetch_zones_map_image(parcel, building, zones, "bad-key")
 
 
-def test_satellite_extent_m_matches_calibrated_constant_at_equator():
-    # At the equator, cos(lat) == 1, so this is the simplest sanity check.
-    # 45048.54 is calibrated against real Azure Maps output, not the textbook
-    # Web Mercator ground-resolution constant (see satellite_extent_m docstring).
-    extent = mapping.satellite_extent_m(0.0)
+def test_annotate_with_arrow_and_scale_returns_same_size_valid_png():
+    png_bytes = _fake_png_bytes((800, 800))
 
-    meters_per_pixel = 45048.54 / (2 ** mapping.DEFAULT_ZOOM)
-    expected = meters_per_pixel * mapping.DEFAULT_SIZE
-    assert extent == pytest.approx(expected)
+    result = mapping.annotate_with_arrow_and_scale(png_bytes, center_lat=40.7, zoom=18)
+
+    assert result[:8] == b"\x89PNG\r\n\x1a\n"
+    assert Image.open(io.BytesIO(result)).size == (800, 800)
 
 
-def test_satellite_extent_m_shrinks_at_higher_latitude():
-    equator_extent = mapping.satellite_extent_m(0.0)
-    park_city_extent = mapping.satellite_extent_m(40.7)
+def test_annotate_with_arrow_and_scale_draws_dark_pixels_onto_blank_image():
+    png_bytes = _fake_png_bytes((800, 800))
 
-    assert park_city_extent < equator_extent
+    result = mapping.annotate_with_arrow_and_scale(png_bytes, center_lat=40.7, zoom=18)
+
+    arr = Image.open(io.BytesIO(result)).convert("RGB")
+    pixels = arr.load()
+    has_dark_pixel = any(
+        sum(pixels[x, y]) < 150
+        for x in range(0, 800, 4)
+        for y in range(0, 800, 4)
+    )
+    assert has_dark_pixel
+
+
+def test_meters_per_pixel_shrinks_at_higher_latitude():
+    equator = mapping._meters_per_pixel(0.0, 18)
+    park_city = mapping._meters_per_pixel(40.7, 18)
+
+    assert park_city < equator

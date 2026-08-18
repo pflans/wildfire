@@ -36,3 +36,29 @@ def fetch_point_features(layer_url, where="1=1", out_fields="*"):
     if "features" not in data:
         raise RuntimeError(f"Point layer query failed: {data}")
     return data["features"]
+
+
+def fetch_polygon_features_near(layer_url, lat, lon, radius_m, out_fields="*", result_record_count=1000):
+    """Query a polygon layer for features within radius_m meters of (lat, lon),
+    using the server's spatial+distance filter so we don't have to page through
+    every feature nationwide (e.g. NIFC's historical fire perimeter layer)."""
+    response = requests.get(
+        f"{layer_url}/query",
+        params={
+            "geometry": f"{lon},{lat}",
+            "geometryType": "esriGeometryPoint",
+            "inSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects",
+            "distance": radius_m,
+            "units": "esriSRUnit_Meter",
+            "outFields": out_fields,
+            "returnGeometry": "true",
+            "outSR": 4326,
+            "resultRecordCount": result_record_count,
+            "f": "json",
+        },
+    )
+    data = response.json()
+    if "features" not in data:
+        raise RuntimeError(f"Polygon layer query failed: {data}")
+    return data["features"]

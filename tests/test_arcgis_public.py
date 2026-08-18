@@ -87,3 +87,49 @@ def test_fetch_point_features_sends_correct_query_params(mock_get):
     assert params["returnGeometry"] == "true"
     assert params["outSR"] == 4326
     assert params["f"] == "json"
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_polygon_features_near_returns_features_list(mock_get):
+    features = [{"attributes": {"INCIDENT": "Test Fire"}, "geometry": {"rings": [[[0, 0]]]}}]
+    mock_get.return_value = _mock_response({"features": features})
+
+    result = arcgis_public.fetch_polygon_features_near(
+        "https://example.com/FeatureServer/0", 40.7, -111.6, 80467,
+    )
+
+    assert result == features
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_polygon_features_near_raises_on_error_response(mock_get):
+    mock_get.return_value = _mock_response({"error": {"message": "Invalid layer"}})
+
+    with pytest.raises(RuntimeError, match="Invalid layer"):
+        arcgis_public.fetch_polygon_features_near(
+            "https://example.com/FeatureServer/0", 40.7, -111.6, 80467,
+        )
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_polygon_features_near_sends_correct_query_params(mock_get):
+    mock_get.return_value = _mock_response({"features": []})
+    lat, lon = 40.7, -111.6
+
+    arcgis_public.fetch_polygon_features_near(
+        "https://example.com/FeatureServer/0", lat, lon, 80467, out_fields="INCIDENT,FIRE_YEAR_INT",
+    )
+
+    args, kwargs = mock_get.call_args
+    assert args[0] == "https://example.com/FeatureServer/0/query"
+    params = kwargs["params"]
+    assert params["geometry"] == f"{lon},{lat}"
+    assert params["geometryType"] == "esriGeometryPoint"
+    assert params["inSR"] == 4326
+    assert params["spatialRel"] == "esriSpatialRelIntersects"
+    assert params["distance"] == 80467
+    assert params["units"] == "esriSRUnit_Meter"
+    assert params["outFields"] == "INCIDENT,FIRE_YEAR_INT"
+    assert params["returnGeometry"] == "true"
+    assert params["outSR"] == 4326
+    assert params["f"] == "json"

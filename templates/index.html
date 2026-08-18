@@ -330,7 +330,7 @@
       width: auto;
     }
     .logo-row img.circle-logo {
-      height: 0.95in;
+      height: 0.75in;
     }
     .logo-row img.wildwood-logo {
       height: 1.4in;
@@ -482,17 +482,6 @@
       </div>
       <h2>Reference Map and Locations of Concern</h2>
       {% if report %}
-        <div class="stat-line">
-          <div>
-            <p class="stat-label">Parcel size</p>
-            <p class="stat-value">{{ "%.2f"|format(report.parcel_acres) if report.parcel_acres is not none else "—" }} ac</p>
-          </div>
-          <div>
-            <p class="stat-label">Building footprint</p>
-            <p class="stat-value">{{ "%.0f"|format(report.building_sqft) if report.building_sqft is not none else "—" }} sq ft</p>
-          </div>
-        </div>
-
         {% if report.map_image_url or report.elevation_image_url or report.zones_map_image_url %}
           <div class="gallery">
             {% if report.map_image_url %}
@@ -501,16 +490,16 @@
                 <figcaption>Parcel &amp; footprint outline - Satellite</figcaption>
               </figure>
             {% endif %}
-            {% if report.elevation_image_url %}
-              <figure>
-                <img src="{{ report.elevation_image_url }}" alt="Hillshade and elevation contours of parcel and building outline">
-                <figcaption>Parcel &amp; footprint outline - Elevation &amp; terrain</figcaption>
-              </figure>
-            {% endif %}
-            {% if report.zones_map_image_url %}
+                        {% if report.zones_map_image_url %}
               <figure>
                 <img src="{{ report.zones_map_image_url }}" alt="Satellite view of the parcel and structure with Zone 1 (0-5 ft, red), Zone 2 (5-30 ft, yellow), and Zone 3 (30-100 ft, green) defensible space rings overlaid">
                 <figcaption>Parcel &amp; footprint outline - Defensible Space Zones</figcaption>
+              </figure>
+            {% endif %}
+            {% if report.elevation_image_url %}
+              <figure>
+                <img src="{{ report.elevation_image_url }}" alt="Hillshade and elevation contours of parcel and building outline">
+                <figcaption>Parcel &amp; footprint outline - Elevation &amp; terrain wider context (1 mile)</figcaption>
               </figure>
             {% endif %}
           </div>
@@ -521,10 +510,41 @@
 
       {% if identification_rows %}
         <h2>Property Info</h2>
+         {% if report %}
+        <div class="stat-line">
+          <div>
+            <p class="stat-label">Parcel size</p>
+            <p class="stat-value">{{ "%.2f"|format(report.parcel_acres) if report.parcel_acres is not none else "—" }} ac</p>
+          </div>
+          <div>
+            <p class="stat-label">Building footprint</p>
+            <p class="stat-value">{{ "%.0f"|format(report.building_sqft) if report.building_sqft is not none else "—" }} sq ft</p>
+          </div>
+        </div>
+        {% endif %}
         <table>
           <tbody>
             {% for row in identification_rows %}
               {{ macros.field_row(row) }}
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+
+      {% if historical_fire_rows %}
+        <h2>Historical Fire Activity</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Fire Name</th>
+              <th>Year</th>
+              <th>Distance From Property</th>
+              <th>Size (ac)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in historical_fire_rows %}
+              {{ macros.historical_fire_row(row) }}
             {% endfor %}
           </tbody>
         </table>

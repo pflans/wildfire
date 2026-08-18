@@ -99,6 +99,26 @@ def nearest_point_m(lat, lon, points):
     return best_distance, best
 
 
+def polygons_sorted_by_distance_m(lat, lon, features):
+    """features: Esri JSON feature dicts with geometry {"rings": [...]} (as returned by
+    arcgis_public.fetch_polygon_features_near). Returns a list of (distance_m, feature)
+    tuples sorted nearest-first. distance_m is 0 if the point falls inside a perimeter."""
+    point = Point(lon, lat)
+    results = []
+
+    for feature in features:
+        rings = (feature.get("geometry") or {}).get("rings")
+        if not rings:
+            continue
+        polygon = shape({"type": "Polygon", "coordinates": rings})
+        nearest = nearest_points(polygon, point)[0]
+        _, _, distance_m = _GEOD.inv(lon, lat, nearest.x, nearest.y)
+        results.append((distance_m, feature))
+
+    results.sort(key=lambda pair: pair[0])
+    return results
+
+
 def buffer_polygon_m(geometry_dict, distance_m):
     """Buffer a GeoJSON polygon outward by distance_m meters, using a local
     equirectangular approximation centered on the polygon (accurate enough at

@@ -1,3 +1,4 @@
+import json
 import os
 from unittest.mock import patch
 
@@ -285,7 +286,6 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevatio
     zone_geometries = [{"type": "Polygon", "coordinates": [[[0, 0]]]}] * 3
     mock_geometry.buffer_polygon_m.side_effect = zone_geometries
     mock_geometry.bbox_center.return_value = (-111.6, 40.7)
-    mock_mapping.satellite_extent_m.return_value = 360.0
     mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
     mock_arcgis_public.point_intersects_layer.return_value = True
 
@@ -315,7 +315,8 @@ def test_generate_report_full_success(mock_geometry, mock_mapping, mock_elevatio
         parcel["geometry"], building["geometry"], config.GPXZ_API_KEY,
         resolution_m=config.GPXZ_RESOLUTION_M, pad_m=config.GPXZ_PAD_M,
         contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
-        center=(-111.6, 40.7), half_extent_m=180.0,
+        center=(-111.6, 40.7),
+        half_extent_m=app_module.ELEVATION_IMAGE_WIDTH_MILES * app_module.METERS_PER_MILE / 2,
     )
     mock_mapping.fetch_zones_map_image.assert_called_once_with(
         parcel["geometry"], building["geometry"], zone_geometries, config.AZURE_MAPS_KEY,
@@ -705,6 +706,159 @@ def test_index_hides_wui_zone_row_when_no_report_yet(client):
     resp = client.get("/")
 
     assert b"High-Risk Wildland-Urban-Interface Zone" not in resp.data
+
+
+def test_wind_exposure_row_returns_static_text():
+    row = app_module._wind_exposure_row()
+    assert row["field"] == "Wind Exposure"
+    assert row["value"] == app_module.WIND_EXPOSURE_TEXT
+    assert row["is_text"] is True
+
+
+def test_index_shows_wind_exposure_row(client):
+    _sync_display_record()
+
+    resp = client.get("/")
+    text = resp.data.decode()
+    property_info_idx = text.index("Property Info")
+    end_idx = text.index("</table>", property_info_idx)
+    property_info_html = text[property_info_idx:end_idx]
+
+    assert "Wind Exposure" in property_info_html
+    assert app_module.WIND_EXPOSURE_TEXT in property_info_html
+
+
+def test_historical_fire_rows_empty_when_no_report():
+    assert app_module._historical_fire_rows(None) == []
+
+
+def test_historical_fire_rows_empty_when_no_fires():
+    assert app_module._historical_fire_rows({"historical_fires": []}) == []
+
+
+def test_historical_fire_rows_formats_distance_name_year_acres():
+    rows = app_module._historical_fire_rows({
+        "historical_fires": [
+            {"distance_mi": 4.2, "name": "Parleys Canyon Fire", "year": 2021, "acres": 8913.0},
+        ],
+    })
+    assert rows == [{
+        "name": "Parleys Canyon Fire",
+        "year": "2021",
+        "distance": "4.2 mi",
+        "acres": "8,913",
+    }]
+
+
+def test_historical_fire_rows_handles_point_inside_perimeter():
+    rows = app_module._historical_fire_rows({
+        "historical_fires": [
+            {"distance_mi": 0.0, "name": "Parleys Canyon Fire", "year": 2021, "acres": 8913.0},
+        ],
+    })
+    assert rows[0]["distance"] == "In perimeter"
+
+
+def test_historical_fire_rows_defaults_missing_year_and_acres_to_dash():
+    rows = app_module._historical_fire_rows({
+        "historical_fires": [
+            {"distance_mi": 4.2, "name": "Parleys Canyon Fire", "year": None, "acres": None},
+        ],
+    })
+    assert rows[0]["year"] == "—"
+    assert rows[0]["acres"] == "—"
+
+
+def test_historical_fire_rows_returns_one_row_per_fire():
+    rows = app_module._historical_fire_rows({
+        "historical_fires": [
+            {"distance_mi": 1.6, "name": "Parleys", "year": 2001, "acres": 8913.0},
+            {"distance_mi": 3.0, "name": "Iron Mine", "year": 1977, "acres": 109.33},
+        ],
+    })
+    assert len(rows) == 2
+    assert rows[0]["name"] == "Parleys"
+    assert rows[1]["name"] == "Iron Mine"
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_generate_report_stores_historical_fires_json(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = None
+    mock_geometry.acres.return_value = 0.56
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = False
+    mock_arcgis_public.fetch_polygon_features_near.return_value = [
+        {"attributes": {"INCIDENT": "Parleys", "FIRE_YEAR_INT": 2001, "GIS_ACRES": 8913.0}, "geometry": {"rings": [[[0, 0]]]}},
+        {"attributes": {"INCIDENT": "Iron Mine", "FIRE_YEAR_INT": 1977, "GIS_ACRES": 109.33}, "geometry": {"rings": [[[0, 0]]]}},
+    ]
+    mock_geometry.polygons_sorted_by_distance_m.return_value = [
+        (2575.0, {"attributes": {"INCIDENT": "Parleys", "FIRE_YEAR_INT": 2001, "GIS_ACRES": 8913.0}}),
+        (4828.0, {"attributes": {"INCIDENT": "Iron Mine", "FIRE_YEAR_INT": 1977, "GIS_ACRES": 109.33}}),
+    ]
+
+    client.post("/generate-report")
+
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    fires = json.loads(report["historical_fires_json"])
+    assert len(fires) == 2
+    assert fires[0]["name"] == "Parleys"
+    assert fires[0]["distance_mi"] == pytest.approx(1.6, abs=0.01)
+    assert fires[0]["acres"] == 8913.0
+    assert fires[1]["name"] == "Iron Mine"
+    args, kwargs = mock_arcgis_public.fetch_polygon_features_near.call_args
+    assert args[0] == config.FIRE_PERIMETERS_LAYER_URL
+    assert args[3] == app_module.HISTORICAL_FIRE_SEARCH_RADIUS_MI * app_module.METERS_PER_MILE
+    assert "GIS_ACRES" in kwargs["out_fields"]
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_index_shows_historical_fire_activity_section(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = None
+    mock_geometry.acres.return_value = 0.56
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_elevation.render_elevation_image.return_value = b"fake-elevation-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = False
+    mock_arcgis_public.fetch_polygon_features_near.return_value = [
+        {"attributes": {"INCIDENT": "Parleys", "FIRE_YEAR_INT": 2001, "GIS_ACRES": 8913.0}, "geometry": {"rings": [[[0, 0]]]}},
+    ]
+    mock_geometry.polygons_sorted_by_distance_m.return_value = [
+        (2575.0, {"attributes": {"INCIDENT": "Parleys", "FIRE_YEAR_INT": 2001, "GIS_ACRES": 8913.0}}),
+    ]
+    client.post("/generate-report")
+
+    resp = client.get("/")
+
+    assert b"Historical Fire Activity" in resp.data
+    assert b"Fire Name" in resp.data
+    assert b"Parleys" in resp.data
+    assert b"2001" in resp.data
+    assert b"1.6 mi" in resp.data
+    assert b"8,913" in resp.data
+
+
+def test_index_hides_historical_fire_activity_section_when_no_report_yet(client):
+    _sync_display_record()
+
+    resp = client.get("/")
+
+    assert b"Historical Fire Activity" not in resp.data
 
 
 @patch("app.arcgis_public")

@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS property_reports (
     generated_at           TEXT NOT NULL,
     in_wui_zone            INTEGER,
     fire_station_distance_mi REAL,
-    fire_station_name      TEXT
+    fire_station_name      TEXT,
+    historical_fires_json  TEXT
 );
 """
 
@@ -47,6 +48,8 @@ def init_db(db_path):
         conn.execute("ALTER TABLE property_reports ADD COLUMN elevation_image_path TEXT")
     if "zones_map_image_path" not in existing_cols:
         conn.execute("ALTER TABLE property_reports ADD COLUMN zones_map_image_path TEXT")
+    if "historical_fires_json" not in existing_cols:
+        conn.execute("ALTER TABLE property_reports ADD COLUMN historical_fires_json TEXT")
     conn.commit()
     conn.close()
 
@@ -106,6 +109,7 @@ def save_report(
     in_wui_zone=None,
     fire_station_distance_mi=None,
     fire_station_name=None,
+    historical_fires_json=None,
 ):
     conn = get_connection(db_path)
     conn.execute(
@@ -113,9 +117,9 @@ def save_report(
         INSERT INTO property_reports (
             objectid, parcel_acres, building_sqft, map_image_path, elevation_image_path,
             zones_map_image_path, streetview_image_path, streetview_status, generated_at,
-            in_wui_zone, fire_station_distance_mi, fire_station_name
+            in_wui_zone, fire_station_distance_mi, fire_station_name, historical_fires_json
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(objectid) DO UPDATE SET
             parcel_acres              = excluded.parcel_acres,
             building_sqft             = excluded.building_sqft,
@@ -127,7 +131,8 @@ def save_report(
             generated_at              = excluded.generated_at,
             in_wui_zone               = excluded.in_wui_zone,
             fire_station_distance_mi  = excluded.fire_station_distance_mi,
-            fire_station_name         = excluded.fire_station_name
+            fire_station_name         = excluded.fire_station_name,
+            historical_fires_json     = excluded.historical_fires_json
         """,
         (
             objectid,
@@ -142,6 +147,7 @@ def save_report(
             in_wui_zone,
             fire_station_distance_mi,
             fire_station_name,
+            historical_fires_json,
         ),
     )
     conn.commit()

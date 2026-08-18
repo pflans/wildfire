@@ -271,6 +271,68 @@ def test_save_report_defaults_zones_map_image_path_to_none_when_omitted(db_path)
     assert db.get_report(db_path, 54023)["zones_map_image_path"] is None
 
 
+def test_save_report_stores_historical_fires_json(db_path):
+    fires_json = json.dumps([
+        {"distance_mi": 4.2, "name": "Parleys Canyon Fire", "year": 2021, "acres": 8913.0},
+        {"distance_mi": 6.7, "name": "Iron Mine", "year": 1977, "acres": 109.33},
+    ])
+    db.save_report(
+        db_path, 54023,
+        parcel_acres=0.56, building_sqft=2781.6,
+        map_image_path=None, streetview_image_path=None, streetview_status="OK",
+        generated_at="2026-08-17T00:00:00",
+        historical_fires_json=fires_json,
+    )
+
+    report = db.get_report(db_path, 54023)
+    assert json.loads(report["historical_fires_json"]) == json.loads(fires_json)
+
+
+def test_save_report_defaults_historical_fires_json_to_none_when_omitted(db_path):
+    db.save_report(
+        db_path, 54023,
+        parcel_acres=0.56, building_sqft=2781.6,
+        map_image_path=None, streetview_image_path=None, streetview_status="OK",
+        generated_at="2026-08-17T00:00:00",
+    )
+
+    report = db.get_report(db_path, 54023)
+    assert report["historical_fires_json"] is None
+
+
+def test_init_db_migrates_legacy_table_missing_historical_fires_json(tmp_path):
+    path = str(tmp_path / "legacy4.db")
+    conn = sqlite3.connect(path)
+    conn.execute(
+        """
+        CREATE TABLE property_reports (
+            objectid              INTEGER PRIMARY KEY,
+            parcel_acres          REAL,
+            building_sqft         REAL,
+            map_image_path        TEXT,
+            elevation_image_path  TEXT,
+            zones_map_image_path  TEXT,
+            streetview_image_path TEXT,
+            streetview_status     TEXT,
+            generated_at          TEXT NOT NULL,
+            in_wui_zone           INTEGER,
+            fire_station_distance_mi REAL,
+            fire_station_name     TEXT
+        );
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    db.init_db(path)
+
+    conn = db.get_connection(path)
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports)")}
+    conn.close()
+
+    assert "historical_fires_json" in cols
+
+
 def test_init_db_migrates_legacy_table_missing_zones_map_image_path(tmp_path):
     path = str(tmp_path / "legacy3.db")
     conn = sqlite3.connect(path)

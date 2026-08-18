@@ -9,9 +9,13 @@ import requests
 from matplotlib.patches import Polygon as MplPolygon
 from PIL import Image
 
+import scalebar
+
 RASTER_URL = "https://api.gpxz.io/v1/elevation/raster"
 METERS_PER_DEGREE_LAT = 111_320
 METERS_TO_FEET = 3.28084
+INDEX_CONTOUR_EVERY = 5  # every 5th contour line is drawn heavier and labeled
+LABEL_RADIUS_M = 175  # only place contour labels within this distance of the parcel
 
 
 def _bbox_with_padding(geometry_dict, pad_m):
@@ -64,7 +68,13 @@ def hillshade(elevation_m, cellsize_m, azimuth=315, altitude=45):
     shaded = np.sin(alt_rad) * np.sin(slope) + np.cos(alt_rad) * np.cos(slope) * np.cos(
         (az_rad - np.pi / 2.0) - aspect
     )
-    return np.clip((shaded + 1) / 2, 0, 1)
+    normalized = (shaded + 1) / 2
+    # Clamp (not stretch) the extreme 5% tails so a few deep-shadow/bright-glare
+    # pixels don't render as literal pure black/white; midtones are left alone.
+    # render_elevation_image passes fixed vmin=0/vmax=1 to imshow so this clamp
+    # isn't undone by per-image autoscaling.
+    low, high = np.nanpercentile(normalized, [5, 95])
+    return np.clip(normalized, low, high)
 
 
 def render_elevation_image(
@@ -91,11 +101,16 @@ def render_elevation_image(
     shaded = hillshade(elevation_m, resolution_m)
 
     left, right, bottom, top = bbox
+    center_lat = (bottom + top) / 2
     fig, ax = plt.subplots(figsize=(8, 8))
     ax.imshow(
-        shaded, cmap="gray", extent=(left, right, bottom, top),
-        origin="upper", interpolation="bilinear",
+        shaded, cmap="Greens_r", extent=(left, right, bottom, top),
+        origin="upper", interpolation="bilinear", vmin=0, vmax=1,
     )
+    # A degree of longitude covers less real-world distance than a degree of latitude
+    # (by cos(lat)); without this, imshow treats them as equal units and the image
+    # comes out squished vertically relative to the true ground shape.
+    ax.set_aspect(1 / np.cos(np.radians(center_lat)))
 
     if contour_interval_ft > 0:
         elevation_ft = elevation_m * METERS_TO_FEET
@@ -103,15 +118,48 @@ def render_elevation_image(
         levels = np.arange(
             np.floor(elev_min), np.ceil(elev_max) + contour_interval_ft, contour_interval_ft
         )
-        contours = ax.contour(
+        ax.contour(
             elevation_ft, levels=levels, extent=(left, right, bottom, top),
-            origin="upper", colors="darkorange", linewidths=1.4,
+            origin="upper", colors="black", linewidths=1.1, alpha=0.8,
         )
-        contours.set_path_effects([path_effects.withStroke(linewidth=3, foreground="white")])
-        labels = ax.clabel(contours, inline=True, fontsize=9, fmt="%.0fft")
-        for label in labels:
-            label.set_fontweight("bold")
-            label.set_path_effects([path_effects.withStroke(linewidth=2.5, foreground="white")])
+
+        index_levels = levels[::INDEX_CONTOUR_EVERY]
+        if len(index_levels) > 0:
+            index_contours = ax.contour(
+                elevation_ft, levels=index_levels, extent=(left, right, bottom, top),
+                origin="upper", colors="black", linewidths=2.2, alpha=0.85,
+            )
+            index_contours.set_path_effects(
+                [path_effects.withStroke(linewidth=3.5, foreground="white")]
+            )
+            # Only label near the parcel: place a ring of anchor points around it and
+            # let clabel find the nearest index contour to each, instead of labeling
+            # every occurrence of a level across the whole (much larger) frame.
+            ring = parcel_geometry["coordinates"][0]
+            centroid_lon = sum(p[0] for p in ring) / len(ring)
+            centroid_lat = sum(p[1] for p in ring) / len(ring)
+            label_dlat = LABEL_RADIUS_M / METERS_PER_DEGREE_LAT
+            label_dlon = LABEL_RADIUS_M / (METERS_PER_DEGREE_LAT * np.cos(np.radians(centroid_lat)))
+            anchors = [
+                (centroid_lon + label_dlon * np.cos(a), centroid_lat + label_dlat * np.sin(a))
+                for a in np.linspace(0, 2 * np.pi, 8, endpoint=False)
+            ]
+            labels = ax.clabel(
+                index_contours, manual=anchors, inline=True, fontsize=9, fmt="%.0fft",
+            )
+            # Multiple anchors can land on the same line when only one index contour
+            # passes near the parcel; keep just the first label per elevation value.
+            seen_values = set()
+            for label in labels:
+                if label.get_text() in seen_values:
+                    label.remove()
+                    continue
+                seen_values.add(label.get_text())
+                label.set_rotation(0)
+                label.set_fontweight("bold")
+                label.set_path_effects(
+                    [path_effects.withStroke(linewidth=2.5, foreground="white")]
+                )
 
     ax.add_patch(MplPolygon(
         parcel_geometry["coordinates"][0], closed=True, fill=False,
@@ -119,10 +167,52 @@ def render_elevation_image(
     ))
     if building_geometry:
         ax.add_patch(MplPolygon(
-            building_geometry["coordinates"][0], closed=True, fill=False,
-            edgecolor="white", linewidth=2,
-            path_effects=[path_effects.withStroke(linewidth=3.5, foreground="black")],
+            building_geometry["coordinates"][0], closed=True, fill=True,
+            facecolor=(1, 1, 1, 0.25), edgecolor="red", linewidth=3.2,
+            path_effects=[path_effects.withStroke(linewidth=4.5, foreground="white")],
         ))
+
+    # The report page crops this square image down to a wide letterbox (object-fit:
+    # cover on a ~2.5:1 container), which shows only the middle ~40% vertical band
+    # (axes-fraction y roughly 0.3-0.7). Keep on-image annotations inside that band
+    # or they end up cropped out of the displayed report.
+    north_arrow = ax.annotate(
+        "", xy=(0.90, 0.46), xytext=(0.90, 0.34), xycoords="axes fraction",
+        arrowprops=dict(arrowstyle="-|>", color="black", lw=2.5, mutation_scale=20),
+    )
+    north_arrow.arrow_patch.set_path_effects(
+        [path_effects.withStroke(linewidth=4, foreground="white")]
+    )
+    north_label = ax.text(
+        0.90, 0.475, "N", transform=ax.transAxes, ha="center", va="bottom",
+        fontsize=13, fontweight="bold", color="black",
+    )
+    north_label.set_path_effects([path_effects.withStroke(linewidth=3, foreground="white")])
+
+    width_m = (right - left) * METERS_PER_DEGREE_LAT * np.cos(np.radians(center_lat))
+    width_ft = width_m * METERS_TO_FEET
+    bar_length_ft = scalebar.nice_length_ft(width_ft)
+    bar_x0, bar_y = 0.08, 0.34
+    bar_x1 = bar_x0 + (bar_length_ft / width_ft)
+    tick_h = 0.012
+    scale_lines = ax.plot(
+        [bar_x0, bar_x1], [bar_y, bar_y], transform=ax.transAxes, color="black", lw=2.5,
+    )
+    for x in (bar_x0, bar_x1):
+        scale_lines += ax.plot(
+            [x, x], [bar_y - tick_h, bar_y + tick_h], transform=ax.transAxes,
+            color="black", lw=2.5,
+        )
+    for line in scale_lines:
+        line.set_path_effects([path_effects.withStroke(linewidth=4, foreground="white")])
+    scale_label_text = (
+        f"{bar_length_ft:,.0f} ft" if bar_length_ft < 5280 else f"{bar_length_ft / 5280:g} mi"
+    )
+    scale_label = ax.text(
+        (bar_x0 + bar_x1) / 2, bar_y + 0.02, scale_label_text, transform=ax.transAxes,
+        ha="center", va="bottom", fontsize=9, fontweight="bold", color="black",
+    )
+    scale_label.set_path_effects([path_effects.withStroke(linewidth=3, foreground="white")])
 
     ax.set_xticks([])
     ax.set_yticks([])

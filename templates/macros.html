@@ -13,3 +13,12 @@
     <td class="value">{{ row.value }}</td>
   </tr>
 {% endmacro %}
+
+{% macro historical_fire_row(row) %}
+  <tr>
+    <td class="field">{{ row.name }}</td>
+    <td class="condition">{{ row.year }}</td>
+    <td class="condition">{{ row.distance }}</td>
+    <td class="condition">{{ row.acres }}</td>
+  </tr>
+{% endmacro %}

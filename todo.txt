@@ -1,3 +1,10 @@
 - Generate a map with parcel outlined, building footprint outlined, and building footprint size calculated
 - Get streetview photo of the front of house
 - Get parcel size (Acres)
+- Add real slope data for the site (degrees, via elevation/DEM API) - already scoped/on hold from an earlier planning session
+- Add water supply for firefighting (nearest hydrant distance/flow, or cistern/pond presence) - distinct from fire station distance
+- Add vegetation fuel type / canopy cover % for Zone 2/3 findings, not just yes/no presence
+- Add site-specific photos of flagged conditions (mulch bed, vents, woodpile, etc.), not just street view
+- Add wind exposure / prevailing wind direction relative to slope and aspect
+- Add utility/fuel proximity checks: overhead power lines through canopy, propane tank location relative to vegetation
+- Add historical wildfire proximity (distance/date of nearest past fire perimeter)

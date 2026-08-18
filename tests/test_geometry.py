@@ -165,6 +165,41 @@ def test_bbox_center_of_single_geometry_is_its_own_bbox_center():
     assert center_lat == pytest.approx(40.7)
 
 
+def test_polygons_sorted_by_distance_m_orders_nearest_first():
+    near = _square_feature(1, 0.0, 0.0, 0.001)
+    far = _square_feature(2, 1.0, 1.0, 0.001)
+    features = [
+        {"attributes": far["properties"], "geometry": {"rings": far["geometry"]["coordinates"]}},
+        {"attributes": near["properties"], "geometry": {"rings": near["geometry"]["coordinates"]}},
+    ]
+
+    results = geometry.polygons_sorted_by_distance_m(0.002, 0.002, features)
+
+    assert [feature["attributes"]["OBJECTID"] for _, feature in results] == [1, 2]
+    assert results[0][0] < results[1][0]
+
+
+def test_polygons_sorted_by_distance_m_zero_distance_when_point_inside():
+    inside = _square_feature(1, 0.0, 0.0, 0.01)
+    features = [
+        {"attributes": inside["properties"], "geometry": {"rings": inside["geometry"]["coordinates"]}},
+    ]
+
+    results = geometry.polygons_sorted_by_distance_m(0.0, 0.0, features)
+
+    assert results[0][0] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_polygons_sorted_by_distance_m_returns_empty_list_for_no_features():
+    assert geometry.polygons_sorted_by_distance_m(0.0, 0.0, []) == []
+
+
+def test_polygons_sorted_by_distance_m_skips_features_without_geometry():
+    features = [{"attributes": {"OBJECTID": 1}, "geometry": None}]
+
+    assert geometry.polygons_sorted_by_distance_m(0.0, 0.0, features) == []
+
+
 def test_bbox_center_combines_multiple_geometries():
     parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
     building = _square_feature(2, 0.02, 0.02, 0.001)["geometry"]

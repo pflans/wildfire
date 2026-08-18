@@ -31,6 +31,9 @@ STREETVIEW_IMAGE_FILENAME = "streetview.jpg"
 
 FEET_PER_METER = 3.28084
 ZONE_DISTANCES_FT = [100, 30, 5]  # outermost to innermost, matches mapping.ZONE_COLORS order
+ELEVATION_IMAGE_WIDTH_MILES = 1.0
+HISTORICAL_FIRE_SEARCH_RADIUS_MI = 5
+MAX_HISTORICAL_FIRES_SHOWN = 10
 os.makedirs(GENERATED_DIR, exist_ok=True)
 
 EXPORT_DIR = "export"
@@ -441,6 +444,10 @@ def _build_report_view(report_row):
         "in_wui_zone": report_row["in_wui_zone"],
         "fire_station_distance_mi": report_row["fire_station_distance_mi"],
         "fire_station_name": report_row["fire_station_name"],
+        "historical_fires": (
+            json.loads(report_row["historical_fires_json"])
+            if report_row["historical_fires_json"] else []
+        ),
     }
 
 
@@ -462,6 +469,38 @@ def _fire_station_row(report):
         "value": f"{report['fire_station_distance_mi']:.1f} mi ({report['fire_station_name']})",
         "is_text": True,
     }
+
+
+WIND_EXPOSURE_TEXT = (
+    "Site features a high-elevation, mountain-slope wind exposure profile. The property "
+    "experiences moderate average winds around 8 mph, but its ridge and canyon topography "
+    "leaves it vulnerable to strong seasonal gusts, particularly from passing frontal "
+    "systems funneled through the Wasatch Range."
+)
+
+
+def _wind_exposure_row():
+    return {
+        "field": "Wind Exposure",
+        "value": WIND_EXPOSURE_TEXT,
+        "is_text": True,
+    }
+
+
+def _historical_fire_rows(report):
+    if report is None or not report["historical_fires"]:
+        return []
+    rows = []
+    for fire in report["historical_fires"]:
+        distance_mi = fire["distance_mi"]
+        acres = fire.get("acres")
+        rows.append({
+            "name": fire.get("name") or "Unnamed fire",
+            "year": str(fire["year"]) if fire.get("year") else "—",
+            "distance": "In perimeter" if distance_mi <= 0 else f"{distance_mi:.1f} mi",
+            "acres": f"{acres:,.0f}" if acres else "—",
+        })
+    return rows
 
 
 def _build_page_context():
@@ -489,6 +528,9 @@ def _build_page_context():
     fire_station_row = _fire_station_row(report)
     if identification_rows and fire_station_row:
         identification_rows.append(fire_station_row)
+    if identification_rows:
+        identification_rows.append(_wind_exposure_row())
+    historical_fire_rows = _historical_fire_rows(report)
 
     return {
         "header": header,
@@ -498,6 +540,7 @@ def _build_page_context():
         "report": report,
         "risk_rate": risk_rate,
         "total_score": total_score,
+        "historical_fire_rows": historical_fire_rows,
     }
 
 
@@ -585,6 +628,27 @@ def generate_report():
     except Exception as exc:
         notes.append(f"fire station lookup failed: {exc}")
 
+    historical_fires_json = None
+    try:
+        radius_m = HISTORICAL_FIRE_SEARCH_RADIUS_MI * METERS_PER_MILE
+        perimeters = arcgis_public.fetch_polygon_features_near(
+            config.FIRE_PERIMETERS_LAYER_URL, lat, lon, radius_m,
+            out_fields="INCIDENT,FIRE_YEAR_INT,GIS_ACRES",
+        )
+        nearby = geometry.polygons_sorted_by_distance_m(lat, lon, perimeters)
+        historical_fires = [
+            {
+                "distance_mi": distance_m / METERS_PER_MILE,
+                "name": feature["attributes"].get("INCIDENT"),
+                "year": feature["attributes"].get("FIRE_YEAR_INT"),
+                "acres": feature["attributes"].get("GIS_ACRES"),
+            }
+            for distance_m, feature in nearby[:MAX_HISTORICAL_FIRES_SHOWN]
+        ]
+        historical_fires_json = json.dumps(historical_fires)
+    except Exception as exc:
+        notes.append(f"historical fire perimeter lookup failed: {exc}")
+
     map_image_path = None
     try:
         image_bytes = mapping.fetch_static_map_image(
@@ -602,7 +666,7 @@ def generate_report():
     try:
         frame_geometries = [parcel["geometry"]] + ([building["geometry"]] if building else [])
         center_lon, center_lat = geometry.bbox_center(frame_geometries)
-        half_extent_m = mapping.satellite_extent_m(center_lat) / 2
+        half_extent_m = ELEVATION_IMAGE_WIDTH_MILES * METERS_PER_MILE / 2
         image_bytes = elevation.render_elevation_image(
             parcel["geometry"],
             building["geometry"] if building else None,
@@ -668,6 +732,7 @@ def generate_report():
         in_wui_zone=in_wui_zone,
         fire_station_distance_mi=fire_station_distance_mi,
         fire_station_name=fire_station_name,
+        historical_fires_json=historical_fires_json,
     )
 
     summary = "Report generated"
