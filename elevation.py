@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import requests
 from matplotlib.patches import Polygon as MplPolygon
+from matplotlib.path import Path
 from PIL import Image
 
 import scalebar
@@ -55,6 +56,40 @@ def fetch_elevation_raster(bbox, resolution_m, api_key):
     if not content_type.startswith("image/"):
         raise RuntimeError(f"Failed to fetch elevation raster: {response.text}")
     return np.array(Image.open(io.BytesIO(response.content)))
+
+
+def compute_site_slope_degrees(parcel_geometry, building_geometry, api_key, resolution_m=1, pad_m=15):
+    """Fetch a small DEM raster around the parcel and return average ground slope
+    (degrees from horizontal) at the building footprint and across the whole
+    parcel: (building_slope_deg, parcel_slope_deg). Either is None if there's no
+    building geometry, or no DEM cells fall inside that shape.
+
+    This is a fresh gradient-based calculation, not a reuse of hillshade()'s
+    internal `slope` variable — that one is pi/2 minus this angle (the tilt from
+    vertical, used for its Lambertian shading formula), not slope-from-horizontal."""
+    bbox = _bbox_with_padding(parcel_geometry, pad_m)
+    elevation_m = fetch_elevation_raster(bbox, resolution_m, api_key)
+    left, right, bottom, top = bbox
+    rows, cols = elevation_m.shape
+
+    lons = np.linspace(left, right, cols)
+    lats = np.linspace(top, bottom, rows)  # origin="upper": row 0 = top = max latitude
+    grid_lon, grid_lat = np.meshgrid(lons, lats)
+    points = np.column_stack([grid_lon.ravel(), grid_lat.ravel()])
+
+    dy, dx = np.gradient(elevation_m, resolution_m, resolution_m)
+    slope_deg = np.degrees(np.arctan(np.sqrt(dx * dx + dy * dy)))
+
+    parcel_mask = Path(parcel_geometry["coordinates"][0]).contains_points(points).reshape(rows, cols)
+    parcel_slope = float(np.nanmean(slope_deg[parcel_mask])) if parcel_mask.any() else None
+
+    building_slope = None
+    if building_geometry is not None:
+        building_mask = Path(building_geometry["coordinates"][0]).contains_points(points).reshape(rows, cols)
+        if building_mask.any():
+            building_slope = float(np.nanmean(slope_deg[building_mask]))
+
+    return building_slope, parcel_slope
 
 
 def hillshade(elevation_m, cellsize_m, azimuth=315, altitude=45):

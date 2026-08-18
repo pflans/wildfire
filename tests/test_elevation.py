@@ -129,3 +129,48 @@ def test_render_elevation_image_uses_explicit_center_and_extent_when_given(mock_
     center_lat = (bottom + top) / 2
     assert center_lon == pytest.approx(-111.7, abs=1e-4)
     assert center_lat == pytest.approx(40.8, abs=1e-4)
+
+
+@patch("elevation.fetch_elevation_raster")
+def test_compute_site_slope_degrees_returns_correct_angle_for_uniform_slope(mock_fetch):
+    # Elevation rises 1m per 1m column step everywhere -> a uniform 45 degree slope,
+    # since resolution_m=1 makes the gradient (rise/run) exactly 1.0 at every cell,
+    # including edges (np.gradient's one-sided edge differences are exact for a
+    # perfectly linear ramp, so there's no edge-effect noise to tolerate).
+    mock_fetch.return_value = np.tile(np.arange(20, dtype=float), (20, 1))
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+    building = _square_geometry(-111.609, 40.744, 0.0001)
+
+    building_slope, parcel_slope = elevation.compute_site_slope_degrees(
+        parcel, building, "test-key", resolution_m=1, pad_m=15,
+    )
+
+    assert building_slope == pytest.approx(45.0, abs=0.01)
+    assert parcel_slope == pytest.approx(45.0, abs=0.01)
+
+
+@patch("elevation.fetch_elevation_raster")
+def test_compute_site_slope_degrees_returns_none_building_slope_without_building(mock_fetch):
+    mock_fetch.return_value = np.tile(np.arange(20, dtype=float), (20, 1))
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+
+    building_slope, parcel_slope = elevation.compute_site_slope_degrees(
+        parcel, None, "test-key", resolution_m=1, pad_m=15,
+    )
+
+    assert building_slope is None
+    assert parcel_slope == pytest.approx(45.0, abs=0.01)
+
+
+@patch("elevation.fetch_elevation_raster")
+def test_compute_site_slope_degrees_returns_zero_for_flat_terrain(mock_fetch):
+    mock_fetch.return_value = np.full((20, 20), 2100.0)
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+    building = _square_geometry(-111.609, 40.744, 0.0001)
+
+    building_slope, parcel_slope = elevation.compute_site_slope_degrees(
+        parcel, building, "test-key", resolution_m=1, pad_m=15,
+    )
+
+    assert building_slope == pytest.approx(0.0, abs=0.01)
+    assert parcel_slope == pytest.approx(0.0, abs=0.01)
