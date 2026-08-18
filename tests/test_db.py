@@ -397,3 +397,65 @@ def test_init_db_migrates_legacy_property_reports_table(tmp_path):
     assert "in_wui_zone" in cols
     assert row["parcel_acres"] == 0.56
     assert row["in_wui_zone"] is None
+
+
+def test_save_report_stores_site_slope_degrees(db_path):
+    db.save_report(
+        db_path, 54023,
+        parcel_acres=0.56, building_sqft=2781.6,
+        map_image_path=None, streetview_image_path=None, streetview_status="OK",
+        generated_at="2026-08-18T00:00:00",
+        site_slope_building_deg=24.3, site_slope_parcel_deg=18.1,
+    )
+
+    report = db.get_report(db_path, 54023)
+    assert report["site_slope_building_deg"] == pytest.approx(24.3)
+    assert report["site_slope_parcel_deg"] == pytest.approx(18.1)
+
+
+def test_save_report_defaults_site_slope_degrees_to_none_when_omitted(db_path):
+    db.save_report(
+        db_path, 54023,
+        parcel_acres=0.56, building_sqft=2781.6,
+        map_image_path=None, streetview_image_path=None, streetview_status="OK",
+        generated_at="2026-08-18T00:00:00",
+    )
+
+    report = db.get_report(db_path, 54023)
+    assert report["site_slope_building_deg"] is None
+    assert report["site_slope_parcel_deg"] is None
+
+
+def test_init_db_migrates_legacy_table_missing_site_slope_degrees(tmp_path):
+    path = str(tmp_path / "legacy5.db")
+    conn = sqlite3.connect(path)
+    conn.execute(
+        """
+        CREATE TABLE property_reports (
+            objectid              INTEGER PRIMARY KEY,
+            parcel_acres          REAL,
+            building_sqft         REAL,
+            map_image_path        TEXT,
+            elevation_image_path  TEXT,
+            zones_map_image_path  TEXT,
+            streetview_image_path TEXT,
+            streetview_status     TEXT,
+            generated_at          TEXT NOT NULL,
+            in_wui_zone           INTEGER,
+            fire_station_distance_mi REAL,
+            fire_station_name     TEXT,
+            historical_fires_json TEXT
+        );
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    db.init_db(path)
+
+    conn = db.get_connection(path)
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports)")}
+    conn.close()
+
+    assert "site_slope_building_deg" in cols
+    assert "site_slope_parcel_deg" in cols
