@@ -283,3 +283,27 @@ def test_find_nearest_feature_within_returns_none_when_nothing_intersects(tmp_pa
     result = geometry.find_nearest_feature_within(parcel, lat=0.0, lon=0.0, geojson_path=path)
 
     assert result is None
+
+
+def test_bbox_with_padding_expands_bbox_by_meters():
+    square = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+
+    left, right, bottom, top = geometry.bbox_with_padding(square, pad_m=100)
+
+    # 100m padding is roughly 0.0009 degrees of latitude — bbox must be strictly
+    # larger than the tight geometry bounds (-0.01..0.01) on every side.
+    assert left < -0.01
+    assert right > 0.01
+    assert bottom < -0.01
+    assert top > 0.01
+
+
+def test_bbox_with_padding_zero_padding_matches_tight_bounds():
+    square = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+
+    left, right, bottom, top = geometry.bbox_with_padding(square, pad_m=0)
+
+    assert left == pytest.approx(-0.01)
+    assert right == pytest.approx(0.01)
+    assert bottom == pytest.approx(-0.01)
+    assert top == pytest.approx(0.01)

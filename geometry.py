@@ -178,6 +178,16 @@ def buffer_polygon_m(geometry_dict, distance_m):
     return {"type": "Polygon", "coordinates": [list(buffered.exterior.coords)]}
 
 
+def bbox_with_padding(geometry_dict, pad_m):
+    """Return (left, right, bottom, top) in degrees: the geometry's bbox padded by pad_m meters."""
+    polygon = shape(geometry_dict)
+    min_lon, min_lat, max_lon, max_lat = polygon.bounds
+    center_lat = (min_lat + max_lat) / 2
+    dlat = pad_m / METERS_PER_DEGREE_LAT
+    dlon = pad_m / (METERS_PER_DEGREE_LAT * math.cos(math.radians(center_lat)))
+    return (min_lon - dlon, max_lon + dlon, min_lat - dlat, max_lat + dlat)
+
+
 def polygon_area_m2(geometry_dict):
     area, _ = _GEOD.geometry_area_perimeter(shape(geometry_dict))
     return abs(area)
