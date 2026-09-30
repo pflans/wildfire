@@ -12,6 +12,7 @@ import db
 import elevation
 import geometry
 import mapping
+import report_builder
 import streetview
 from report_builder import (
     METERS_PER_MILE, FEET_PER_METER, ZONE_DISTANCES_FT, ELEVATION_IMAGE_WIDTH_MILES,
@@ -236,161 +237,32 @@ def generate_report():
         flash("Could not find a parcel for this property.")
         return redirect(url_for("index"))
 
-    parcel_acres = geometry.acres(geometry.polygon_area_m2(parcel["geometry"]))
-
     building = geometry.find_largest_feature_within(
         parcel["geometry"], config.BUILDING_FOOTPRINTS_PATH
     )
-    building_sqft = None
-    if building is not None:
-        building_sqft = geometry.square_feet(geometry.polygon_area_m2(building["geometry"]))
-    else:
+    if building is None:
         notes.append("no building footprint found")
 
-    in_wui_zone = None
-    try:
-        in_wui_zone = arcgis_public.point_intersects_layer(lat, lon, config.WUI_LAYER_URL)
-    except Exception as exc:
-        notes.append(f"WUI zone check failed: {exc}")
+    computed = report_builder.compute_report(
+        lat, lon, parcel["geometry"], building["geometry"] if building else None, GENERATED_DIR,
+        geometry=geometry, mapping=mapping, elevation=elevation,
+        streetview=streetview, arcgis_public=arcgis_public,
+    )
+    notes.extend(n for n in computed["notes"] if n != "no building footprint found")
 
-    fire_station_distance_mi = None
-    fire_station_name = None
-    try:
-        stations = arcgis_public.fetch_point_features(config.FIRE_STATIONS_LAYER_URL)
-        points = [
-            (station["geometry"]["y"], station["geometry"]["x"], station["attributes"].get("NAME"))
-            for station in stations
-            if station.get("geometry")
-        ]
-        nearest = geometry.nearest_point_m(lat, lon, points)
-        if nearest is not None:
-            distance_m, fire_station_name = nearest
-            fire_station_distance_mi = distance_m / METERS_PER_MILE
-    except Exception as exc:
-        notes.append(f"fire station lookup failed: {exc}")
-
-    site_slope_building_deg = None
-    site_slope_parcel_deg = None
-    try:
-        site_slope_building_deg, site_slope_parcel_deg = elevation.compute_site_slope_degrees(
-            parcel["geometry"],
-            building["geometry"] if building else None,
-            config.GPXZ_API_KEY,
-            resolution_m=config.GPXZ_RESOLUTION_M,
-            pad_m=config.GPXZ_PAD_M,
-        )
-    except Exception as exc:
-        notes.append(f"site slope lookup failed: {exc}")
-
-    historical_fires_json = None
-    try:
-        radius_m = HISTORICAL_FIRE_SEARCH_RADIUS_MI * METERS_PER_MILE
-        perimeters = arcgis_public.fetch_polygon_features_near(
-            config.FIRE_PERIMETERS_LAYER_URL, lat, lon, radius_m,
-            out_fields="INCIDENT,FIRE_YEAR_INT,GIS_ACRES",
-        )
-        nearby = geometry.polygons_sorted_by_distance_m(lat, lon, perimeters)
-        historical_fires = [
-            {
-                "distance_mi": distance_m / METERS_PER_MILE,
-                "name": feature["attributes"].get("INCIDENT"),
-                "year": feature["attributes"].get("FIRE_YEAR_INT"),
-                "acres": feature["attributes"].get("GIS_ACRES"),
-            }
-            for distance_m, feature in nearby[:MAX_HISTORICAL_FIRES_SHOWN]
-        ]
-        historical_fires_json = json.dumps(historical_fires)
-    except Exception as exc:
-        notes.append(f"historical fire perimeter lookup failed: {exc}")
-
-    map_image_path = None
-    try:
-        image_bytes = mapping.fetch_static_map_image(
-            parcel["geometry"],
-            building["geometry"] if building else None,
-            config.AZURE_MAPS_KEY,
-        )
-        with open(_generated_file_path(MAP_IMAGE_FILENAME), "wb") as f:
-            f.write(image_bytes)
-        map_image_path = _static_relative_path(MAP_IMAGE_FILENAME)
-    except Exception as exc:
-        notes.append(f"map image failed: {exc}")
-
-    elevation_image_path = None
-    try:
-        frame_geometries = [parcel["geometry"]] + ([building["geometry"]] if building else [])
-        center_lon, center_lat = geometry.bbox_center(frame_geometries)
-        half_extent_m = ELEVATION_IMAGE_WIDTH_MILES * METERS_PER_MILE / 2
-        frame_bbox = elevation.bbox_centered(center_lon, center_lat, half_extent_m)
-
-        road_features = []
-        try:
-            road_features = arcgis_public.fetch_line_features_in_bbox(config.ROADS_LAYER_URL, frame_bbox)
-        except Exception as exc:
-            notes.append(f"roads lookup failed: {exc}")
-
-        other_building_geometries = []
-        try:
-            subject_geometry = building["geometry"] if building else None
-            other_building_geometries = [
-                nearby["geometry"]
-                for nearby in geometry.features_within_bbox(config.BUILDING_FOOTPRINTS_PATH, frame_bbox)
-                if nearby["geometry"] != subject_geometry
-            ]
-        except Exception as exc:
-            notes.append(f"nearby buildings lookup failed: {exc}")
-
-        image_bytes = elevation.render_elevation_image(
-            parcel["geometry"],
-            building["geometry"] if building else None,
-            config.GPXZ_API_KEY,
-            resolution_m=config.GPXZ_RESOLUTION_M,
-            pad_m=config.GPXZ_PAD_M,
-            contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
-            center=(center_lon, center_lat),
-            half_extent_m=half_extent_m,
-            road_features=road_features,
-            other_building_geometries=other_building_geometries,
-        )
-        with open(_generated_file_path(ELEVATION_IMAGE_FILENAME), "wb") as f:
-            f.write(image_bytes)
-        elevation_image_path = _static_relative_path(ELEVATION_IMAGE_FILENAME)
-    except Exception as exc:
-        notes.append(f"elevation image failed: {exc}")
-
-    zones_map_image_path = None
-    if building is not None:
-        try:
-            zone_geometries = [
-                geometry.buffer_polygon_m(building["geometry"], distance_ft / FEET_PER_METER)
-                for distance_ft in ZONE_DISTANCES_FT
-            ]
-            image_bytes = mapping.fetch_zones_map_image(
-                parcel["geometry"],
-                building["geometry"],
-                zone_geometries,
-                config.AZURE_MAPS_KEY,
-            )
-            with open(_generated_file_path(ZONES_MAP_IMAGE_FILENAME), "wb") as f:
-                f.write(image_bytes)
-            zones_map_image_path = _static_relative_path(ZONES_MAP_IMAGE_FILENAME)
-        except Exception as exc:
-            notes.append(f"zones map failed: {exc}")
-
-    streetview_image_path = None
-    streetview_status = None
-    try:
-        image_bytes, streetview_status = streetview.fetch_streetview_image(
-            lat, lon, config.GOOGLE_MAPS_KEY
-        )
-        if image_bytes is not None:
-            with open(_generated_file_path(STREETVIEW_IMAGE_FILENAME), "wb") as f:
-                f.write(image_bytes)
-            streetview_image_path = _static_relative_path(STREETVIEW_IMAGE_FILENAME)
-        else:
-            notes.append(f"street view: {streetview_status}")
-    except Exception as exc:
-        notes.append(f"street view failed: {exc}")
+    parcel_acres = computed["parcel_acres"]
+    building_sqft = computed["building_sqft"]
+    in_wui_zone = computed["in_wui_zone"]
+    fire_station_distance_mi = computed["fire_station_distance_mi"]
+    fire_station_name = computed["fire_station_name"]
+    historical_fires_json = json.dumps(computed["historical_fires"]) if computed["historical_fires"] else None
+    site_slope_building_deg = computed["site_slope_building_deg"]
+    site_slope_parcel_deg = computed["site_slope_parcel_deg"]
+    map_image_path = _static_relative_path(MAP_IMAGE_FILENAME) if computed["map_image_path"] else None
+    elevation_image_path = _static_relative_path(ELEVATION_IMAGE_FILENAME) if computed["elevation_image_path"] else None
+    zones_map_image_path = _static_relative_path(ZONES_MAP_IMAGE_FILENAME) if computed["zones_map_image_path"] else None
+    streetview_image_path = _static_relative_path(STREETVIEW_IMAGE_FILENAME) if computed["streetview_image_path"] else None
+    streetview_status = computed["streetview_status"]
 
     generated_at = datetime.now(timezone.utc).isoformat()
     db.save_report(

@@ -1,4 +1,14 @@
 from datetime import datetime, timezone
+import json
+import os
+import shutil
+
+import arcgis_public
+import config
+import elevation
+import geometry
+import mapping
+import streetview
 
 METERS_PER_MILE = 1609.344
 FEET_PER_METER = 3.28084
@@ -33,6 +43,182 @@ SEVERITY_SCALE_FIELDS = {
     "z3_contveg", "z3_deadwoody", "z3_stressed",
 }
 SEVERITY_WORDS = {1: "Low", 2: "Moderate", 3: "High"}
+
+
+def compute_report(
+    lat, lon, parcel_geometry, building_geometry, image_dir,
+    geometry=geometry, mapping=mapping, elevation=elevation,
+    streetview=streetview, arcgis_public=arcgis_public,
+):
+    """Compute all derived property data and render the map/elevation/zones/street-view
+    images into image_dir (fixed filenames: map.png, elevation.png, zones_map.png,
+    streetview.jpg). Returns a dict matching the property_reports row shape (historical_fires
+    as a list, not JSON) plus a "notes" list of any lookup failures. Never raises — every
+    external lookup is wrapped so one failure doesn't block the rest, matching the
+    fail-soft behavior generate_report() has always had."""
+    notes = []
+    os.makedirs(image_dir, exist_ok=True)
+
+    parcel_acres = geometry.acres(geometry.polygon_area_m2(parcel_geometry))
+
+    building_sqft = None
+    if building_geometry is not None:
+        building_sqft = geometry.square_feet(geometry.polygon_area_m2(building_geometry))
+    else:
+        notes.append("no building footprint found")
+
+    in_wui_zone = None
+    try:
+        in_wui_zone = arcgis_public.point_intersects_layer(lat, lon, config.WUI_LAYER_URL)
+    except Exception as exc:
+        notes.append(f"WUI zone check failed: {exc}")
+
+    fire_station_distance_mi = None
+    fire_station_name = None
+    try:
+        stations = arcgis_public.fetch_point_features(config.FIRE_STATIONS_LAYER_URL)
+        points = [
+            (station["geometry"]["y"], station["geometry"]["x"], station["attributes"].get("NAME"))
+            for station in stations
+            if station.get("geometry")
+        ]
+        nearest = geometry.nearest_point_m(lat, lon, points)
+        if nearest is not None:
+            distance_m, fire_station_name = nearest
+            fire_station_distance_mi = distance_m / METERS_PER_MILE
+    except Exception as exc:
+        notes.append(f"fire station lookup failed: {exc}")
+
+    site_slope_building_deg = None
+    site_slope_parcel_deg = None
+    try:
+        site_slope_building_deg, site_slope_parcel_deg = elevation.compute_site_slope_degrees(
+            parcel_geometry,
+            building_geometry,
+            config.GPXZ_API_KEY,
+            resolution_m=config.GPXZ_RESOLUTION_M,
+            pad_m=config.GPXZ_PAD_M,
+        )
+    except Exception as exc:
+        notes.append(f"site slope lookup failed: {exc}")
+
+    historical_fires = []
+    try:
+        radius_m = HISTORICAL_FIRE_SEARCH_RADIUS_MI * METERS_PER_MILE
+        perimeters = arcgis_public.fetch_polygon_features_near(
+            config.FIRE_PERIMETERS_LAYER_URL, lat, lon, radius_m,
+            out_fields="INCIDENT,FIRE_YEAR_INT,GIS_ACRES",
+        )
+        nearby = geometry.polygons_sorted_by_distance_m(lat, lon, perimeters)
+        historical_fires = [
+            {
+                "distance_mi": distance_m / METERS_PER_MILE,
+                "name": feature["attributes"].get("INCIDENT"),
+                "year": feature["attributes"].get("FIRE_YEAR_INT"),
+                "acres": feature["attributes"].get("GIS_ACRES"),
+            }
+            for distance_m, feature in nearby[:MAX_HISTORICAL_FIRES_SHOWN]
+        ]
+    except Exception as exc:
+        notes.append(f"historical fire perimeter lookup failed: {exc}")
+
+    map_image_path = None
+    try:
+        image_bytes = mapping.fetch_static_map_image(
+            parcel_geometry, building_geometry, config.AZURE_MAPS_KEY,
+        )
+        with open(os.path.join(image_dir, "map.png"), "wb") as f:
+            f.write(image_bytes)
+        map_image_path = "images/map.png"
+    except Exception as exc:
+        notes.append(f"map image failed: {exc}")
+
+    elevation_image_path = None
+    try:
+        frame_geometries = [parcel_geometry] + ([building_geometry] if building_geometry else [])
+        center_lon, center_lat = geometry.bbox_center(frame_geometries)
+        half_extent_m = ELEVATION_IMAGE_WIDTH_MILES * METERS_PER_MILE / 2
+        frame_bbox = elevation.bbox_centered(center_lon, center_lat, half_extent_m)
+
+        road_features = []
+        try:
+            road_features = arcgis_public.fetch_line_features_in_bbox(config.ROADS_LAYER_URL, frame_bbox)
+        except Exception as exc:
+            notes.append(f"roads lookup failed: {exc}")
+
+        other_building_geometries = []
+        try:
+            other_building_geometries = [
+                nearby["geometry"]
+                for nearby in geometry.features_within_bbox(config.BUILDING_FOOTPRINTS_PATH, frame_bbox)
+                if nearby["geometry"] != building_geometry
+            ]
+        except Exception as exc:
+            notes.append(f"nearby buildings lookup failed: {exc}")
+
+        image_bytes = elevation.render_elevation_image(
+            parcel_geometry, building_geometry, config.GPXZ_API_KEY,
+            resolution_m=config.GPXZ_RESOLUTION_M,
+            pad_m=config.GPXZ_PAD_M,
+            contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
+            center=(center_lon, center_lat),
+            half_extent_m=half_extent_m,
+            road_features=road_features,
+            other_building_geometries=other_building_geometries,
+        )
+        with open(os.path.join(image_dir, "elevation.png"), "wb") as f:
+            f.write(image_bytes)
+        elevation_image_path = "images/elevation.png"
+    except Exception as exc:
+        notes.append(f"elevation image failed: {exc}")
+
+    zones_map_image_path = None
+    if building_geometry is not None:
+        try:
+            zone_geometries = [
+                geometry.buffer_polygon_m(building_geometry, distance_ft / FEET_PER_METER)
+                for distance_ft in ZONE_DISTANCES_FT
+            ]
+            image_bytes = mapping.fetch_zones_map_image(
+                parcel_geometry, building_geometry, zone_geometries, config.AZURE_MAPS_KEY,
+            )
+            with open(os.path.join(image_dir, "zones_map.png"), "wb") as f:
+                f.write(image_bytes)
+            zones_map_image_path = "images/zones_map.png"
+        except Exception as exc:
+            notes.append(f"zones map failed: {exc}")
+
+    streetview_image_path = None
+    streetview_status = None
+    try:
+        image_bytes, streetview_status = streetview.fetch_streetview_image(
+            lat, lon, config.GOOGLE_MAPS_KEY
+        )
+        if image_bytes is not None:
+            with open(os.path.join(image_dir, "streetview.jpg"), "wb") as f:
+                f.write(image_bytes)
+            streetview_image_path = "images/streetview.jpg"
+        else:
+            notes.append(f"street view: {streetview_status}")
+    except Exception as exc:
+        notes.append(f"street view failed: {exc}")
+
+    return {
+        "parcel_acres": parcel_acres,
+        "building_sqft": building_sqft,
+        "in_wui_zone": in_wui_zone,
+        "fire_station_distance_mi": fire_station_distance_mi,
+        "fire_station_name": fire_station_name,
+        "historical_fires": historical_fires,
+        "site_slope_building_deg": site_slope_building_deg,
+        "site_slope_parcel_deg": site_slope_parcel_deg,
+        "map_image_path": map_image_path,
+        "elevation_image_path": elevation_image_path,
+        "zones_map_image_path": zones_map_image_path,
+        "streetview_image_path": streetview_image_path,
+        "streetview_status": streetview_status,
+        "notes": notes,
+    }
 
 
 def _item_condition_label(field, value, severity_scale_fields=SEVERITY_SCALE_FIELDS):
