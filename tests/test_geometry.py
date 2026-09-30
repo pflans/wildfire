@@ -105,6 +105,31 @@ def test_find_largest_feature_within_returns_none_when_nothing_intersects(tmp_pa
     assert result is None
 
 
+def test_find_feature_by_property_returns_match(tmp_path):
+    features = [
+        _square_feature(1, 0.0, 0.0, 0.01),
+        _square_feature(2, 5.0, 5.0, 0.01),
+    ]
+    features[0]["properties"]["PARCEL_ID"] = "AAA-1"
+    features[1]["properties"]["PARCEL_ID"] = "BBB-2"
+    path = _write_geojson(tmp_path, features)
+
+    result = geometry.find_feature_by_property(path, "PARCEL_ID", "BBB-2")
+
+    assert result is not None
+    assert result["properties"]["OBJECTID"] == 2
+
+
+def test_find_feature_by_property_returns_none_when_no_match(tmp_path):
+    features = [_square_feature(1, 0.0, 0.0, 0.01)]
+    features[0]["properties"]["PARCEL_ID"] = "AAA-1"
+    path = _write_geojson(tmp_path, features)
+
+    result = geometry.find_feature_by_property(path, "PARCEL_ID", "ZZZ-9")
+
+    assert result is None
+
+
 def test_nearest_point_m_picks_closest_point():
     points = [
         (40.8, -111.6, "far"),

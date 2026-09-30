@@ -36,6 +36,13 @@ def find_containing_feature(lat, lon, geojson_path):
     return None
 
 
+def find_feature_by_property(geojson_path, property_name, value):
+    for feature in _load_features(geojson_path):
+        if feature["properties"].get(property_name) == value:
+            return feature
+    return None
+
+
 def find_nearest_feature(lat, lon, geojson_path, max_distance_m=25):
     point = Point(lon, lat)
     best_feature = None
