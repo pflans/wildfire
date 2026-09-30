@@ -41,6 +41,10 @@ ROADS_LAYER_URL = os.environ.get(
     "ROADS_LAYER_URL",
     "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/UtahRoads/FeatureServer/0",
 )
+WORLD_IMAGERY_LAYER_URL = os.environ.get(
+    "WORLD_IMAGERY_LAYER_URL",
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+)
 WILDWOODRISK_CLIENT_ID = os.environ.get("WILDWOODRISK_CLIENT_ID")
 WILDWOODRISK_CLIENT_SECRET = os.environ.get("WILDWOODRISK_CLIENT_SECRET")
 EAGLE_COVE_HA_LAYER_URL = os.environ.get(
