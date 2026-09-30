@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import config
 import scripts.generate_eagle_cove_summary as summary
 
 
@@ -110,3 +111,76 @@ def test_bbox_padded_around_building_footprint_not_parcel(mock_client, mock_geom
     summary.generate_summary(output_path=output_path)
 
     mock_geometry.bbox_with_padding.assert_called_once_with(building["geometry"], pad_m=5)
+
+
+@patch("scripts.generate_eagle_cove_summary.arcgis_public")
+@patch("scripts.generate_eagle_cove_summary.geometry")
+@patch("scripts.generate_eagle_cove_summary.arcgis_client")
+def test_exception_during_resolution_degrades_to_placeholder_not_crash(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    # A raised exception (malformed geometry, file error, etc.) must degrade this one
+    # row to "No footprint", not abort the whole run and produce zero output.
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.return_value = {
+        "features": [_ha_feature("2-23", "CEM-II-71-1AM", address="PARK CITY | 2691 EAGLE COVE DR")],
+    }
+    mock_geometry.find_feature_by_property.side_effect = RuntimeError("malformed geometry")
+
+    output_path = str(tmp_path / "summary.html")
+    summary.generate_summary(output_path=output_path)
+
+    html = open(output_path).read()
+    assert "2691 EAGLE COVE DR" in html
+    assert "2-23" in html
+    assert "No footprint" in html
+
+
+@patch("scripts.generate_eagle_cove_summary.arcgis_public")
+@patch("scripts.generate_eagle_cove_summary.geometry")
+@patch("scripts.generate_eagle_cove_summary.arcgis_client")
+def test_parcel_fallback_to_point_in_polygon_succeeds(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    # Exact ParcelID match fails; point-in-polygon fallback succeeds — the fallback's
+    # result must be the one actually used (not silently dropped).
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.return_value = {"features": [_ha_feature("2-23", "CEM-II-71-1AM")]}
+    fallback_parcel = {"geometry": {"type": "Polygon", "coordinates": [[[9, 9]]]}}
+    building = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_feature_by_property.return_value = None
+    mock_geometry.find_containing_feature.return_value = fallback_parcel
+    mock_geometry.find_nearest_feature_within.return_value = building
+    mock_geometry.bbox_with_padding.return_value = (-111.6, -111.59, 40.7, 40.71)
+    mock_arcgis_public.fetch_world_imagery_crop.return_value = b"fake-png-bytes"
+
+    output_path = str(tmp_path / "summary.html")
+    summary.generate_summary(output_path=output_path)
+
+    html = open(output_path).read()
+    assert "No footprint" not in html
+    expected_data_uri = "data:image/png;base64," + base64.b64encode(b"fake-png-bytes").decode("ascii")
+    assert expected_data_uri in html
+    mock_geometry.find_nearest_feature_within.assert_called_once_with(
+        fallback_parcel["geometry"], 40.682, -111.502, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
+    )
+
+
+@patch("scripts.generate_eagle_cove_summary.arcgis_public")
+@patch("scripts.generate_eagle_cove_summary.geometry")
+@patch("scripts.generate_eagle_cove_summary.arcgis_client")
+def test_building_fails_entirely_still_gets_a_row(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    # Parcel resolves fine, but neither building lookup finds anything — still a row,
+    # with a placeholder instead of a thumbnail.
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.return_value = {
+        "features": [_ha_feature("2-23", "CEM-II-71-1AM", address="PARK CITY | 2691 EAGLE COVE DR")],
+    }
+    parcel = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_feature_by_property.return_value = parcel
+    mock_geometry.find_nearest_feature_within.return_value = None
+    mock_geometry.find_largest_feature_within.return_value = None
+
+    output_path = str(tmp_path / "summary.html")
+    summary.generate_summary(output_path=output_path)
+
+    html = open(output_path).read()
+    assert "2691 EAGLE COVE DR" in html
+    assert "No footprint" in html
+    mock_arcgis_public.fetch_world_imagery_crop.assert_not_called()

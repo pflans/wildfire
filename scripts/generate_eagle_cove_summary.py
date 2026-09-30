@@ -29,30 +29,34 @@ def _build_row(attrs, lat, lon):
         "thumbnail_data_uri": None,
     }
 
-    parcel = geometry.find_feature_by_property(config.PARCELS_GEOJSON_PATH, "PARCEL_ID", attrs.get("ParcelID"))
-    if parcel is None:
-        parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
-    if parcel is None:
-        return row
-
-    building = geometry.find_nearest_feature_within(
-        parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
-    )
-    if building is None:
-        building = geometry.find_largest_feature_within(
-            parcel["geometry"], config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
-        )
-    if building is None:
-        return row
-
+    # Every property must appear as a row, always — even if parcel/building resolution
+    # itself raises (a malformed geometry, a missing key, a file error), not just when a
+    # lookup cleanly returns None. Wrapping the whole block guarantees `row` (already
+    # fully built from attrs above) is always what gets returned.
     try:
+        parcel = geometry.find_feature_by_property(config.PARCELS_GEOJSON_PATH, "PARCEL_ID", attrs.get("ParcelID"))
+        if parcel is None:
+            parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
+        if parcel is None:
+            return row
+
+        building = geometry.find_nearest_feature_within(
+            parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
+        )
+        if building is None:
+            building = geometry.find_largest_feature_within(
+                parcel["geometry"], config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
+            )
+        if building is None:
+            return row
+
         bbox = geometry.bbox_with_padding(building["geometry"], pad_m=FOOTPRINT_PAD_M)
         image_bytes = arcgis_public.fetch_world_imagery_crop(
             bbox, config.WORLD_IMAGERY_LAYER_URL, size=THUMBNAIL_SIZE
         )
         row["thumbnail_data_uri"] = "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
     except Exception as exc:
-        print(f"BuildingID {row['building_id']}: imagery fetch failed: {exc}")
+        print(f"BuildingID {row['building_id']}: footprint/imagery resolution failed: {exc}")
 
     return row
 
