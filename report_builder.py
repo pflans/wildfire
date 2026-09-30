@@ -586,3 +586,12 @@ def _slope_rows(report):
             "is_text": True,
         })
     return rows
+
+
+def copy_report_assets(dest_images_dir):
+    """Copy the shared branding images (logo, infographic, checklist, zones diagram)
+    into dest_images_dir, which must already exist."""
+    for filename in REPORT_ASSET_FILENAMES:
+        shutil.copyfile(
+            f"{REPORT_ASSETS_DIR}/{filename}", f"{dest_images_dir}/{filename}"
+        )

@@ -68,14 +68,6 @@ def _report_asset_urls(is_export):
     }
 
 
-def _copy_report_assets():
-    os.makedirs(os.path.join(EXPORT_DIR, "images"), exist_ok=True)
-    for filename in REPORT_ASSET_FILENAMES:
-        shutil.copyfile(
-            os.path.join(REPORT_ASSETS_DIR, filename), _export_image_path(filename)
-        )
-
-
 def _copy_report_images(report):
     export_report = dict(report)
     os.makedirs(os.path.join(EXPORT_DIR, "images"), exist_ok=True)
@@ -301,7 +293,8 @@ def export_report():
         return redirect(url_for("index"))
 
     export_report_view = _copy_report_images(context["report"])
-    _copy_report_assets()
+    os.makedirs(os.path.join(EXPORT_DIR, "images"), exist_ok=True)
+    report_builder.copy_report_assets(os.path.join(EXPORT_DIR, "images"))
     html = render_template(
         "index.html",
         is_export=True,
