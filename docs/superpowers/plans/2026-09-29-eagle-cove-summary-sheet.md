@@ -587,6 +587,38 @@ def test_building_fallback_to_largest_in_parcel_succeeds(mock_client, mock_geome
     expected_data_uri = "data:image/png;base64," + base64.b64encode(b"fake-png-bytes").decode("ascii")
     assert expected_data_uri in html
     mock_geometry.bbox_with_padding.assert_called_once_with(fallback_building["geometry"], pad_m=5)
+
+
+@patch("scripts.generate_eagle_cove_summary.arcgis_public")
+@patch("scripts.generate_eagle_cove_summary.geometry")
+@patch("scripts.generate_eagle_cove_summary.arcgis_client")
+def test_null_geometry_on_one_property_does_not_abort_the_whole_run(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    # A record with missing/null geometry (which ArcGIS can return) must degrade to a
+    # placeholder row like any other resolution failure -- not crash before any output
+    # is written, taking every other property down with it.
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.return_value = {
+        "features": [
+            _ha_feature("1-99", "SOME-PARCEL", address="PARK CITY | 1 BROKEN GEOMETRY LN"),
+            _ha_feature("2-23", "CEM-II-71-1AM", address="PARK CITY | 2691 EAGLE COVE DR"),
+        ],
+    }
+    mock_client.fetch_all_features.return_value["features"][0]["geometry"] = None
+    parcel = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    building = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_feature_by_property.return_value = parcel
+    mock_geometry.find_nearest_feature_within.return_value = building
+    mock_geometry.bbox_with_padding.return_value = (-111.6, -111.59, 40.7, 40.71)
+    mock_arcgis_public.fetch_world_imagery_crop.return_value = b"fake-png-bytes"
+
+    output_path = str(tmp_path / "summary.html")
+    summary.generate_summary(output_path=output_path)
+
+    html = open(output_path).read()
+    assert "1-99" in html
+    assert "1 BROKEN GEOMETRY LN" in html
+    assert "2-23" in html
+    assert "2691 EAGLE COVE DR" in html
 ```
 
 Note: `test_parcel_fallback_to_point_in_polygon_succeeds` needs `import config` and `import base64` at the top of the test file alongside the existing imports (`base64` is already imported for the earlier test; add `import config` for the `config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH` reference).
@@ -701,12 +733,12 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `venv/bin/python3 -m pytest tests/test_generate_eagle_cove_summary.py -v`
-Expected: 8 passed
+Expected: 9 passed
 
 - [ ] **Step 5: Run the full suite**
 
 Run: `venv/bin/python3 -m pytest -q`
-Expected: all pass (230 [prior plan's baseline] + 2 geometry + 3 arcgis_public + 0 template + 8 summary-script = 243)
+Expected: all pass (230 [prior plan's baseline] + 2 geometry + 3 arcgis_public + 0 template + 9 summary-script = 244)
 
 - [ ] **Step 6: Commit**
 
