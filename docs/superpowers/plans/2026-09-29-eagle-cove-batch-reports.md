@@ -1046,24 +1046,20 @@ Create `tests/test_report_builder.py`:
 import report_builder
 
 
-def test_eagle_cove_roof_intact_polarity_is_inverted():
-    # st_roof_intact=1 means "roof IS intact" (good) — should NOT read as a risk condition.
-    attrs = {"st_roof_intact": 1}
-    condition = report_builder._item_condition_label(
-        "st_roof_intact", attrs["st_roof_intact"],
-        severity_scale_fields=report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
-    )
-    assert condition == "N"
-
-    # st_roof_intact=0 means "roof is NOT intact" (bad) — should read as a risk condition.
-    condition = report_builder._item_condition_label(
-        "st_roof_intact", 0,
-        severity_scale_fields=report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
-    )
-    assert condition == "Y"
+def test_eagle_cove_normalize_attrs_inverts_roof_intact():
+    # st_roof_intact=1 means "roof IS intact" (good) — normalizing must flip it to 0
+    # ("no risk"), since downstream scoring treats a positive value as "risk present".
+    assert report_builder._eagle_cove_normalize_attrs({"st_roof_intact": 1})["st_roof_intact"] == 0
+    # st_roof_intact=0 means "roof is NOT intact" (bad) — normalizing must flip it to 1
+    # ("risk present").
+    assert report_builder._eagle_cove_normalize_attrs({"st_roof_intact": 0})["st_roof_intact"] == 1
+    # Fields not in EAGLE_COVE_INVERTED_FIELDS pass through unchanged.
+    assert report_builder._eagle_cove_normalize_attrs({"st_gutters_debris": 1})["st_gutters_debris"] == 1
 
 
 def test_eagle_cove_roof_intact_recommendation_fires_on_zero_not_positive():
+    # Raw attrs, as they'd arrive from the ArcGIS layer — st_roof_intact=0 means "not intact"
+    # (a real defect), so the recommendation should fire once inverted_fields is passed.
     attrs = {"st_roof_intact": 0, "st_gutters_debris": 0, "st_roof_valleys_litter": 0,
              "st_vents_no_screen": 0, "st_garage_gaps": 0, "st_wall_storage": 0,
              "st_patio_cushions": 0, "st_leaves_against": 0, "st_openings_unsealed": 0,
@@ -1074,9 +1070,22 @@ def test_eagle_cove_roof_intact_recommendation_fires_on_zero_not_positive():
         attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
         field_recommendations=report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
         severity_scale_fields=report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
+        inverted_fields=report_builder.EAGLE_COVE_INVERTED_FIELDS,
     )
     structural_group = next(g for g in groups if g["label"] == "Structural Hardening and Ember Resistance")
     assert any("roof" in rec.lower() for rec in structural_group["recommendations"])
+
+    # Without inverted_fields, no normalization happens — raw 0 reads as "not present",
+    # so the recommendation must NOT fire. This pins the frozenset() default as a no-op.
+    groups_uninverted = report_builder._build_assessment_groups(
+        attrs,
+        assessment_groups=report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
+        attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
+        field_recommendations=report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
+        severity_scale_fields=report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
+    )
+    structural_group_uninverted = next(g for g in groups_uninverted if g["label"] == "Structural Hardening and Ember Resistance")
+    assert not any("roof" in rec.lower() for rec in structural_group_uninverted["recommendations"])
 
 
 def test_eagle_cove_reclassified_binary_fields_do_not_show_severity_words():
