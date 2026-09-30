@@ -144,8 +144,10 @@ def _build_page_context():
     score_breakdown = []
     risk_rate = None
     total_score = None
+    assessor_notes = None
     if rows:
         attrs = json.loads(rows[0]["attributes"])
+        assessor_notes = attrs.get("recommendations")
         total_score = _total_score(attrs)
         attrs["score_tot"] = total_score
         header = _build_header_view(attrs)
@@ -175,6 +177,7 @@ def _build_page_context():
         "risk_rate": risk_rate,
         "total_score": total_score,
         "historical_fire_rows": historical_fire_rows,
+        "assessor_notes": assessor_notes if rows else None,
     }
 
 

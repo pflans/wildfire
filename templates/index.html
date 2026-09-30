@@ -652,6 +652,12 @@
               </div>
             {% endif %}
           {% endfor %}
+          {% if assessor_notes %}
+            <div class="recommendations-box">
+              <p class="recommendations-label">Assessor Notes:</p>
+              <p>{{ assessor_notes }}</p>
+            </div>
+          {% endif %}
         </div>
       {% endif %}
 

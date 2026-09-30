@@ -796,6 +796,22 @@ def test_index_shows_wind_exposure_row(client):
     assert app_module.WIND_EXPOSURE_TEXT in property_info_html
 
 
+def test_index_shows_assessor_notes_when_present(client):
+    _sync_display_record(_full_attrs(recommendations="Trim the large pine near the east wall."))
+
+    resp = client.get("/")
+
+    assert b"Trim the large pine near the east wall." in resp.data
+
+
+def test_index_hides_assessor_notes_when_absent(client):
+    _sync_display_record()
+
+    resp = client.get("/")
+
+    assert b"Assessor Notes" not in resp.data
+
+
 def test_historical_fire_rows_empty_when_no_report():
     assert app_module._historical_fire_rows(None) == []
 
