@@ -158,7 +158,7 @@ def test_fetch_world_imagery_crop_returns_image_bytes_on_success(mock_get):
     mock_get.return_value = resp
 
     result = arcgis_public.fetch_world_imagery_crop(
-        (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer",
+        "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71),
     )
 
     assert result == b"fake-png-bytes"
@@ -173,7 +173,7 @@ def test_fetch_world_imagery_crop_raises_on_non_image_response(mock_get):
 
     with pytest.raises(RuntimeError, match="bad bbox"):
         arcgis_public.fetch_world_imagery_crop(
-            (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer",
+            "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71),
         )
 
 
@@ -185,7 +185,7 @@ def test_fetch_world_imagery_crop_sends_correct_export_params(mock_get):
     mock_get.return_value = resp
 
     arcgis_public.fetch_world_imagery_crop(
-        (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer", size=150,
+        "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71), size=150,
     )
 
     args, kwargs = mock_get.call_args
@@ -206,12 +206,14 @@ Expected: FAIL with `AttributeError: module 'arcgis_public' has no attribute 'fe
 
 - [ ] **Step 3: Implement**
 
-Add to `arcgis_public.py`, at the end of the file. Note this takes `layer_url` as an explicit parameter, matching every other function in this file — it does NOT import `config` directly (the caller passes `config.WORLD_IMAGERY_LAYER_URL`):
+Add to `arcgis_public.py`, at the end of the file. Note this takes `layer_url` as an explicit parameter, matching every other function in this file — it does NOT import `config` directly (the caller passes `config.WORLD_IMAGERY_LAYER_URL`). `layer_url` comes first, matching the leading-`layer_url` convention every other function in this file already uses (including the structurally similar `fetch_line_features_in_bbox(layer_url, bbox, ...)`):
 
 ```python
-def fetch_world_imagery_crop(bbox, layer_url, size=150):
+def fetch_world_imagery_crop(layer_url, bbox, size=150):
     """Fetch a top-down aerial image crop for bbox=(left, right, bottom, top) in degrees
-    (WGS84) from Esri's public World Imagery service. No API key required."""
+    (WGS84) from Esri's public World Imagery service. No API key required.
+    Returns raw PNG bytes (this is the one function in this file that returns an
+    image instead of parsed JSON feature data)."""
     left, right, bottom, top = bbox
     response = requests.get(
         f"{layer_url}/export",
@@ -226,7 +228,7 @@ def fetch_world_imagery_crop(bbox, layer_url, size=150):
     )
     content_type = response.headers.get("Content-Type", "")
     if not content_type.startswith("image/"):
-        raise RuntimeError(f"Failed to fetch aerial imagery: {response.text}")
+        raise RuntimeError(f"Failed to fetch aerial imagery (status {response.status_code}): {response.text[:200]}")
     return response.content
 ```
 
@@ -613,13 +615,14 @@ FOOTPRINT_PAD_M = 5
 THUMBNAIL_SIZE = 150
 
 
-def _build_row(attrs, lat, lon):
+def _build_row(feature):
+    attrs = feature.get("attributes") or {}
     ut_add_pt_id = attrs.get("UTAddPtID") or ""
     address = ut_add_pt_id.split("|", 1)[1].strip() if "|" in ut_add_pt_id else ut_add_pt_id.strip()
 
     row = {
         "address": address,
-        "building_id": attrs["BuildingID"],
+        "building_id": attrs.get("BuildingID"),
         "parcel_id": attrs.get("ParcelID"),
         "status": attrs.get("Status"),
         "assessor": attrs.get("assessor"),
@@ -628,11 +631,14 @@ def _build_row(attrs, lat, lon):
         "thumbnail_data_uri": None,
     }
 
-    # Every property must appear as a row, always — even if parcel/building resolution
-    # itself raises (a malformed geometry, a missing key, a file error), not just when a
-    # lookup cleanly returns None. Wrapping the whole block guarantees `row` (already
-    # fully built from attrs above) is always what gets returned.
+    # Every property must appear as a row, always — even if geometry is missing/null, or
+    # parcel/building resolution itself raises (a malformed geometry, a missing key, a
+    # file error), not just when a lookup cleanly returns None. `row` is already fully
+    # built from attrs above (using .get() throughout, never a bare subscript), so
+    # wrapping everything else in one try guarantees this function never raises.
     try:
+        lat, lon = feature["geometry"]["y"], feature["geometry"]["x"]
+
         parcel = geometry.find_feature_by_property(config.PARCELS_GEOJSON_PATH, "PARCEL_ID", attrs.get("ParcelID"))
         if parcel is None:
             parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
@@ -651,7 +657,7 @@ def _build_row(attrs, lat, lon):
 
         bbox = geometry.bbox_with_padding(building["geometry"], pad_m=FOOTPRINT_PAD_M)
         image_bytes = arcgis_public.fetch_world_imagery_crop(
-            bbox, config.WORLD_IMAGERY_LAYER_URL, size=THUMBNAIL_SIZE
+            config.WORLD_IMAGERY_LAYER_URL, bbox, size=THUMBNAIL_SIZE
         )
         row["thumbnail_data_uri"] = "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
     except Exception as exc:
@@ -667,9 +673,7 @@ def generate_summary(output_path="export/eagle_cove_summary.html"):
 
     rows = []
     for i, feature in enumerate(features, 1):
-        attrs = feature["attributes"]
-        lat, lon = feature["geometry"]["y"], feature["geometry"]["x"]
-        row = _build_row(attrs, lat, lon)
+        row = _build_row(feature)
         rows.append(row)
         status = "with thumbnail" if row["thumbnail_data_uri"] else "no thumbnail"
         print(f"[{i}/{len(features)}] BuildingID {row['building_id']} ({status})")
