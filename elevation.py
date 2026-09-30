@@ -30,7 +30,7 @@ def _bbox_with_padding(geometry_dict, pad_m):
     return (min(lons) - dlon, max(lons) + dlon, min(lats) - dlat, max(lats) + dlat)
 
 
-def _bbox_centered(center_lon, center_lat, half_extent_m):
+def bbox_centered(center_lon, center_lat, half_extent_m):
     """Return (left, right, bottom, top) in degrees: a square bbox of the given
     half-extent (meters) centered on (center_lon, center_lat)."""
     dlat = half_extent_m / METERS_PER_DEGREE_LAT
@@ -121,15 +121,22 @@ def render_elevation_image(
     contour_interval_ft=5,
     center=None,
     half_extent_m=None,
+    road_features=None,
+    other_building_geometries=None,
 ):
     """Fetch elevation and render a hillshade + contours PNG, with the parcel boundary
-    (blue) and building footprint (white, if given) overlaid. Returns PNG bytes.
+    (blue) and building footprint (red, if given) overlaid. Returns PNG bytes.
 
     By default frames the parcel's own bbox padded by pad_m meters. Pass center=(lon, lat)
     and half_extent_m to instead frame an explicit square area (e.g. to match another
-    generated image's scale/position)."""
+    generated image's scale/position).
+
+    road_features: Esri JSON features with geometry {"paths": [...]} (as returned by
+    arcgis_public.fetch_line_features_in_bbox), drawn as context lines.
+    other_building_geometries: GeoJSON Polygon geometry dicts for nearby (non-subject)
+    buildings, drawn as light context outlines distinct from the subject building."""
     if center is not None and half_extent_m is not None:
-        bbox = _bbox_centered(center[0], center[1], half_extent_m)
+        bbox = bbox_centered(center[0], center[1], half_extent_m)
     else:
         bbox = _bbox_with_padding(parcel_geometry, pad_m)
     elevation_m = fetch_elevation_raster(bbox, resolution_m, api_key)
@@ -146,6 +153,12 @@ def render_elevation_image(
     # (by cos(lat)); without this, imshow treats them as equal units and the image
     # comes out squished vertically relative to the true ground shape.
     ax.set_aspect(1 / np.cos(np.radians(center_lat)))
+    # Roads/other buildings can extend well beyond this bbox (a spatial-intersect
+    # query returns the whole feature, not just the part inside it); without
+    # locking the view here, matplotlib's autoscale would expand to fit them and
+    # shrink the actual map into a corner of the figure.
+    ax.set_xlim(left, right)
+    ax.set_ylim(bottom, top)
 
     if contour_interval_ft > 0:
         elevation_ft = elevation_m * METERS_TO_FEET
@@ -195,6 +208,21 @@ def render_elevation_image(
                 label.set_path_effects(
                     [path_effects.withStroke(linewidth=2.5, foreground="white")]
                 )
+
+    for feature in road_features or []:
+        for path in (feature.get("geometry") or {}).get("paths") or []:
+            xs = [pt[0] for pt in path]
+            ys = [pt[1] for pt in path]
+            road_line = ax.plot(
+                xs, ys, color="#6B4F3A", linewidth=1.3, solid_capstyle="round",
+            )[0]
+            road_line.set_path_effects([path_effects.withStroke(linewidth=2.6, foreground="white")])
+
+    for other_geometry in other_building_geometries or []:
+        ax.add_patch(MplPolygon(
+            other_geometry["coordinates"][0], closed=True, fill=False,
+            edgecolor="#555555", linewidth=1.2,
+        ))
 
     ax.add_patch(MplPolygon(
         parcel_geometry["coordinates"][0], closed=True, fill=False,

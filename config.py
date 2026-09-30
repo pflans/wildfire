@@ -37,3 +37,7 @@ FIRE_PERIMETERS_LAYER_URL = os.environ.get(
     "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/"
     "InterAgencyFirePerimeterHistory_All_Years_View/FeatureServer/0",
 )
+ROADS_LAYER_URL = os.environ.get(
+    "ROADS_LAYER_URL",
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/UtahRoads/FeatureServer/0",
+)

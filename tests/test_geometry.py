@@ -209,3 +209,31 @@ def test_bbox_center_combines_multiple_geometries():
     # Combined bbox spans -0.01..0.021, so the center is not at either shape's own center.
     assert center_lon == pytest.approx(0.0055)
     assert center_lat == pytest.approx(0.0055)
+
+
+def test_features_within_bbox_returns_intersecting_features(tmp_path):
+    inside = _square_feature(1, 0.0, 0.0, 0.001)
+    outside = _square_feature(2, 5.0, 5.0, 0.001)
+    path = _write_geojson(tmp_path, [inside, outside])
+
+    result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
+
+    assert [f["properties"]["OBJECTID"] for f in result] == [1]
+
+
+def test_features_within_bbox_returns_empty_list_when_nothing_intersects(tmp_path):
+    outside = _square_feature(1, 5.0, 5.0, 0.001)
+    path = _write_geojson(tmp_path, [outside])
+
+    result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
+
+    assert result == []
+
+
+def test_features_within_bbox_includes_features_partially_overlapping_edge(tmp_path):
+    straddling = _square_feature(1, 0.009, 0.0, 0.005)  # spans 0.004..0.014, crosses bbox edge at 0.01
+    path = _write_geojson(tmp_path, [straddling])
+
+    result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
+
+    assert [f["properties"]["OBJECTID"] for f in result] == [1]

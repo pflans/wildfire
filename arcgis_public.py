@@ -62,3 +62,27 @@ def fetch_polygon_features_near(layer_url, lat, lon, radius_m, out_fields="*", r
     if "features" not in data:
         raise RuntimeError(f"Polygon layer query failed: {data}")
     return data["features"]
+
+
+def fetch_line_features_in_bbox(layer_url, bbox, out_fields="*", result_record_count=500):
+    """Query a polyline layer for features intersecting bbox=(left, right, bottom, top)
+    in degrees (WGS84), e.g. a roads layer clipped to a map's frame."""
+    left, right, bottom, top = bbox
+    response = requests.get(
+        f"{layer_url}/query",
+        params={
+            "geometry": f"{left},{bottom},{right},{top}",
+            "geometryType": "esriGeometryEnvelope",
+            "inSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects",
+            "outFields": out_fields,
+            "returnGeometry": "true",
+            "outSR": 4326,
+            "resultRecordCount": result_record_count,
+            "f": "json",
+        },
+    )
+    data = response.json()
+    if "features" not in data:
+        raise RuntimeError(f"Line layer query failed: {data}")
+    return data["features"]

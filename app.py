@@ -702,6 +702,25 @@ def generate_report():
         frame_geometries = [parcel["geometry"]] + ([building["geometry"]] if building else [])
         center_lon, center_lat = geometry.bbox_center(frame_geometries)
         half_extent_m = ELEVATION_IMAGE_WIDTH_MILES * METERS_PER_MILE / 2
+        frame_bbox = elevation.bbox_centered(center_lon, center_lat, half_extent_m)
+
+        road_features = []
+        try:
+            road_features = arcgis_public.fetch_line_features_in_bbox(config.ROADS_LAYER_URL, frame_bbox)
+        except Exception as exc:
+            notes.append(f"roads lookup failed: {exc}")
+
+        other_building_geometries = []
+        try:
+            subject_geometry = building["geometry"] if building else None
+            other_building_geometries = [
+                nearby["geometry"]
+                for nearby in geometry.features_within_bbox(config.BUILDING_FOOTPRINTS_PATH, frame_bbox)
+                if nearby["geometry"] != subject_geometry
+            ]
+        except Exception as exc:
+            notes.append(f"nearby buildings lookup failed: {exc}")
+
         image_bytes = elevation.render_elevation_image(
             parcel["geometry"],
             building["geometry"] if building else None,
@@ -711,6 +730,8 @@ def generate_report():
             contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
             center=(center_lon, center_lat),
             half_extent_m=half_extent_m,
+            road_features=road_features,
+            other_building_geometries=other_building_geometries,
         )
         with open(_generated_file_path(ELEVATION_IMAGE_FILENAME), "wb") as f:
             f.write(image_bytes)
@@ -793,14 +814,8 @@ def export_report():
     html = render_template(
         "index.html",
         is_export=True,
-        header=context["header"],
-        identification_rows=context["identification_rows"],
-        assessment_groups=context["assessment_groups"],
-        score_breakdown=context["score_breakdown"],
-        report=export_report_view,
-        risk_rate=context["risk_rate"],
-        total_score=context["total_score"],
         report_assets=_report_asset_urls(is_export=True),
+        **{**context, "report": export_report_view},
     )
     with open(os.path.join(EXPORT_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)

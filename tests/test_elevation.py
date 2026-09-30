@@ -102,8 +102,41 @@ def test_render_elevation_image_works_without_building(mock_fetch):
     assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
 
 
+@patch("elevation.fetch_elevation_raster")
+def test_render_elevation_image_draws_roads_and_other_buildings(mock_fetch):
+    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+    building = _square_geometry(-111.609, 40.744, 0.0001)
+    road_features = [
+        {"attributes": {"FULLNAME": "Main St"}, "geometry": {"paths": [
+            [[-111.610, 40.743], [-111.608, 40.745]],
+        ]}},
+    ]
+    other_building_geometries = [_square_geometry(-111.6095, 40.7445, 0.00005)]
+
+    png_bytes = elevation.render_elevation_image(
+        parcel, building, "test-key",
+        road_features=road_features, other_building_geometries=other_building_geometries,
+    )
+
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@patch("elevation.fetch_elevation_raster")
+def test_render_elevation_image_ignores_road_features_without_paths(mock_fetch):
+    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
+    parcel = _square_geometry(-111.609, 40.744, 0.0003)
+    road_features = [{"attributes": {"FULLNAME": "No Geometry Rd"}, "geometry": None}]
+
+    png_bytes = elevation.render_elevation_image(
+        parcel, None, "test-key", road_features=road_features,
+    )
+
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+
+
 def test_bbox_centered_expands_symmetrically_around_center():
-    left, right, bottom, top = elevation._bbox_centered(-111.6, 40.7, half_extent_m=100)
+    left, right, bottom, top = elevation.bbox_centered(-111.6, 40.7, half_extent_m=100)
 
     center_lon = (left + right) / 2
     center_lat = (bottom + top) / 2

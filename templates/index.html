@@ -64,6 +64,7 @@
     .cover-photo {
       margin: 0 auto 0.75rem;
       max-width: 4.5in;
+      break-inside: avoid;
     }
     .cover-photo img {
       display: block;
@@ -108,6 +109,7 @@
       display: flex;
       border: 1pt solid var(--line);
       margin-bottom: 1.5rem;
+      break-inside: avoid;
     }
     .stat-line > div {
       flex: 1;
@@ -139,6 +141,7 @@
     }
     .gallery figure {
       margin: 0;
+      break-inside: avoid;
     }
     .gallery img {
       display: block;
@@ -185,6 +188,12 @@
       margin-bottom: 1rem;
       font-size: 0.85rem;
       border: 1pt solid var(--line);
+    }
+    tr {
+      break-inside: avoid;
+    }
+    thead {
+      display: table-header-group;
     }
     td {
       padding: 0.4rem 0.6rem;
@@ -242,6 +251,7 @@
       border: 1pt solid var(--line);
       padding: 0.75rem 1rem;
       margin: 0 0 1rem;
+      break-inside: avoid;
     }
     .rubric-heading {
       margin: 0.6rem 0 0.25rem;
@@ -270,6 +280,7 @@
       border: 1pt solid var(--line);
       padding: 0.85rem 1rem;
       margin: 0 0 1.5rem;
+      break-inside: avoid;
     }
     .recommendations-label {
       margin: 0 0 0.5rem;
@@ -324,27 +335,39 @@
       justify-content: space-between;
       gap: 1.5rem;
       margin-bottom: 1.25rem;
+      break-inside: avoid;
     }
     .logo-row img {
       display: block;
       width: auto;
+      height: auto;
+      min-width: 0;
     }
     .logo-row img.circle-logo {
-      height: 0.75in;
+      max-height: 0.75in;
+      max-width: 45%;
     }
     .logo-row img.wildwood-logo {
-      height: 1.4in;
+      max-height: 1.4in;
+      max-width: 45%;
     }
 
+    /* break-inside on a bare <img> is unreliable in WebKit's print engine
+       (long-standing bug), so the rule goes on this block wrapper instead. */
+    .image-page-block {
+      break-inside: avoid;
+    }
     .full-width-image {
       display: block;
       width: 100%;
+      max-height: 9in;
+      object-fit: contain;
       border: 1pt solid var(--line);
       margin-bottom: 1rem;
     }
 
 
-    .purpose-section, .education-section, .checklist-section, .conclusion-section {
+    .purpose-section, .education-section, .checklist-section, .conclusion-section, .reference-map-heading {
       break-before: page;
       page-break-before: always;
     }
@@ -423,7 +446,13 @@
         {% if header %}
           <form method="post" action="{{ url_for('generate_report') }}"><button class="ghost-button" type="submit">Generate Report</button></form>
           <form method="post" action="{{ url_for('export_report') }}"><button class="ghost-button" type="submit">Export Report</button></form>
+          <button type="button" class="ghost-button" onclick="window.print()">Export to PDF</button>
         {% endif %}
+      </div>
+    {% endif %}
+    {% if is_export %}
+      <div class="toolbar">
+        <button type="button" class="ghost-button" onclick="window.print()">Export to PDF</button>
       </div>
     {% endif %}
 
@@ -478,9 +507,11 @@
           <li>Provide site-specific mitigation recommendations to reduce ignition potential and improve overall property resilience.</li>
         </ul>
         <p class="body-text">For clarity and consistency with accepted wildfire mitigation standards, the assessment area was divided into three distinct zones and was evaluated for conditions that may increase wildfire intensity adjacent to the structure or facilitate ember ignition.</p>
-        <img class="full-width-image" src="{{ report_assets['zones_diagram.png'] }}" alt="Diagram of the three defensible space zones">
+        <div class="image-page-block">
+          <img class="full-width-image" src="{{ report_assets['zones_diagram.png'] }}" alt="Diagram of the three defensible space zones">
+        </div>
       </div>
-      <h2>Reference Map and Locations of Concern</h2>
+      <h2 class="reference-map-heading">Reference Map and Locations of Concern</h2>
       {% if report %}
         {% if report.map_image_url or report.elevation_image_url or report.zones_map_image_url %}
           <div class="gallery">
@@ -627,12 +658,16 @@
       <div class="education-section">
         <h2>Understanding How Wildfires Ignite</h2>
         <p class="body-text">Homes ignite through three primary mechanisms: direct flame, ember intrusion and radiant heat. Understanding these pathways allows homeowners to reduce vulnerabilities and increase structural survivability.</p>
-        <img class="full-width-image" src="{{ report_assets['wildfire_ignition_infographic.png'] }}" alt="Infographic explaining how wildfires ignite structures">
+        <div class="image-page-block">
+          <img class="full-width-image" src="{{ report_assets['wildfire_ignition_infographic.png'] }}" alt="Infographic explaining how wildfires ignite structures">
+        </div>
       </div>
 
       <div class="checklist-section">
         <h2>Check List</h2>
-        <img class="full-width-image" src="{{ report_assets['home_hardening_checklist.png'] }}" alt="Home hardening and defensible space checklist">
+        <div class="image-page-block">
+          <img class="full-width-image" src="{{ report_assets['home_hardening_checklist.png'] }}" alt="Home hardening and defensible space checklist">
+        </div>
       </div>
 
       <div class="conclusion-section">
