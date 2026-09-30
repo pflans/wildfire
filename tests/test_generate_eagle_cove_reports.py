@@ -13,6 +13,80 @@ def _ha_feature(building_id, parcel_id, lat=40.682, lon=-111.502):
     }
 
 
+def _eagle_cove_attrs(**overrides):
+    attrs = {
+        "BuildingID": "2-23", "ParcelID": "CEM-II-71-1AM", "UTAddPtID": "PARK CITY | 2691 EAGLE COVE DR",
+        "ZipCode": "84060", "State": "UT", "assessor": None, "assess_date": None,
+        "risk_rate": None, "recommendations": None, "Status": None,
+        "ac_slope_score": None, "ac_driveway_encroach": None, "ac_hydrant_far": None,
+        "st_gutters_debris": None, "st_roof_intact": None, "st_roof_valleys_litter": None,
+        "st_vents_no_screen": None, "st_garage_gaps": None, "st_wall_storage": None,
+        "st_patio_cushions": None, "st_leaves_against": None, "st_openings_unsealed": None,
+        "z1_mulch": None, "z1_comb_landscape": None, "z1_firewood": None, "z1_meter_comb": None,
+        "z1_fence_attached": None, "z1_underdeck_storage": None,
+        "z2_denseveg": None, "z2_ladder": None, "z2_crowns": None, "z2_eaves_shrubs": None,
+        "z2_firewood": None, "z2_deadtrees": None,
+        "z3_contveg": None, "z3_deadwoody": None, "z3_stressed": None,
+        "score_z1": None, "score_z2": None, "score_z3": None, "score_str": None, "score_acc": None,
+    }
+    attrs.update(overrides)
+    return attrs
+
+
+def _computed_stub():
+    return {
+        "parcel_acres": 0.5, "building_sqft": 2000, "in_wui_zone": True,
+        "fire_station_distance_mi": 1.2, "fire_station_name": "Station 1",
+        "historical_fires": [], "site_slope_building_deg": 10, "site_slope_parcel_deg": 8,
+        "map_image_path": "images/map.png", "elevation_image_path": "images/elevation.png",
+        "zones_map_image_path": "images/zones_map.png", "streetview_image_path": "images/streetview.jpg",
+        "streetview_status": "OK", "notes": [],
+    }
+
+
+def _extract_section(html, anchor_id):
+    start = html.index(f'id="{anchor_id}"')
+    end = html.index("</table>", start)
+    return html[start:end]
+
+
+def test_render_report_html_renders_real_attrs_without_error():
+    attrs = _eagle_cove_attrs()
+    html = batch.render_report_html("2-23", attrs, 40.682, -111.502, _computed_stub(), "/tmp/fake-output-dir")
+    assert "2691 EAGLE COVE DR" in html
+    assert "Roof coverings damaged or not intact" in html  # confirms Fix 1 landed
+
+
+def test_render_report_html_roof_intact_zero_reads_as_a_risk():
+    # st_roof_intact=0 (raw ArcGIS value) means "not intact" -- a real defect. After Fix 4's
+    # generic normalization it must render as "Y" (risk present), not "N". This is the
+    # regression test that would have caught Fix 1's backwards label and Fix 4's
+    # hardcoded-global bug together.
+    attrs = _eagle_cove_attrs(st_roof_intact=0)
+    html = batch.render_report_html("2-23", attrs, 40.682, -111.502, _computed_stub(), "/tmp/fake-output-dir")
+    structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
+    assert "Roof coverings damaged or not intact" in structural_section
+
+    roof_row_start = structural_section.index("Roof coverings damaged or not intact")
+    roof_row_end = structural_section.index("</tr>", roof_row_start)
+    roof_row_html = structural_section[roof_row_start:roof_row_end]
+    assert ">Y<" in roof_row_html
+    assert ">N<" not in roof_row_html
+
+
+def test_render_report_html_roof_intact_one_reads_as_no_risk():
+    # st_roof_intact=1 (raw ArcGIS value) means "is intact" -- no defect. Must render "N".
+    attrs = _eagle_cove_attrs(st_roof_intact=1)
+    html = batch.render_report_html("2-23", attrs, 40.682, -111.502, _computed_stub(), "/tmp/fake-output-dir")
+    structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
+
+    roof_row_start = structural_section.index("Roof coverings damaged or not intact")
+    roof_row_end = structural_section.index("</tr>", roof_row_start)
+    roof_row_html = structural_section[roof_row_start:roof_row_end]
+    assert ">N<" in roof_row_html
+    assert ">Y<" not in roof_row_html
+
+
 @patch("scripts.generate_eagle_cove_reports.report_builder")
 @patch("scripts.generate_eagle_cove_reports.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
@@ -176,3 +250,32 @@ def test_building_fallback_to_largest_in_parcel_is_used_when_nearest_fails(mock_
     assert results["succeeded"] == ["2-23"]
     args, kwargs = mock_report_builder.compute_report.call_args
     assert args[3] == fallback_building["geometry"]
+
+
+@patch("scripts.generate_eagle_cove_reports.report_builder")
+@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("scripts.generate_eagle_cove_reports.arcgis_client")
+def test_success_print_surfaces_point_in_polygon_fallback(mock_client, mock_geometry, mock_report_builder, tmp_path, capsys):
+    # This is the exact wrong-parcel bug this feature exists to fix: if the fallback lookup
+    # path fires, that must be visible in the output, not silently discarded.
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.return_value = {"features": [_ha_feature("2-23", "CEM-II-71-1AM")]}
+    fallback_parcel = {"geometry": {"type": "Polygon", "coordinates": [[[9, 9]]]}}
+    mock_geometry.find_feature_by_property.return_value = None
+    mock_geometry.find_containing_feature.return_value = fallback_parcel
+    mock_geometry.find_nearest_feature_within.return_value = None
+    mock_geometry.find_largest_feature_within.return_value = None
+    mock_report_builder.compute_report.return_value = {
+        "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
+        "fire_station_distance_mi": None, "fire_station_name": None,
+        "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
+        "map_image_path": None, "elevation_image_path": None,
+        "zones_map_image_path": None, "streetview_image_path": None,
+        "streetview_status": None, "notes": [],
+    }
+
+    with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
+        batch.generate_all(output_root=str(tmp_path))
+
+    out = capsys.readouterr().out
+    assert "point-in-polygon fallback" in out

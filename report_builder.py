@@ -49,6 +49,7 @@ def compute_report(
     lat, lon, parcel_geometry, building_geometry, image_dir,
     geometry=geometry, mapping=mapping, elevation=elevation,
     streetview=streetview, arcgis_public=arcgis_public,
+    footprints_path=config.BUILDING_FOOTPRINTS_PATH,
 ):
     """Compute all derived property data and render the map/elevation/zones/street-view
     images into image_dir (fixed filenames: map.png, elevation.png, zones_map.png,
@@ -150,7 +151,7 @@ def compute_report(
         try:
             other_building_geometries = [
                 nearby["geometry"]
-                for nearby in geometry.features_within_bbox(config.BUILDING_FOOTPRINTS_PATH, frame_bbox)
+                for nearby in geometry.features_within_bbox(footprints_path, frame_bbox)
                 if nearby["geometry"] != building_geometry
             ]
         except Exception as exc:
@@ -363,8 +364,9 @@ EAGLE_COVE_ASSESSMENT_GROUPS = [
 # confirmed against ArcGIS field domain metadata — NOT copied from the old schema's SEVERITY_SCALE_FIELDS,
 # since several fields that were severity-scaled in the old schema are plain Yes/No here.
 EAGLE_COVE_SEVERITY_SCALE_FIELDS = {
+    "ac_slope_score",
     "z1_comb_landscape",
-    "z2_denseveg", "z2_crowns", "z2_deadtrees",
+    "z2_denseveg", "z2_crowns", "z2_eaves_shrubs", "z2_deadtrees",
     "z3_contveg", "z3_deadwoody", "z3_stressed",
 }
 
@@ -375,11 +377,11 @@ EAGLE_COVE_SEVERITY_SCALE_FIELDS = {
 EAGLE_COVE_INVERTED_FIELDS = {"st_roof_intact"}
 
 
-def _eagle_cove_normalize_attrs(attrs):
-    """Return a copy of attrs with EAGLE_COVE_INVERTED_FIELDS flipped (1<->0) so downstream
+def _eagle_cove_normalize_attrs(attrs, inverted_fields):
+    """Return a copy of attrs with the given fields flipped (1<->0) so downstream
     scoring/recommendation logic can treat every field's 1 as "risk condition present"."""
     normalized = dict(attrs)
-    for field in EAGLE_COVE_INVERTED_FIELDS:
+    for field in inverted_fields:
         value = normalized.get(field)
         if isinstance(value, (int, float)):
             normalized[field] = 1 - value
@@ -421,7 +423,7 @@ EAGLE_COVE_ATTRIBUTE_LABELS = {
     "z3_stressed": "Standing dead or drought/insect-stressed tree present",
 
     "st_gutters_debris": "Gutters contain combustible debris",
-    "st_roof_intact": "Roof coverings appear intact and in good shape",
+    "st_roof_intact": "Roof coverings damaged or not intact",
     "st_roof_valleys_litter": "Roof valleys contain combustible debris",
     "st_vents_no_screen": "Vents lack 1/8-inch metal screens",
     "st_garage_gaps": "Garage door gaps visible",
@@ -567,9 +569,9 @@ def _build_header_view(attrs):
     }
 
 
-def _build_identification_rows(attrs, lat=None, lon=None):
+def _build_identification_rows(attrs, lat=None, lon=None, attribute_labels=ATTRIBUTE_LABELS):
     rows = [
-        _field_row(field, attrs, include_raw=False)
+        _field_row(field, attrs, include_raw=False, attribute_labels=attribute_labels)
         for field in ["UTAddPtID", "ParcelID"]
     ]
     zip_state = ", ".join(v for v in [attrs.get("ZipCode"), attrs.get("State")] if v)
@@ -577,7 +579,7 @@ def _build_identification_rows(attrs, lat=None, lon=None):
     if lat is not None and lon is not None:
         rows.append({"field": "Latitude / Longitude", "value": f"{lat:.6f}, {lon:.6f}", "is_text": True})
     rows += [
-        _field_row(field, attrs, include_raw=False)
+        _field_row(field, attrs, include_raw=False, attribute_labels=attribute_labels)
         for field in ["comments"]
     ]
     return rows
@@ -613,7 +615,7 @@ def _build_assessment_groups(
     inverted_fields=frozenset(),
 ):
     if inverted_fields:
-        attrs = _eagle_cove_normalize_attrs(attrs) if inverted_fields == EAGLE_COVE_INVERTED_FIELDS else attrs
+        attrs = _eagle_cove_normalize_attrs(attrs, inverted_fields)
     groups = []
     for label, table_header, total_field, fields in assessment_groups:
         rows = [

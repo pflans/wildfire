@@ -15,14 +15,13 @@ import mapping
 import report_builder
 import streetview
 from report_builder import (
-    METERS_PER_MILE, FEET_PER_METER, ZONE_DISTANCES_FT, ELEVATION_IMAGE_WIDTH_MILES,
-    HISTORICAL_FIRE_SEARCH_RADIUS_MI, MAX_HISTORICAL_FIRES_SHOWN,
-    REPORT_ASSETS_DIR, REPORT_ASSET_FILENAMES,
-    ASSESSMENT_GROUPS, ATTRIBUTE_LABELS, FIELD_RECOMMENDATIONS, SEVERITY_SCALE_FIELDS,
-    TEXT_FIELDS, SCORE_COMPONENT_FIELDS, SCORE_BREAKDOWN_FIELDS, SCORING_RUBRIC,
+    METERS_PER_MILE, ELEVATION_IMAGE_WIDTH_MILES,
+    HISTORICAL_FIRE_SEARCH_RADIUS_MI,
+    REPORT_ASSET_FILENAMES,
+    SCORING_RUBRIC,
     WIND_EXPOSURE_TEXT,
-    _item_condition_label, _field_label, _slugify, _format_value, _score_color, _score_label,
-    _total_score_color, _total_score_label, _total_score, _field_row,
+    _item_condition_label, _field_label, _format_value, _score_color, _score_label,
+    _total_score, _field_row,
     _build_header_view, _build_identification_rows, _build_score_breakdown, _build_assessment_groups,
     _wui_zone_row, _fire_station_row, _wind_exposure_row, _historical_fire_rows, _slope_rows,
 )

@@ -17,7 +17,9 @@ def render_report_html(building_id, attrs, lat, lon, computed, output_dir):
     total_score = report_builder._total_score(normalized_attrs)
     normalized_attrs["score_tot"] = total_score
     header = report_builder._build_header_view(normalized_attrs)
-    identification_rows = report_builder._build_identification_rows(normalized_attrs, lat, lon)
+    identification_rows = report_builder._build_identification_rows(
+        normalized_attrs, lat, lon, attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
+    )
     assessment_groups = report_builder._build_assessment_groups(
         normalized_attrs,
         assessment_groups=report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
@@ -86,7 +88,7 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
 
     for i, feature in enumerate(features, 1):
         attrs = feature["attributes"]
-        building_id = attrs["BuildingID"]
+        building_id = attrs.get("BuildingID")
         if only_building_id is not None and building_id != only_building_id:
             continue
 
@@ -95,14 +97,17 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
             output_dir = os.path.join(output_root, building_id)
             image_dir = os.path.join(output_dir, "images")
 
+            parcel_source = "ParcelID match"
             parcel = geometry.find_feature_by_property(
                 config.PARCELS_GEOJSON_PATH, "PARCEL_ID", attrs["ParcelID"]
             )
             if parcel is None:
                 parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
+                parcel_source = "point-in-polygon fallback"
             if parcel is None:
                 raise RuntimeError(f"no parcel found for ParcelID={attrs['ParcelID']!r}")
 
+            building_source = "nearest-to-point"
             building = geometry.find_nearest_feature_within(
                 parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
             )
@@ -110,6 +115,7 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
                 building = geometry.find_largest_feature_within(
                     parcel["geometry"], config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
                 )
+                building_source = "largest-in-parcel fallback" if building is not None else "no footprint found"
 
             os.makedirs(image_dir, exist_ok=True)
 
@@ -125,6 +131,7 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
             else:
                 computed = report_builder.compute_report(
                     lat, lon, parcel["geometry"], building["geometry"] if building else None, image_dir,
+                    footprints_path=config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH,
                 )
 
             report_builder.copy_report_assets(image_dir)
@@ -133,8 +140,11 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
             with open(os.path.join(output_dir, "index.html"), "w", encoding="utf-8") as f:
                 f.write(html)
 
+            details = [f"parcel: {parcel_source}", f"building: {building_source}"]
+            if computed.get("notes"):
+                details.append(f"notes: {computed['notes']}")
             succeeded.append(building_id)
-            print(f"[{i}/{len(features)}] BuildingID {building_id} -> {output_dir}/ (ok)")
+            print(f"[{i}/{len(features)}] BuildingID {building_id} -> {output_dir}/ (ok; {'; '.join(details)})")
         except Exception as exc:
             failed.append({"building_id": building_id, "error": str(exc)})
             print(f"[{i}/{len(features)}] BuildingID {building_id} (failed: {exc})")
