@@ -1,0 +1,402 @@
+from datetime import datetime, timezone
+
+METERS_PER_MILE = 1609.344
+FEET_PER_METER = 3.28084
+ZONE_DISTANCES_FT = [100, 30, 5]  # outermost to innermost, matches mapping.ZONE_COLORS order
+ELEVATION_IMAGE_WIDTH_MILES = 1.0
+HISTORICAL_FIRE_SEARCH_RADIUS_MI = 5
+MAX_HISTORICAL_FIRES_SHOWN = 10
+
+REPORT_ASSETS_DIR = "static/report_assets"
+REPORT_ASSET_FILENAMES = [
+    "circle_logo.png",
+    "wildwood_logo.png",
+    "zones_diagram.png",
+    "wildfire_ignition_infographic.png",
+    "home_hardening_checklist.png",
+]
+
+ASSESSMENT_GROUPS = [
+    ("Site and Access", "SITE AND ACCESS", "score_acc", ["ac_encroach", "ac_overhang", "ac_address"]),
+    ("Structural Hardening and Ember Resistance", "STRUCTURAL HARDENING AND EMBER RESISTANCE", "score_str", ["st_gutters", "st_roofgood", "st_valleys", "st_garagegap", "st_wallstore", "st_cushions", "st_leafhome", "st_openings"]),
+    ("Zone 1", "ZONE 1 (0-5 ft) Immediate Ignition Zone", "score_z1", ["z1_mulch", "z1_comb_veg", "z1_firewood", "z1_meter_comb", "z1_fence_att", "z1_underdeck"]),
+    ("Zone 2", "ZONE 2 (5-30 ft) Intermediate Ignition Zone", "score_z2", ["z2_denseveg", "z2_ladder", "z2_crowns", "z2_eavesveg", "z2_firewood", "z2_deadtrees"]),
+    ("Zone 3", "ZONE 3 (30-100 ft) Extended Zone", "score_z3", ["z3_contveg", "z3_deadwoody", "z3_stressed"]),
+]
+TEXT_FIELDS = {"UTAddPtID", "ParcelID", "assessor", "assess_date", "comments"}
+SCORE_COMPONENT_FIELDS = ["score_z1", "score_z2", "score_z3", "score_str", "score_acc"]
+
+SEVERITY_SCALE_FIELDS = {
+    "ac_overhang",
+    "z1_mulch", "z1_comb_veg", "z1_firewood", "z1_meter_comb", "z1_fence_att", "z1_underdeck",
+    "z2_denseveg", "z2_ladder", "z2_crowns", "z2_eavesveg", "z2_firewood", "z2_deadtrees",
+    "z3_contveg", "z3_deadwoody", "z3_stressed",
+}
+SEVERITY_WORDS = {1: "Low", 2: "Moderate", 3: "High"}
+
+
+def _item_condition_label(field, value, severity_scale_fields=SEVERITY_SCALE_FIELDS):
+    if value is None or value <= 0:
+        return "N"
+    if field in severity_scale_fields:
+        return f"Y {SEVERITY_WORDS.get(value, 'High')}"
+    return "Y"
+
+
+_BINARY_RUBRIC = [
+    {"lead": "Yes", "text": "(condition present) = 1 point"},
+    {"lead": "No", "text": "(condition not present) = 0 points"},
+]
+
+_SEVERITY_RUBRIC = [
+    {"lead": "No", "text": "(condition is not present) = 0 points"},
+    {"lead": "Yes", "text": "(condition is present)"},
+    {"lead": "1 point (Low):", "text": "contributes to risk but typically secondary"},
+    {"lead": "2 points (Moderate):", "text": "increases exposure but usually needs compounding factors"},
+    {"lead": "3 points (High severity):", "text": "common ignition pathways, direct ember/flame vulnerability close to structure."},
+]
+
+_SLOPE_BAND_RUBRIC = [
+    {"lead": "Slope", "text": ""},
+    {"lead": "Less than 10°", "text": "= 0 points"},
+    {"lead": "10°-20°", "text": "= 1 point"},
+    {"lead": "20°-30°", "text": "= 2 points"},
+    {"lead": "Greater than 30°", "text": "= 3 points"},
+]
+
+SCORING_RUBRIC = {
+    "Site and Access": _SLOPE_BAND_RUBRIC + _BINARY_RUBRIC,
+    "Structural Hardening and Ember Resistance": _BINARY_RUBRIC,
+    "Zone 1": _SEVERITY_RUBRIC,
+    "Zone 2": _SEVERITY_RUBRIC,
+    "Zone 3": _SEVERITY_RUBRIC,
+}
+
+ATTRIBUTE_LABELS = {
+    # Identification
+    "OBJECTID": "Object ID",
+    "UTAddPtID": "Address",
+    "ParcelID": "Parcel ID",
+    "assessor": "Assessor",
+    "assess_date": "Assessment Date",
+    "comments": "Comments",
+
+    # Scores
+    "risk_rate": "Overall Ignition Vulnerability Rating",
+    "score_z1": "Zone 1",
+    "score_z2": "Zone 2",
+    "score_z3": "Zone 3",
+    "score_str": "Structural Hardening and Ember Resistance",
+    "score_acc": "Site and Access",
+    "score_tot": "Total Score",
+    "auto_high": "Automatic High-Risk Flag",
+
+    # Zone 1 · 0–5 ft (Immediate Ignition Zone)
+    "z1_mulch": "Bark mulch or other combustible ground cover present",
+    "z1_comb_veg": "Combustible landscaping vegetation present",
+    "z1_firewood": "Firewood storage present",
+    "z1_meter_comb": "Combustible material adjacent to natural gas service meter",
+    "z1_fence_att": "Combustible fencing attached directly to structure",
+    "z1_underdeck": "Combustible material stored on or beneath deck or stairs",
+
+    # Zone 2 · 5–30 ft (Intermediate Ignition Zone)
+    "z2_denseveg": "Landscape vegetation dense and continuous",
+    "z2_ladder": "Significant ladder fuels present (shrubs beneath tree canopies)",
+    "z2_crowns": "Tree crowns lack adequate horizontal spacing",
+    "z2_eavesveg": "Shrubs or tall grass located beneath eaves or windows",
+    "z2_firewood": "Firewood storage 5 - 30 feet of home",
+    "z2_deadtrees": "Standing dead or visibly declining trees present",
+
+    # Zone 3 · 30–100 ft (Extended Zone)
+    "z3_contveg": "Continuous vegetation without openings present",
+    "z3_deadwoody": "Heavy dead or woody material present",
+    "z3_stressed": "Standing dead or visibly declining trees present",
+
+    # Structural Hardening and Ember Resistance
+    "st_gutters": "Gutters contain combustible debris",
+    "st_roofgood": "Roof materials or condition contribute to elevated ignition vulnerability",
+    "st_valleys": "Roof valleys contain leaf and needle litter",
+    "st_garagegap": "Garage door gaps visible along sides and bottom",
+    "st_wallstore": "Combustible material stored against exterior walls",
+    "st_cushions": "Patio furniture cushions stored adjacent to structure",
+    "st_leafhome": "Leaves/needles against home, under stairs, or beneath deck",
+    "st_openings": "Unsealed openings or gaps are present at the foundation or siding",
+
+    # Site and Access
+    "ac_encroach": "Driveway access width is compromised by vegetation encroachment.",
+    "ac_overhang": "Slope",
+    "ac_address": "Nearest fire hydrant is not clearly visible.",
+}
+
+FIELD_RECOMMENDATIONS = {
+    "ac_encroach": "Clear vegetation encroaching on the driveway to restore full access width for emergency vehicles.",
+    "ac_overhang": "Where slope increases fire behavior potential, extend defensible space distances and prioritize fuels reduction on the downslope side of the structure.",
+    "ac_address": "Ensure the nearest fire hydrant is clearly marked and visible from the street for responding fire crews.",
+
+    "st_gutters": "Clear leaves and needles from gutters and maintain them regularly to reduce ember ignition potential.",
+    "st_roofgood": "Upgrade to a Class A fire-rated roofing material and repair any damaged roofing to reduce ember ignition potential.",
+    "st_valleys": "Clear leaf and needle litter from roof valleys and maintain them regularly.",
+    "st_garagegap": "Seal gaps along the sides and bottom of the garage door to prevent ember intrusion.",
+    "st_wallstore": "Relocate combustible materials away from exterior walls to eliminate direct flame contact points.",
+    "st_cushions": "Store patio furniture cushions and other combustible items away from the structure, especially during fire season.",
+    "st_leafhome": "Remove leaves and needles accumulated against the home, under stairs, or beneath the deck.",
+    "st_openings": "Seal unsealed openings and gaps at the foundation and siding with 1/8-inch metal mesh or appropriate sealant to prevent ember intrusion.",
+
+    "z1_mulch": "Replace combustible mulch in the first 0–5 feet with noncombustible ground cover such as gravel, rock, or hardscape.",
+    "z1_comb_veg": "Remove or relocate flammable landscaping vegetation and replace with noncombustible ground cover or low growing, well spaced plants.",
+    "z1_firewood": "Relocate firewood storage at least 30 feet from the structure.",
+    "z1_meter_comb": "Clear combustible material from around the natural gas service meter.",
+    "z1_fence_att": "Replace the section of combustible fencing attached to the structure with a noncombustible material or add a metal transition segment.",
+    "z1_underdeck": "Remove combustible material stored on or beneath the deck or stairs.",
+
+    "z2_denseveg": "Reduce continuous vegetation by creating separation breaks and reducing shrub density and continuity.",
+    "z2_ladder": "Remove or thin shrubs beneath tree canopies and limb lower branches as needed to increase vertical clearance between surface vegetation and tree crowns.",
+    "z2_crowns": "Thin trees to increase crown spacing and reduce canopy continuity.",
+    "z2_eavesveg": "Remove shrubs/tall grass beneath eaves and windows; keep vegetation below window height and away from walls.",
+    "z2_firewood": "Relocate firewood storage outside the 5–30 foot zone or at least 30 feet from the structure.",
+    "z2_deadtrees": "Remove standing dead or visibly declining trees, while considering wildlife habitat where appropriate.",
+
+    "z3_contveg": "Create openings through selective removal and clumping of vegetation to reduce horizontal fuel continuity while maintaining a natural appearance.",
+    "z3_deadwoody": "Remove the majority of downed woody debris, while retaining heavily decomposed material where appropriate.",
+    "z3_stressed": "Remove standing dead or visibly declining trees, while considering wildlife habitat where appropriate.",
+}
+
+
+def _field_label(field, include_raw=True, attribute_labels=ATTRIBUTE_LABELS):
+    label = attribute_labels.get(field)
+    if not label:
+        return field
+    return f"{label} ({field})" if include_raw else label
+
+
+def _slugify(label):
+    return label.lower().replace(" ", "-")
+
+
+def _format_value(field, value):
+    if value is None:
+        return "—"
+    if field == "assess_date" and isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%b %-d, %Y")
+    return value
+
+
+def _score_color(value):
+    if value is None:
+        return None
+    if value <= 0:
+        return "green"
+    if value <= 3:
+        return "yellow"
+    return "red"
+
+
+def _score_label(value):
+    if value is None:
+        return None
+    if value <= 0:
+        return "Low"
+    if value <= 3:
+        return "Medium"
+    return "High"
+
+
+def _total_score_color(value):
+    if value is None:
+        return None
+    if value <= 14:
+        return "green"
+    if value <= 29:
+        return "yellow"
+    return "red"
+
+
+def _total_score_label(value):
+    if value is None:
+        return None
+    if value <= 14:
+        return "Low"
+    if value <= 29:
+        return "Moderate"
+    return "High"
+
+
+def _total_score(attrs):
+    numeric_values = [
+        attrs[field] for field in SCORE_COMPONENT_FIELDS if isinstance(attrs.get(field), (int, float))
+    ]
+    if not numeric_values:
+        return None
+    return sum(numeric_values)
+
+
+def _field_row(field, attrs, include_raw=True, show_score=False, attribute_labels=ATTRIBUTE_LABELS):
+    value = attrs.get(field)
+    numeric = show_score and isinstance(value, (int, float))
+    return {
+        "field": _field_label(field, include_raw=include_raw, attribute_labels=attribute_labels),
+        "value": _format_value(field, value),
+        "is_text": field in TEXT_FIELDS,
+        "score_color": _score_color(value) if numeric else None,
+        "score_label": _score_label(value) if numeric else None,
+    }
+
+
+def _build_header_view(attrs):
+    ut_add_pt_id = attrs.get("UTAddPtID") or ""
+    if "|" in ut_add_pt_id:
+        city, street = (part.strip() for part in ut_add_pt_id.split("|", 1))
+    else:
+        city, street = "", ut_add_pt_id.strip()
+    return {
+        "street": street or "Unknown address",
+        "city": city.title(),
+        "zip_code": attrs.get("ZipCode"),
+        "state": attrs.get("State"),
+        "parcel_id": attrs.get("ParcelID"),
+        "assess_date": _format_value("assess_date", attrs.get("assess_date")),
+        "assessor": attrs.get("assessor"),
+    }
+
+
+def _build_identification_rows(attrs, lat=None, lon=None):
+    rows = [
+        _field_row(field, attrs, include_raw=False)
+        for field in ["UTAddPtID", "ParcelID"]
+    ]
+    zip_state = ", ".join(v for v in [attrs.get("ZipCode"), attrs.get("State")] if v)
+    rows.append({"field": "ZipCode / State", "value": zip_state or "—", "is_text": True})
+    if lat is not None and lon is not None:
+        rows.append({"field": "Latitude / Longitude", "value": f"{lat:.6f}, {lon:.6f}", "is_text": True})
+    rows += [
+        _field_row(field, attrs, include_raw=False)
+        for field in ["comments"]
+    ]
+    return rows
+
+
+SCORE_BREAKDOWN_FIELDS = ["score_acc", "score_str", "score_z1", "score_z2", "score_z3"]
+
+
+def _build_score_breakdown(attrs, total_score, assessment_groups=ASSESSMENT_GROUPS):
+    section_labels = [label for label, *_ in assessment_groups]
+    rows = [
+        {**_field_row(field, attrs, include_raw=False, show_score=True), "href": f"#{_slugify(label)}"}
+        for field, label in zip(SCORE_BREAKDOWN_FIELDS, section_labels)
+    ]
+    rows.append({
+        "field": "Overall Ignition Vulnerability Rating",
+        "value": total_score if total_score is not None else "—",
+        "is_text": False,
+        "score_color": _total_score_color(total_score),
+        "score_label": _total_score_label(total_score),
+        "highlight": True,
+    })
+    return rows
+
+
+def _build_assessment_groups(
+    attrs,
+    assessment_groups=ASSESSMENT_GROUPS,
+    attribute_labels=ATTRIBUTE_LABELS,
+    field_recommendations=FIELD_RECOMMENDATIONS,
+    severity_scale_fields=SEVERITY_SCALE_FIELDS,
+    scoring_rubric=SCORING_RUBRIC,
+):
+    groups = []
+    for label, table_header, total_field, fields in assessment_groups:
+        rows = [
+            {
+                "field": _field_label(field, include_raw=False, attribute_labels=attribute_labels),
+                "condition": _item_condition_label(field, attrs.get(field), severity_scale_fields=severity_scale_fields),
+                "value": _format_value(field, attrs.get(field)),
+            }
+            for field in fields
+        ]
+        recommendations = [
+            field_recommendations[field]
+            for field in fields
+            if isinstance(attrs.get(field), (int, float)) and attrs.get(field) > 0
+        ]
+        total_value = attrs.get(total_field)
+        groups.append({
+            "label": label,
+            "anchor": _slugify(label),
+            "table_header": table_header,
+            "rubric": scoring_rubric[label],
+            "rows": rows,
+            "total": {"value": total_value if total_value is not None else "—"},
+            "recommendations": recommendations,
+        })
+    return groups
+
+
+def _wui_zone_row(report):
+    if report is None or report["in_wui_zone"] is None:
+        return None
+    return {
+        "field": "High-Risk Wildland-Urban-Interface Zone",
+        "value": "Yes" if report["in_wui_zone"] else "No",
+        "is_text": True,
+    }
+
+
+def _fire_station_row(report):
+    if report is None or report["fire_station_distance_mi"] is None:
+        return None
+    return {
+        "field": "Distance to Nearest Fire Station",
+        "value": f"{report['fire_station_distance_mi']:.1f} mi ({report['fire_station_name']})",
+        "is_text": True,
+    }
+
+
+WIND_EXPOSURE_TEXT = (
+    "Site features a high-elevation, mountain-slope wind exposure profile. The property "
+    "experiences moderate average winds around 8 mph, but its ridge and canyon topography "
+    "leaves it vulnerable to strong seasonal gusts, particularly from passing frontal "
+    "systems funneled through the Wasatch Range."
+)
+
+
+def _wind_exposure_row():
+    return {
+        "field": "Wind Exposure",
+        "value": WIND_EXPOSURE_TEXT,
+        "is_text": True,
+    }
+
+
+def _historical_fire_rows(report):
+    if report is None or not report["historical_fires"]:
+        return []
+    rows = []
+    for fire in report["historical_fires"]:
+        distance_mi = fire["distance_mi"]
+        acres = fire.get("acres")
+        rows.append({
+            "name": fire.get("name") or "Unnamed fire",
+            "year": str(fire["year"]) if fire.get("year") else "—",
+            "distance": "In perimeter" if distance_mi <= 0 else f"{distance_mi:.1f} mi",
+            "acres": f"{acres:,.0f}" if acres else "—",
+        })
+    return rows
+
+
+def _slope_rows(report):
+    if report is None:
+        return []
+    rows = []
+    if report["site_slope_building_deg"] is not None:
+        rows.append({
+            "field": "Slope at Structure",
+            "value": f"{report['site_slope_building_deg']:.0f}°",
+            "is_text": True,
+        })
+    if report["site_slope_parcel_deg"] is not None:
+        rows.append({
+            "field": "Slope Across Parcel",
+            "value": f"{report['site_slope_parcel_deg']:.0f}° avg",
+            "is_text": True,
+        })
+    return rows
