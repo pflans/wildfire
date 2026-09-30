@@ -177,3 +177,52 @@ def test_fetch_line_features_in_bbox_sends_correct_query_params(mock_get):
     assert params["returnGeometry"] == "true"
     assert params["outSR"] == 4326
     assert params["f"] == "json"
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_world_imagery_crop_returns_image_bytes_on_success(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/png"}
+    resp.content = b"fake-png-bytes"
+    mock_get.return_value = resp
+
+    result = arcgis_public.fetch_world_imagery_crop(
+        (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer",
+    )
+
+    assert result == b"fake-png-bytes"
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_world_imagery_crop_raises_on_non_image_response(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "application/json"}
+    resp.text = '{"error": "bad bbox"}'
+    mock_get.return_value = resp
+
+    with pytest.raises(RuntimeError, match="bad bbox"):
+        arcgis_public.fetch_world_imagery_crop(
+            (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer",
+        )
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_world_imagery_crop_sends_correct_export_params(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/png"}
+    resp.content = b"fake-png-bytes"
+    mock_get.return_value = resp
+
+    arcgis_public.fetch_world_imagery_crop(
+        (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer", size=150,
+    )
+
+    args, kwargs = mock_get.call_args
+    assert args[0] == "https://example.com/MapServer/export"
+    params = kwargs["params"]
+    assert params["bbox"] == "-111.61,40.7,-111.59,40.71"
+    assert params["bboxSR"] == 4326
+    assert params["imageSR"] == 4326
+    assert params["size"] == "150,150"
+    assert params["format"] == "png"
+    assert params["f"] == "image"
