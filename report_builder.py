@@ -347,6 +347,128 @@ FIELD_RECOMMENDATIONS = {
     "z3_stressed": "Remove standing dead or visibly declining trees, while considering wildlife habitat where appropriate.",
 }
 
+EAGLE_COVE_ASSESSMENT_GROUPS = [
+    ("Site and Access", "SITE AND ACCESS", "score_acc", ["ac_driveway_encroach", "ac_slope_score", "ac_hydrant_far"]),
+    ("Structural Hardening and Ember Resistance", "STRUCTURAL HARDENING AND EMBER RESISTANCE", "score_str",
+     ["st_gutters_debris", "st_roof_intact", "st_roof_valleys_litter", "st_vents_no_screen",
+      "st_garage_gaps", "st_wall_storage", "st_patio_cushions", "st_leaves_against", "st_openings_unsealed"]),
+    ("Zone 1", "ZONE 1 (0-5 ft) Immediate Ignition Zone", "score_z1",
+     ["z1_mulch", "z1_comb_landscape", "z1_firewood", "z1_meter_comb", "z1_fence_attached", "z1_underdeck_storage"]),
+    ("Zone 2", "ZONE 2 (5-30 ft) Intermediate Ignition Zone", "score_z2",
+     ["z2_denseveg", "z2_ladder", "z2_crowns", "z2_eaves_shrubs", "z2_firewood", "z2_deadtrees"]),
+    ("Zone 3", "ZONE 3 (30-100 ft) Extended Zone", "score_z3", ["z3_contveg", "z3_deadwoody", "z3_stressed"]),
+]
+
+# Fields where the new EagleMountainsHA domain is a 0-3 severity scale ("Score123": None/Low/Moderate/High),
+# confirmed against ArcGIS field domain metadata — NOT copied from the old schema's SEVERITY_SCALE_FIELDS,
+# since several fields that were severity-scaled in the old schema are plain Yes/No here.
+EAGLE_COVE_SEVERITY_SCALE_FIELDS = {
+    "z1_comb_landscape",
+    "z2_denseveg", "z2_crowns", "z2_deadtrees",
+    "z3_contveg", "z3_deadwoody", "z3_stressed",
+}
+
+# st_roof_intact: 1 = "roof IS intact" (no risk) — opposite polarity from every other Yes/No
+# field here, where 1 = "condition present" (risk). _build_assessment_groups/_item_condition_label
+# don't know about this inversion, so the value is pre-inverted before it reaches them (see
+# EAGLE_COVE_ATTRIBUTE_LABELS/_eagle_cove_normalize_attrs below).
+EAGLE_COVE_INVERTED_FIELDS = {"st_roof_intact"}
+
+
+def _eagle_cove_normalize_attrs(attrs):
+    """Return a copy of attrs with EAGLE_COVE_INVERTED_FIELDS flipped (1<->0) so downstream
+    scoring/recommendation logic can treat every field's 1 as "risk condition present"."""
+    normalized = dict(attrs)
+    for field in EAGLE_COVE_INVERTED_FIELDS:
+        value = normalized.get(field)
+        if isinstance(value, (int, float)):
+            normalized[field] = 1 - value
+    return normalized
+
+
+EAGLE_COVE_ATTRIBUTE_LABELS = {
+    "OBJECTID": "Object ID",
+    "UTAddPtID": "Address",
+    "ParcelID": "Parcel ID",
+    "assessor": "Assessor",
+    "assess_date": "Assessment Date",
+    "comments": "General Notes",
+
+    "risk_rate": "Overall Ignition Vulnerability Rating",
+    "score_z1": "Zone 1",
+    "score_z2": "Zone 2",
+    "score_z3": "Zone 3",
+    "score_str": "Structural Hardening and Ember Resistance",
+    "score_acc": "Site and Access",
+    "score_tot": "Total Score",
+
+    "z1_mulch": "Bark mulch or combustible ground cover present",
+    "z1_comb_landscape": "Combustible landscaping vegetation present",
+    "z1_firewood": "Firewood storage present",
+    "z1_meter_comb": "Combustible material adjacent to natural gas meter",
+    "z1_fence_attached": "Combustible fencing attached to structure",
+    "z1_underdeck_storage": "Combustible material stored under deck/stairs",
+
+    "z2_denseveg": "Landscape vegetation dense and continuous",
+    "z2_ladder": "Significant ladder fuels present",
+    "z2_crowns": "Tree crowns lack adequate horizontal spacing",
+    "z2_eaves_shrubs": "Shrubs/tall grass beneath eaves or windows",
+    "z2_firewood": "Firewood storage within 30 ft",
+    "z2_deadtrees": "Standing dead trees present",
+
+    "z3_contveg": "Continuous vegetation without openings",
+    "z3_deadwoody": "Heavy dead or woody material present",
+    "z3_stressed": "Standing dead or drought/insect-stressed tree present",
+
+    "st_gutters_debris": "Gutters contain combustible debris",
+    "st_roof_intact": "Roof coverings appear intact and in good shape",
+    "st_roof_valleys_litter": "Roof valleys contain combustible debris",
+    "st_vents_no_screen": "Vents lack 1/8-inch metal screens",
+    "st_garage_gaps": "Garage door gaps visible",
+    "st_wall_storage": "Combustible material stored against exterior wall",
+    "st_patio_cushions": "Patio furniture adjacent to structure",
+    "st_leaves_against": "Leaves/needles against home, under stairs, or beneath deck",
+    "st_openings_unsealed": "Visible openings/unsealed penetrations",
+
+    "ac_slope_score": "Slope",
+    "ac_driveway_encroach": "Driveway corridor encroached by vegetation",
+    "ac_hydrant_far": "Fire hydrant >800ft from home or obscured by vegetation",
+}
+
+EAGLE_COVE_FIELD_RECOMMENDATIONS = {
+    "ac_driveway_encroach": "Clear vegetation encroaching on the driveway to restore full access width for emergency vehicles.",
+    "ac_slope_score": "Where slope increases fire behavior potential, extend defensible space distances and prioritize fuels reduction on the downslope side of the structure.",
+    "ac_hydrant_far": "Ensure the nearest fire hydrant is clearly marked and visible from the street for responding fire crews.",
+
+    "st_gutters_debris": "Clear leaves and needles from gutters and maintain them regularly to reduce ember ignition potential.",
+    "st_roof_intact": "Upgrade to a Class A fire-rated roofing material and repair any damaged roofing to reduce ember ignition potential.",
+    "st_roof_valleys_litter": "Clear leaf and needle litter from roof valleys and maintain them regularly.",
+    "st_vents_no_screen": "Install 1/8-inch metal mesh screens on all attic, foundation, and eave vents to block ember intrusion.",
+    "st_garage_gaps": "Seal gaps along the sides and bottom of the garage door to prevent ember intrusion.",
+    "st_wall_storage": "Relocate combustible materials away from exterior walls to eliminate direct flame contact points.",
+    "st_patio_cushions": "Store patio furniture cushions and other combustible items away from the structure, especially during fire season.",
+    "st_leaves_against": "Remove leaves and needles accumulated against the home, under stairs, or beneath the deck.",
+    "st_openings_unsealed": "Seal unsealed openings and gaps at the foundation and siding with 1/8-inch metal mesh or appropriate sealant to prevent ember intrusion.",
+
+    "z1_mulch": "Replace combustible mulch in the first 0–5 feet with noncombustible ground cover such as gravel, rock, or hardscape.",
+    "z1_comb_landscape": "Remove or relocate flammable landscaping vegetation and replace with noncombustible ground cover or low growing, well spaced plants.",
+    "z1_firewood": "Relocate firewood storage at least 30 feet from the structure.",
+    "z1_meter_comb": "Clear combustible material from around the natural gas service meter.",
+    "z1_fence_attached": "Replace the section of combustible fencing attached to the structure with a noncombustible material or add a metal transition segment.",
+    "z1_underdeck_storage": "Remove combustible material stored on or beneath the deck or stairs.",
+
+    "z2_denseveg": "Reduce continuous vegetation by creating separation breaks and reducing shrub density and continuity.",
+    "z2_ladder": "Remove or thin shrubs beneath tree canopies and limb lower branches as needed to increase vertical clearance between surface vegetation and tree crowns.",
+    "z2_crowns": "Thin trees to increase crown spacing and reduce canopy continuity.",
+    "z2_eaves_shrubs": "Remove shrubs/tall grass beneath eaves and windows; keep vegetation below window height and away from walls.",
+    "z2_firewood": "Relocate firewood storage outside the 5–30 foot zone or at least 30 feet from the structure.",
+    "z2_deadtrees": "Remove standing dead or visibly declining trees, while considering wildlife habitat where appropriate.",
+
+    "z3_contveg": "Create openings through selective removal and clumping of vegetation to reduce horizontal fuel continuity while maintaining a natural appearance.",
+    "z3_deadwoody": "Remove the majority of downed woody debris, while retaining heavily decomposed material where appropriate.",
+    "z3_stressed": "Remove standing dead or visibly declining trees, while considering wildlife habitat where appropriate.",
+}
+
 
 def _field_label(field, include_raw=True, attribute_labels=ATTRIBUTE_LABELS):
     label = attribute_labels.get(field)
@@ -488,7 +610,10 @@ def _build_assessment_groups(
     field_recommendations=FIELD_RECOMMENDATIONS,
     severity_scale_fields=SEVERITY_SCALE_FIELDS,
     scoring_rubric=SCORING_RUBRIC,
+    inverted_fields=frozenset(),
 ):
+    if inverted_fields:
+        attrs = _eagle_cove_normalize_attrs(attrs) if inverted_fields == EAGLE_COVE_INVERTED_FIELDS else attrs
     groups = []
     for label, table_header, total_field, fields in assessment_groups:
         rows = [
