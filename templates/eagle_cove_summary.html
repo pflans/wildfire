@@ -14,6 +14,11 @@
       font-size: 1.3rem;
       margin: 0 0 1rem;
     }
+    h1 .count {
+      font-weight: normal;
+      color: #666;
+      font-size: 1rem;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -54,7 +59,7 @@
   </style>
 </head>
 <body>
-  <h1>Eagle Cove Property Summary</h1>
+  <h1>Eagle Cove Property Summary <span class="count">({{ rows|length }} properties)</span></h1>
   <table>
     <thead>
       <tr>

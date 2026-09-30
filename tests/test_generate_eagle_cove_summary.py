@@ -23,12 +23,16 @@ def _ha_feature(building_id, parcel_id, address="PARK CITY | 2691 EAGLE COVE DR"
 @patch("scripts.generate_eagle_cove_summary.arcgis_public")
 @patch("scripts.generate_eagle_cove_summary.geometry")
 @patch("scripts.generate_eagle_cove_summary.arcgis_client")
-def test_generates_one_row_per_property_sorted_by_address(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+def test_generates_one_row_per_property_grouped_and_sorted_by_building_id(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    # Phases group together, and units within a phase sort numerically (2-1 before
+    # 2-2 before 2-23), not lexicographically (which would put "2-2" after "2-23").
     mock_client.get_access_token.return_value = "fake-token"
     mock_client.fetch_all_features.return_value = {
         "features": [
-            _ha_feature("2-1", "CEM-II-109-1AM", address="PARK CITY | 2688 EAGLE COVE DR"),
-            _ha_feature("2-23", "CEM-II-71-1AM", address="PARK CITY | 2691 EAGLE COVE DR"),
+            _ha_feature("2-23", "CEM-II-71-1AM"),
+            _ha_feature("1-3", "CEM-I-3"),
+            _ha_feature("2-2", "CEM-II-2"),
+            _ha_feature("2-1", "CEM-II-109-1AM"),
         ],
     }
     parcel = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
@@ -42,12 +46,22 @@ def test_generates_one_row_per_property_sorted_by_address(mock_client, mock_geom
     summary.generate_summary(output_path=output_path)
 
     html = open(output_path).read()
-    first_idx = html.index("2688 EAGLE COVE DR")
-    second_idx = html.index("2691 EAGLE COVE DR")
-    assert first_idx < second_idx  # sorted by address
-    assert "2-1" in html and "2-23" in html
+    indexes = {bid: html.index(f">{bid}<") for bid in ("1-3", "2-1", "2-2", "2-23")}
+    assert indexes["1-3"] < indexes["2-1"] < indexes["2-2"] < indexes["2-23"]
     expected_data_uri = "data:image/png;base64," + base64.b64encode(b"fake-png-bytes").decode("ascii")
     assert expected_data_uri in html
+
+
+def test_building_id_sort_key_groups_by_phase_then_unit_numerically():
+    ids = ["2-23", "1-3", "2-2", "2-1", "1-10", "1-2"]
+    ids.sort(key=summary._building_id_sort_key)
+    assert ids == ["1-2", "1-3", "1-10", "2-1", "2-2", "2-23"]
+
+
+def test_building_id_sort_key_handles_malformed_ids_without_crashing():
+    ids = ["2-1", "not-a-valid-id", None, "1-1"]
+    ids.sort(key=summary._building_id_sort_key)
+    assert ids[:2] == ["1-1", "2-1"]  # well-formed ids sort first, in order
 
 
 @patch("scripts.generate_eagle_cove_summary.arcgis_public")

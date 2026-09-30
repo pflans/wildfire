@@ -14,6 +14,18 @@ FOOTPRINT_PAD_M = 5
 THUMBNAIL_SIZE = 150
 
 
+def _building_id_sort_key(building_id):
+    """Sort BuildingIDs like '2-1', '2-23', '1-13' numerically by (phase, unit) so
+    phases group together and units within a phase sort 1, 2, ..., 23 instead of
+    lexicographically (which would put '2-10' before '2-2'). Anything that doesn't
+    match the phase-unit pattern sorts after everything that does."""
+    parts = (building_id or "").split("-", 1)
+    try:
+        return (0, int(parts[0]), int(parts[1]))
+    except (ValueError, IndexError):
+        return (1, 0, building_id or "")
+
+
 def _build_row(feature):
     attrs = feature.get("attributes") or {}
     ut_add_pt_id = attrs.get("UTAddPtID") or ""
@@ -77,7 +89,7 @@ def generate_summary(output_path="export/eagle_cove_summary.html"):
         status = "with thumbnail" if row["thumbnail_data_uri"] else "no thumbnail"
         print(f"[{i}/{len(features)}] BuildingID {row['building_id']} ({status})")
 
-    rows.sort(key=lambda r: r["address"])
+    rows.sort(key=lambda r: _building_id_sort_key(r["building_id"]))
 
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     with app.app_context():
