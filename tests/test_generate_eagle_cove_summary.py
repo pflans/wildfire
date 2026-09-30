@@ -184,3 +184,29 @@ def test_building_fails_entirely_still_gets_a_row(mock_client, mock_geometry, mo
     assert "2691 EAGLE COVE DR" in html
     assert "No footprint" in html
     mock_arcgis_public.fetch_world_imagery_crop.assert_not_called()
+
+
+@patch("scripts.generate_eagle_cove_summary.arcgis_public")
+@patch("scripts.generate_eagle_cove_summary.geometry")
+@patch("scripts.generate_eagle_cove_summary.arcgis_client")
+def test_building_fallback_to_largest_in_parcel_succeeds(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    # Nearest-to-point building lookup fails; largest-in-parcel fallback succeeds — the
+    # fallback's result must be the one actually used to produce a thumbnail.
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.return_value = {"features": [_ha_feature("2-23", "CEM-II-71-1AM")]}
+    parcel = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    fallback_building = {"geometry": {"type": "Polygon", "coordinates": [[[7, 7]]]}}
+    mock_geometry.find_feature_by_property.return_value = parcel
+    mock_geometry.find_nearest_feature_within.return_value = None
+    mock_geometry.find_largest_feature_within.return_value = fallback_building
+    mock_geometry.bbox_with_padding.return_value = (-111.6, -111.59, 40.7, 40.71)
+    mock_arcgis_public.fetch_world_imagery_crop.return_value = b"fake-png-bytes"
+
+    output_path = str(tmp_path / "summary.html")
+    summary.generate_summary(output_path=output_path)
+
+    html = open(output_path).read()
+    assert "No footprint" not in html
+    expected_data_uri = "data:image/png;base64," + base64.b64encode(b"fake-png-bytes").decode("ascii")
+    assert expected_data_uri in html
+    mock_geometry.bbox_with_padding.assert_called_once_with(fallback_building["geometry"], pad_m=5)
