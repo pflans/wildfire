@@ -1,6 +1,7 @@
 import base64
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -12,6 +13,23 @@ from app import app
 
 FOOTPRINT_PAD_M = 5
 THUMBNAIL_SIZE = 150
+IMAGERY_RETRY_ATTEMPTS = 2
+IMAGERY_RETRY_DELAY_S = 1.0
+
+
+def _fetch_world_imagery_with_retry(bbox):
+    """The World Imagery export endpoint occasionally returns a transient 500 for a
+    request that succeeds moments later on retry (confirmed empirically). Retry a
+    couple of times before giving up."""
+    last_exc = None
+    for attempt in range(IMAGERY_RETRY_ATTEMPTS + 1):
+        try:
+            return arcgis_public.fetch_world_imagery_crop(config.WORLD_IMAGERY_LAYER_URL, bbox, size=THUMBNAIL_SIZE)
+        except Exception as exc:
+            last_exc = exc
+            if attempt < IMAGERY_RETRY_ATTEMPTS:
+                time.sleep(IMAGERY_RETRY_DELAY_S)
+    raise last_exc
 
 
 def _building_id_sort_key(building_id):
@@ -63,13 +81,17 @@ def _build_row(feature):
             building = geometry.find_largest_feature_within(
                 parcel["geometry"], config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
             )
-        if building is None:
-            return row
 
-        bbox = geometry.bbox_with_padding(building["geometry"], pad_m=FOOTPRINT_PAD_M)
-        image_bytes = arcgis_public.fetch_world_imagery_crop(
-            config.WORLD_IMAGERY_LAYER_URL, bbox, size=THUMBNAIL_SIZE
-        )
+        if building is not None:
+            bbox = geometry.bbox_with_padding(building["geometry"], pad_m=FOOTPRINT_PAD_M)
+        else:
+            # No footprint for this building in the Microsoft dataset we extracted from
+            # (a real gap in that source data, not a lookup bug) -- fall back to an
+            # aerial crop of the parcel itself so the row still shows some site context
+            # instead of nothing.
+            bbox = geometry.bbox_with_padding(parcel["geometry"], pad_m=FOOTPRINT_PAD_M)
+
+        image_bytes = _fetch_world_imagery_with_retry(bbox)
         row["thumbnail_data_uri"] = "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
     except Exception as exc:
         print(f"BuildingID {row['building_id']}: footprint/imagery resolution failed: {exc}")

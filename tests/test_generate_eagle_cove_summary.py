@@ -88,7 +88,8 @@ def test_property_with_no_resolvable_parcel_still_gets_a_row(mock_client, mock_g
 @patch("scripts.generate_eagle_cove_summary.arcgis_public")
 @patch("scripts.generate_eagle_cove_summary.geometry")
 @patch("scripts.generate_eagle_cove_summary.arcgis_client")
-def test_image_fetch_failure_degrades_to_placeholder_not_crash(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+@patch("scripts.generate_eagle_cove_summary.time.sleep")
+def test_image_fetch_failure_degrades_to_placeholder_not_crash(mock_sleep, mock_client, mock_geometry, mock_arcgis_public, tmp_path):
     mock_client.get_access_token.return_value = "fake-token"
     mock_client.fetch_all_features.return_value = {
         "features": [_ha_feature("2-23", "CEM-II-71-1AM")],
@@ -106,6 +107,9 @@ def test_image_fetch_failure_degrades_to_placeholder_not_crash(mock_client, mock
     html = open(output_path).read()
     assert "2-23" in html
     assert "No footprint" in html
+    # Retried before giving up (IMAGERY_RETRY_ATTEMPTS=2 -> 3 total calls), with no real delay.
+    assert mock_arcgis_public.fetch_world_imagery_crop.call_count == 3
+    assert mock_sleep.call_count == 2
 
 
 @patch("scripts.generate_eagle_cove_summary.arcgis_public")
@@ -179,9 +183,10 @@ def test_parcel_fallback_to_point_in_polygon_succeeds(mock_client, mock_geometry
 @patch("scripts.generate_eagle_cove_summary.arcgis_public")
 @patch("scripts.generate_eagle_cove_summary.geometry")
 @patch("scripts.generate_eagle_cove_summary.arcgis_client")
-def test_building_fails_entirely_still_gets_a_row(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
-    # Parcel resolves fine, but neither building lookup finds anything — still a row,
-    # with a placeholder instead of a thumbnail.
+def test_building_fails_entirely_falls_back_to_parcel_thumbnail(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    # Parcel resolves fine, but neither building lookup finds anything (a real gap in
+    # the Microsoft footprints dataset for some structures) — falls back to an aerial
+    # crop of the parcel itself rather than showing nothing.
     mock_client.get_access_token.return_value = "fake-token"
     mock_client.fetch_all_features.return_value = {
         "features": [_ha_feature("2-23", "CEM-II-71-1AM", address="PARK CITY | 2691 EAGLE COVE DR")],
@@ -190,14 +195,18 @@ def test_building_fails_entirely_still_gets_a_row(mock_client, mock_geometry, mo
     mock_geometry.find_feature_by_property.return_value = parcel
     mock_geometry.find_nearest_feature_within.return_value = None
     mock_geometry.find_largest_feature_within.return_value = None
+    mock_geometry.bbox_with_padding.return_value = (-111.6, -111.59, 40.7, 40.71)
+    mock_arcgis_public.fetch_world_imagery_crop.return_value = b"fake-png-bytes"
 
     output_path = str(tmp_path / "summary.html")
     summary.generate_summary(output_path=output_path)
 
     html = open(output_path).read()
     assert "2691 EAGLE COVE DR" in html
-    assert "No footprint" in html
-    mock_arcgis_public.fetch_world_imagery_crop.assert_not_called()
+    assert "No footprint" not in html
+    expected_data_uri = "data:image/png;base64," + base64.b64encode(b"fake-png-bytes").decode("ascii")
+    assert expected_data_uri in html
+    mock_geometry.bbox_with_padding.assert_called_once_with(parcel["geometry"], pad_m=5)
 
 
 @patch("scripts.generate_eagle_cove_summary.arcgis_public")
