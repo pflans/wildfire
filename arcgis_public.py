@@ -88,9 +88,11 @@ def fetch_line_features_in_bbox(layer_url, bbox, out_fields="*", result_record_c
     return data["features"]
 
 
-def fetch_world_imagery_crop(bbox, layer_url, size=150):
+def fetch_world_imagery_crop(layer_url, bbox, size=150):
     """Fetch a top-down aerial image crop for bbox=(left, right, bottom, top) in degrees
-    (WGS84) from Esri's public World Imagery service. No API key required."""
+    (WGS84) from Esri's public World Imagery service. No API key required.
+    Returns raw PNG bytes (this is the one function in this file that returns an
+    image instead of parsed JSON feature data)."""
     left, right, bottom, top = bbox
     response = requests.get(
         f"{layer_url}/export",
@@ -105,5 +107,5 @@ def fetch_world_imagery_crop(bbox, layer_url, size=150):
     )
     content_type = response.headers.get("Content-Type", "")
     if not content_type.startswith("image/"):
-        raise RuntimeError(f"Failed to fetch aerial imagery: {response.text}")
+        raise RuntimeError(f"Failed to fetch aerial imagery (status {response.status_code}): {response.text[:200]}")
     return response.content

@@ -187,7 +187,7 @@ def test_fetch_world_imagery_crop_returns_image_bytes_on_success(mock_get):
     mock_get.return_value = resp
 
     result = arcgis_public.fetch_world_imagery_crop(
-        (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer",
+        "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71),
     )
 
     assert result == b"fake-png-bytes"
@@ -202,7 +202,7 @@ def test_fetch_world_imagery_crop_raises_on_non_image_response(mock_get):
 
     with pytest.raises(RuntimeError, match="bad bbox"):
         arcgis_public.fetch_world_imagery_crop(
-            (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer",
+            "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71),
         )
 
 
@@ -214,7 +214,7 @@ def test_fetch_world_imagery_crop_sends_correct_export_params(mock_get):
     mock_get.return_value = resp
 
     arcgis_public.fetch_world_imagery_crop(
-        (-111.61, -111.59, 40.70, 40.71), "https://example.com/MapServer", size=150,
+        "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71), size=150,
     )
 
     args, kwargs = mock_get.call_args

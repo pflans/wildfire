@@ -14,13 +14,14 @@ FOOTPRINT_PAD_M = 5
 THUMBNAIL_SIZE = 150
 
 
-def _build_row(attrs, lat, lon):
+def _build_row(feature):
+    attrs = feature.get("attributes") or {}
     ut_add_pt_id = attrs.get("UTAddPtID") or ""
     address = ut_add_pt_id.split("|", 1)[1].strip() if "|" in ut_add_pt_id else ut_add_pt_id.strip()
 
     row = {
         "address": address,
-        "building_id": attrs["BuildingID"],
+        "building_id": attrs.get("BuildingID"),
         "parcel_id": attrs.get("ParcelID"),
         "status": attrs.get("Status"),
         "assessor": attrs.get("assessor"),
@@ -29,11 +30,14 @@ def _build_row(attrs, lat, lon):
         "thumbnail_data_uri": None,
     }
 
-    # Every property must appear as a row, always — even if parcel/building resolution
-    # itself raises (a malformed geometry, a missing key, a file error), not just when a
-    # lookup cleanly returns None. Wrapping the whole block guarantees `row` (already
-    # fully built from attrs above) is always what gets returned.
+    # Every property must appear as a row, always — even if geometry is missing/null, or
+    # parcel/building resolution itself raises (a malformed geometry, a missing key, a
+    # file error), not just when a lookup cleanly returns None. `row` is already fully
+    # built from attrs above (using .get() throughout, never a bare subscript), so
+    # wrapping everything else in one try guarantees this function never raises.
     try:
+        lat, lon = feature["geometry"]["y"], feature["geometry"]["x"]
+
         parcel = geometry.find_feature_by_property(config.PARCELS_GEOJSON_PATH, "PARCEL_ID", attrs.get("ParcelID"))
         if parcel is None:
             parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
@@ -52,7 +56,7 @@ def _build_row(attrs, lat, lon):
 
         bbox = geometry.bbox_with_padding(building["geometry"], pad_m=FOOTPRINT_PAD_M)
         image_bytes = arcgis_public.fetch_world_imagery_crop(
-            bbox, config.WORLD_IMAGERY_LAYER_URL, size=THUMBNAIL_SIZE
+            config.WORLD_IMAGERY_LAYER_URL, bbox, size=THUMBNAIL_SIZE
         )
         row["thumbnail_data_uri"] = "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
     except Exception as exc:
@@ -68,9 +72,7 @@ def generate_summary(output_path="export/eagle_cove_summary.html"):
 
     rows = []
     for i, feature in enumerate(features, 1):
-        attrs = feature["attributes"]
-        lat, lon = feature["geometry"]["y"], feature["geometry"]["x"]
-        row = _build_row(attrs, lat, lon)
+        row = _build_row(feature)
         rows.append(row)
         status = "with thumbnail" if row["thumbnail_data_uri"] else "no thumbnail"
         print(f"[{i}/{len(features)}] BuildingID {row['building_id']} ({status})")
