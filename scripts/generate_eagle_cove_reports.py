@@ -123,7 +123,8 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
                 computed = report_builder.compute_report(
                     lat, lon, parcel["geometry"], building["geometry"] if building else None, image_dir,
                 )
-                report_builder.copy_report_assets(image_dir)
+
+            report_builder.copy_report_assets(image_dir)
 
             html = render_report_html(building_id, attrs, lat, lon, computed, output_dir)
             with open(os.path.join(output_dir, "index.html"), "w", encoding="utf-8") as f:
