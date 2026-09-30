@@ -262,3 +262,24 @@ def test_features_within_bbox_includes_features_partially_overlapping_edge(tmp_p
     result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
 
     assert [f["properties"]["OBJECTID"] for f in result] == [1]
+
+
+def test_find_nearest_feature_within_picks_closest_of_two_intersecting(tmp_path):
+    parcel = _square_feature(1, 0.0, 0.0, 0.02)["geometry"]
+    near_building = _square_feature(2, 0.005, 0.005, 0.001)
+    far_building = _square_feature(3, 0.015, 0.015, 0.001)
+    path = _write_geojson(tmp_path, [near_building, far_building])
+
+    result = geometry.find_nearest_feature_within(parcel, lat=0.005, lon=0.005, geojson_path=path)
+
+    assert result["properties"]["OBJECTID"] == 2
+
+
+def test_find_nearest_feature_within_returns_none_when_nothing_intersects(tmp_path):
+    parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+    outside_building = _square_feature(2, 5.0, 5.0, 0.01)
+    path = _write_geojson(tmp_path, [outside_building])
+
+    result = geometry.find_nearest_feature_within(parcel, lat=0.0, lon=0.0, geojson_path=path)
+
+    assert result is None

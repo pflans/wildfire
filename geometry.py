@@ -79,6 +79,27 @@ def find_largest_feature_within(parcel_geometry_dict, geojson_path):
     return best_feature
 
 
+def find_nearest_feature_within(parcel_geometry_dict, lat, lon, geojson_path):
+    """Among features in geojson_path that intersect parcel_geometry_dict, return
+    the one closest to (lat, lon). Returns None if none intersect."""
+    parcel_polygon = shape(parcel_geometry_dict)
+    point = Point(lon, lat)
+    best_feature = None
+    best_distance = None
+
+    for feature in _load_features(geojson_path):
+        candidate = shape(feature["geometry"])
+        if not parcel_polygon.intersects(candidate):
+            continue
+        nearest = nearest_points(candidate, point)[0]
+        _, _, distance_m = _GEOD.inv(lon, lat, nearest.x, nearest.y)
+        if best_distance is None or distance_m < best_distance:
+            best_distance = distance_m
+            best_feature = feature
+
+    return best_feature
+
+
 def features_within_bbox(geojson_path, bbox):
     """Return GeoJSON features from geojson_path whose geometry intersects
     bbox=(left, right, bottom, top) in degrees."""
