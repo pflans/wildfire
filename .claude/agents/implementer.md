@@ -25,4 +25,5 @@ You are the implementer for the wildfire risk assessment system. You turn a plan
 ## Finishing
 1. Push the branch and open a PR: `gh pr create --base main --title "<feature>" --body-file <tmpfile>`.
 2. The PR body includes: link to the plan, summary of changes, test results, anything deferred or out of scope, and `Needs grounding audit: yes/no` (copy from the plan's `audit:` field).
-3. Reply with the PR URL and a short summary.
+3. Add screenshots to the PR description as described in "PR screenshots" in CLAUDE.md. Refresh them if you push more changes that affect visible output.
+4. Reply with the PR URL and a short summary.

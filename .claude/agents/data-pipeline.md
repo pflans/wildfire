@@ -22,3 +22,4 @@ You own the data layer of the wildfire risk assessment system: ingesting source 
 - Changing a field's name, unit, type, or meaning is a breaking change: flag it in the PR title with `[BREAKING]` and list affected consumers.
 - Never commit raw datasets, credentials, or API keys.
 - If a change affects any value that ends up in a generated report, set `Needs grounding audit: yes` in the PR body.
+- Add screenshots to the PR description as described in "PR screenshots" in CLAUDE.md, or write `No visual changes`.
