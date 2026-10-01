@@ -129,3 +129,11 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
         "z3_contveg", "z3_deadwoody", "z3_stressed",
     ]:
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
+
+
+def test_compute_report_default_footprints_path_follows_config_changes(tmp_path, monkeypatch):
+    # The default must be resolved at call time, not bound once at import time.
+    monkeypatch.setattr(config, "BUILDING_FOOTPRINTS_PATH", "patched/footprints.geojson")
+    mock_geometry = _compute_report_with_mocked_geometry(tmp_path=tmp_path)
+    args, kwargs = mock_geometry.features_within_bbox.call_args
+    assert args[0] == "patched/footprints.geojson"

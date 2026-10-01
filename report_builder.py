@@ -49,7 +49,7 @@ def compute_report(
     lat, lon, parcel_geometry, building_geometry, image_dir,
     geometry=geometry, mapping=mapping, elevation=elevation,
     streetview=streetview, arcgis_public=arcgis_public,
-    footprints_path=config.BUILDING_FOOTPRINTS_PATH,
+    footprints_path=None,
 ):
     """Compute all derived property data and render the map/elevation/zones/street-view
     images into image_dir (fixed filenames: map.png, elevation.png, zones_map.png,
@@ -57,6 +57,8 @@ def compute_report(
     as a list, not JSON) plus a "notes" list of any lookup failures. Never raises — every
     external lookup is wrapped so one failure doesn't block the rest, matching the
     fail-soft behavior generate_report() has always had."""
+    if footprints_path is None:
+        footprints_path = config.BUILDING_FOOTPRINTS_PATH
     notes = []
     os.makedirs(image_dir, exist_ok=True)
 
