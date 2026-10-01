@@ -3,7 +3,7 @@ import math
 
 from pyproj import Geod
 from shapely.geometry import Point, shape
-from shapely.ops import nearest_points, transform
+from shapely.ops import nearest_points
 
 _GEOD = Geod(ellps="WGS84")
 
@@ -100,31 +100,6 @@ def find_nearest_feature_within(parcel_geometry_dict, lat, lon, geojson_path):
     return best_feature
 
 
-def features_within_bbox(geojson_path, bbox):
-    """Return GeoJSON features from geojson_path whose geometry intersects
-    bbox=(left, right, bottom, top) in degrees."""
-    left, right, bottom, top = bbox
-    envelope = shape({"type": "Polygon", "coordinates": [[
-        [left, bottom], [right, bottom], [right, top], [left, top], [left, bottom],
-    ]]})
-    return [
-        feature for feature in _load_features(geojson_path)
-        if shape(feature["geometry"]).intersects(envelope)
-    ]
-
-
-def bbox_center(geometries):
-    """(lon, lat) center of the combined bounding box of one or more Polygon geometry dicts."""
-    lons = []
-    lats = []
-    for geometry_dict in geometries:
-        for ring in geometry_dict["coordinates"]:
-            for lon, lat in ring:
-                lons.append(lon)
-                lats.append(lat)
-    return (min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2
-
-
 def nearest_point_m(lat, lon, points):
     best = None
     best_distance = None
@@ -158,24 +133,6 @@ def polygons_sorted_by_distance_m(lat, lon, features):
 
     results.sort(key=lambda pair: pair[0])
     return results
-
-
-def buffer_polygon_m(geometry_dict, distance_m):
-    """Buffer a GeoJSON polygon outward by distance_m meters, using a local
-    equirectangular approximation centered on the polygon (accurate enough at
-    the scale of a single property). Returns a new Polygon geometry dict."""
-    polygon = shape(geometry_dict)
-    center_lon, center_lat = polygon.centroid.x, polygon.centroid.y
-    lon_scale = METERS_PER_DEGREE_LAT * math.cos(math.radians(center_lat))
-    lat_scale = METERS_PER_DEGREE_LAT
-
-    to_local = lambda lon, lat: ((lon - center_lon) * lon_scale, (lat - center_lat) * lat_scale)
-    to_lonlat = lambda x, y: (x / lon_scale + center_lon, y / lat_scale + center_lat)
-
-    local_polygon = transform(to_local, polygon)
-    buffered_local = local_polygon.buffer(distance_m, resolution=4).simplify(0.5, preserve_topology=True)
-    buffered = transform(to_lonlat, buffered_local)
-    return {"type": "Polygon", "coordinates": [list(buffered.exterior.coords)]}
 
 
 def bbox_with_padding(geometry_dict, pad_m):

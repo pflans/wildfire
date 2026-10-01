@@ -12,13 +12,13 @@ import report_builder
 from app import app
 
 
-def render_report_html(building_id, attrs, lat, lon, computed, output_dir):
+def render_report_html(building_id, attrs, computed, output_dir):
     normalized_attrs = dict(attrs)
     total_score = report_builder._total_score(normalized_attrs)
     normalized_attrs["score_tot"] = total_score
     header = report_builder._build_header_view(normalized_attrs)
     identification_rows = report_builder._build_identification_rows(
-        normalized_attrs, lat, lon, attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
+        normalized_attrs, attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
     )
     assessment_groups = report_builder._build_assessment_groups(
         normalized_attrs,
@@ -37,8 +37,6 @@ def render_report_html(building_id, attrs, lat, lon, computed, output_dir):
         "parcel_acres": computed["parcel_acres"],
         "building_sqft": computed["building_sqft"],
         "map_image_url": computed["map_image_path"],
-        "elevation_image_url": computed["elevation_image_path"],
-        "zones_map_image_url": computed["zones_map_image_path"],
         "streetview_image_url": computed["streetview_image_path"] if computed["streetview_status"] == "OK" else None,
         "streetview_status": computed["streetview_status"],
         "generated_at": None,
@@ -57,7 +55,6 @@ def render_report_html(building_id, attrs, lat, lon, computed, output_dir):
         identification_rows.append(fire_station_row)
     if identification_rows:
         identification_rows.extend(report_builder._slope_rows(report_view))
-        identification_rows.append(report_builder._wind_exposure_row())
     historical_fire_rows = report_builder._historical_fire_rows(report_view)
 
     with app.test_request_context():
@@ -124,19 +121,17 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
                     "parcel_acres": None, "building_sqft": None, "in_wui_zone": None,
                     "fire_station_distance_mi": None, "fire_station_name": None,
                     "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
-                    "map_image_path": None, "elevation_image_path": None,
-                    "zones_map_image_path": None, "streetview_image_path": None,
+                    "map_image_path": None, "streetview_image_path": None,
                     "streetview_status": None, "notes": ["dry run: images/lookups skipped"],
                 }
             else:
                 computed = report_builder.compute_report(
                     lat, lon, parcel["geometry"], building["geometry"] if building else None, image_dir,
-                    footprints_path=config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH,
                 )
 
             report_builder.copy_report_assets(image_dir)
 
-            html = render_report_html(building_id, attrs, lat, lon, computed, output_dir)
+            html = render_report_html(building_id, attrs, computed, output_dir)
             with open(os.path.join(output_dir, "index.html"), "w", encoding="utf-8") as f:
                 f.write(html)
 
