@@ -38,6 +38,10 @@ python3 scripts/filter_building_footprints.py data/Utah.geojson data/building_fo
 
 The raw `Utah.geojson` (~300MB) and its zip are gitignored — safe to delete after generating the extract.
 
+### Locations of concern (polygons and markers)
+
+The reference map shows the treatment polygons and hazard markers that assessors draw in Field Maps, numbered polygons first, then markers. Their findings, recommendations and photo attachments are listed in the report's "Findings and Recommendations" section. Only features that intersect the property's parcel are included. By default they come from the `Recommended_Treatment` (polygons) and `Hazards` (markers) layers in the same ArcGIS org as `ARCGIS_FEATURE_LAYER_URL`, using the same client credentials. Override them with `CONCERN_POLYGONS_LAYER_URL` / `CONCERN_MARKERS_LAYER_URL`.
+
 ## Run
 
 ```bash

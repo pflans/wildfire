@@ -22,3 +22,11 @@
     <td class="condition">{{ row.acres }}</td>
   </tr>
 {% endmacro %}
+
+{% macro location_of_concern_row(row) %}
+  <tr>
+    <td class="area">{{ row.label }}</td>
+    <td>{{ row.findings }}</td>
+    <td>{{ row.recommendations }}</td>
+  </tr>
+{% endmacro %}

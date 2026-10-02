@@ -314,10 +314,12 @@
       padding: 0.17in 0.3in 0.25in;
       break-inside: avoid;
     }
+    /* 4.9in tall (the square map crops ~8% off its top and bottom) leaves room for
+       the five-row legend and both logos on one page. */
     .reference-map {
       display: block;
       width: var(--map-width);
-      height: 5.2in;
+      height: 4.9in;
       margin: 0 auto;
       object-fit: cover;
     }
@@ -397,7 +399,7 @@
     .map-legend p {
       display: flex;
       align-items: center;
-      margin: 0 0 0.06in;
+      margin: 0 0 0.03in;
       white-space: nowrap;
     }
     .map-legend p:last-child { margin-bottom: 0; }
@@ -421,11 +423,23 @@
       background: #6b6b5e;
       outline: 0.5pt solid #6b6b5e;
     }
+    /* Colors match the overlays mapping.draw_reference_overlays draws on the map. */
+    .marker-swatch {
+      width: 0.28in;
+      height: 0.2in;
+    }
+    .polygon-swatch {
+      border: 1.5pt solid rgb(229, 57, 53);
+      background: rgba(229, 57, 53, 0.75);
+    }
+    .surrounding-parcel-swatch {
+      border: 2.5pt solid rgb(230, 214, 172);
+    }
     .map-logos {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin: 0.3in 0 0;
+      margin: 0.15in 0 0;
     }
     .map-logos img.wildwood-logo {
       height: 1.8in;
@@ -540,6 +554,59 @@
     .findings-table tr.total-row td.value {
       text-align: center;
       font-weight: 700;
+    }
+
+    /* Findings and Recommendations for the polygons and markers on the reference map. */
+    .concern-intro {
+      font-size: 13pt;
+      text-transform: uppercase;
+      margin: 0 0 0.02in;
+    }
+    .concern-intro + .concern-photos-note {
+      margin: 0 0 0.6in;
+    }
+    .concern-table {
+      width: calc(100% + 4pt);
+      margin-left: -4pt;
+    }
+    .concern-table thead th,
+    .concern-table thead th:not(:first-child),
+    .concern-table thead th:last-child {
+      text-align: center;
+      width: auto;
+    }
+    .concern-table thead th:first-child {
+      width: 0.95in;
+    }
+    .concern-table td {
+      padding: 0.25in 0.06in;
+    }
+    .concern-table td.area {
+      color: var(--marker);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .concern-photos {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.3in 0.5in;
+      margin-top: 0.1in;
+    }
+    .concern-photos figure {
+      margin: 0;
+      break-inside: avoid;
+    }
+    .concern-photos img {
+      display: block;
+      width: 100%;
+      height: 3.5in;
+      object-fit: cover;
+      border: 0.5pt solid var(--table-line);
+      box-shadow: 0 2pt 5pt rgba(0, 0, 0, 0.4);
+    }
+    .concern-photos figcaption {
+      font-weight: 700;
+      margin-top: 0.12in;
     }
 
     /* Score summary table on the Assessment Results page. */
@@ -859,7 +926,16 @@
               </div>
               <div class="map-legend">
                 <p class="map-legend-title">Legend</p>
+                <p>
+                  <svg class="swatch marker-swatch" viewBox="0 0 28 20" aria-hidden="true">
+                    <circle cx="14" cy="10" r="8.5" fill="#fff" stroke="#5a5a5a" stroke-width="1"/>
+                    <line x1="11.5" y1="5" x2="11.5" y2="15" stroke="#3c3c3c" stroke-width="1.6"/>
+                    <polygon points="12.5,5 19,7.5 12.5,10" fill="rgb(229, 57, 53)"/>
+                  </svg>Markers
+                </p>
+                <p><span class="swatch polygon-swatch"></span>Polygons</p>
                 <p><span class="swatch parcel-swatch"></span>Parcel Boundary</p>
+                <p><span class="swatch surrounding-parcel-swatch"></span>Surrounding Parcels</p>
                 <p><span class="swatch building-swatch"></span>Building Footprint</p>
               </div>
             </div>
@@ -953,13 +1029,23 @@
         </section>
       {% endif %}
 
+      {# Every section below starts a new page, so page numbers are fixed by which
+         sections are present. Photos of polygons and markers are 4 to a page. #}
+      {% set concern_photos = [] %}
+      {% for row in location_of_concern_rows or [] %}
+        {% for photo_url in row.photo_urls %}
+          {% set _ = concern_photos.append({"label": row.label, "url": photo_url}) %}
+        {% endfor %}
+      {% endfor %}
+      {% set concern_photo_pages = concern_photos | batch(4) | list %}
+      {% set concern_findings_page = 4
+           + (1 if identification_rows or historical_fire_rows else 0)
+           + (1 if score_breakdown else 0)
+           + (assessment_groups or [])|length %}
+      {% set concern_pages = (1 + concern_photo_pages|length) if location_of_concern_rows else 0 %}
+      {% set checklist_page = concern_findings_page + concern_pages + 1 %}
+
       {% if assessment_groups %}
-        {# Every section below starts a new page, so the Check List page number is
-           fixed by which sections are present. #}
-        {% set checklist_page = 3
-             + (1 if identification_rows or historical_fire_rows else 0)
-             + (1 if score_breakdown else 0)
-             + assessment_groups|length + 2 %}
         {% for group in assessment_groups %}
           <section class="page findings-section{% if loop.first %} field-assessment-data{% endif %}">
             <h2 class="page-header with-subheading">Findings and Scores</h2>
@@ -1019,6 +1105,44 @@
                 <p>{{ assessor_notes }}</p>
               </div>
             {% endif %}
+          </section>
+        {% endfor %}
+      {% endif %}
+
+      {% if location_of_concern_rows %}
+        <section class="page locations-of-concern-section">
+          <h2 class="page-header with-subheading">Findings and Recommendations</h2>
+          <p class="concern-intro">For polygons and markers on reference map (see page 3)</p>
+          {% if concern_photos %}
+            <p class="concern-photos-note">See photos on page {{ concern_findings_page + 1 }}</p>
+          {% endif %}
+          <table class="concern-table">
+            <thead>
+              <tr>
+                <th>Area</th>
+                <th>Findings</th>
+                <th>Recommendations</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in location_of_concern_rows %}
+                {{ macros.location_of_concern_row(row) }}
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+        {% for photos in concern_photo_pages %}
+          <section class="page concern-photos-section">
+            <h2 class="page-header with-subheading">Findings and Recommendations</h2>
+            <p class="concern-intro">Photos from polygons and markers</p>
+            <div class="concern-photos">
+              {% for photo in photos %}
+                <figure>
+                  <img src="{{ photo.url }}" alt="Photo of {{ photo.label }}">
+                  <figcaption>{{ photo.label }}</figcaption>
+                </figure>
+              {% endfor %}
+            </div>
           </section>
         {% endfor %}
       {% endif %}

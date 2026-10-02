@@ -66,3 +66,14 @@ EAGLE_COVE_RELATED_LAYERS = [
         "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/TreeRemoval/FeatureServer/1",
     )),
 ]
+# Field Maps layers for the "locations of concern" on the reference map: treatment polygons
+# and hazard markers (with photo attachments). Same ArcGIS org as ARCGIS_FEATURE_LAYER_URL,
+# so they're queried with the ARCGIS_CLIENT_ID/SECRET token.
+CONCERN_POLYGONS_LAYER_URL = os.environ.get(
+    "CONCERN_POLYGONS_LAYER_URL",
+    "https://services7.arcgis.com/ZAT56KjJmAM1sHEH/arcgis/rest/services/Recommended_Treatment/FeatureServer/25",
+)
+CONCERN_MARKERS_LAYER_URL = os.environ.get(
+    "CONCERN_MARKERS_LAYER_URL",
+    "https://services7.arcgis.com/ZAT56KjJmAM1sHEH/arcgis/rest/services/Hazards/FeatureServer/27",
+)

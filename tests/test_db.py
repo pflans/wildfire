@@ -348,3 +348,43 @@ def test_init_db_migrates_legacy_table_missing_site_slope_degrees(tmp_path):
 
     assert "site_slope_building_deg" in cols
     assert "site_slope_parcel_deg" in cols
+
+
+def test_save_report_stores_locations_of_concern_json(db_path):
+    db.save_report(
+        db_path, 54023,
+        parcel_acres=0.56, building_sqft=2781.6,
+        map_image_path=None, streetview_image_path=None, streetview_status="OK",
+        generated_at="2026-10-02T00:00:00",
+        locations_of_concern_json='[{"label": "Marker 1"}]',
+    )
+
+    report = db.get_report(db_path, 54023)
+    assert report["locations_of_concern_json"] == '[{"label": "Marker 1"}]'
+
+
+def test_init_db_migrates_legacy_table_missing_locations_of_concern(tmp_path):
+    path = str(tmp_path / "legacy6.db")
+    conn = sqlite3.connect(path)
+    conn.execute(
+        """
+        CREATE TABLE property_reports (
+            objectid              INTEGER PRIMARY KEY,
+            parcel_acres          REAL,
+            building_sqft         REAL,
+            map_image_path        TEXT,
+            streetview_image_path TEXT,
+            streetview_status     TEXT,
+            generated_at          TEXT NOT NULL
+        );
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    db.init_db(path)
+
+    conn = db.get_connection(path)
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports)")}
+    conn.close()
+    assert "locations_of_concern_json" in cols

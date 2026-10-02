@@ -7,6 +7,7 @@ import arcgis_public
 import config
 import elevation
 import geometry
+import locations_of_concern
 import mapping
 import streetview
 
@@ -50,10 +51,14 @@ def compute_report(
     lat, lon, parcel_geometry, building_geometry, image_dir,
     geometry=geometry, mapping=mapping, elevation=elevation,
     streetview=streetview, arcgis_public=arcgis_public,
+    locations_of_concern=locations_of_concern,
+    parcels_path=config.PARCELS_GEOJSON_PATH,
 ):
     """Compute all derived property data and render the map/street-view images into
-    image_dir (fixed filenames: map.png, streetview.jpg). Returns a dict matching the property_reports row shape (historical_fires
-    as a list, not JSON) plus a "notes" list of any lookup failures. Never raises — every
+    image_dir (fixed filenames: map.png, streetview.jpg, plus concern_<number>_<n>.jpg
+    photos for the locations of concern listed in "locations_of_concern"). Returns a dict
+    matching the property_reports row shape (historical_fires and locations_of_concern as
+    lists, not JSON) plus a "notes" list of any lookup failures. Never raises — every
     external lookup is wrapped so one failure doesn't block the rest, matching the
     fail-soft behavior generate_report() has always had."""
     notes = []
@@ -122,11 +127,32 @@ def compute_report(
     except Exception as exc:
         notes.append(f"historical fire perimeter lookup failed: {exc}")
 
+    concerns = []
+    try:
+        concerns, concern_notes = locations_of_concern.fetch_locations_of_concern(parcel_geometry, image_dir)
+        notes.extend(concern_notes)
+    except Exception as exc:
+        notes.append(f"locations of concern lookup failed: {exc}")
+
     map_image_path = None
     map_scale = None
     try:
+        surrounding_parcel_geometries = []
+        try:
+            surrounding_parcel_geometries = [
+                nearby["geometry"]
+                for nearby in geometry.features_within_bbox(
+                    parcels_path, mapping.static_map_bbox(parcel_geometry, building_geometry),
+                )
+                if nearby["geometry"] != parcel_geometry
+            ]
+        except Exception as exc:
+            notes.append(f"surrounding parcels lookup failed: {exc}")
+
         image_bytes = mapping.fetch_static_map_image(
             parcel_geometry, building_geometry, config.AZURE_MAPS_KEY,
+            surrounding_parcel_geometries=surrounding_parcel_geometries,
+            locations_of_concern=concerns,
         )
         with open(os.path.join(image_dir, "map.png"), "wb") as f:
             f.write(image_bytes)
@@ -163,6 +189,9 @@ def compute_report(
         "map_scale": map_scale,
         "streetview_image_path": streetview_image_path,
         "streetview_status": streetview_status,
+        "locations_of_concern": [
+            {key: value for key, value in concern.items() if key != "geometry"} for concern in concerns
+        ],
         "notes": notes,
     }
 
@@ -640,6 +669,22 @@ def _historical_fire_rows(report):
             "acres": f"{acres:,.0f}" if acres else "—",
         })
     return rows
+
+
+def _location_of_concern_rows(report, photo_url=lambda filename: f"images/{filename}"):
+    """photo_url maps a stored photo filename to the src used in the rendered page."""
+    if report is None or not report.get("locations_of_concern"):
+        return []
+    return [
+        {
+            "kind": location["kind"],
+            "label": location["label"],
+            "findings": location.get("findings") or "—",
+            "recommendations": location.get("recommendations") or "—",
+            "photo_urls": [photo_url(filename) for filename in location.get("photos", [])],
+        }
+        for location in report["locations_of_concern"]
+    ]
 
 
 def _slope_rows(report):

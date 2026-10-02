@@ -1,3 +1,5 @@
+from unittest.mock import MagicMock
+
 import report_builder
 
 
@@ -93,6 +95,84 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
 
 
+def _compute_report_with_locations(tmp_path, fetch_locations, parcels=()):
+    mock_geometry = MagicMock()
+    mock_geometry.bbox_center.return_value = (-111.5, 40.68)
+    mock_geometry.features_within_bbox.return_value = list(parcels)
+    mock_mapping = MagicMock()
+    mock_mapping.fetch_static_map_image.return_value = b"map"
+    mock_locations = MagicMock()
+    mock_locations.fetch_locations_of_concern.side_effect = fetch_locations
+    parcel_geometry = {"type": "Polygon", "coordinates": [[[0, 0]]]}
+
+    result = report_builder.compute_report(
+        40.68, -111.5, parcel_geometry, None, str(tmp_path),
+        geometry=mock_geometry, mapping=mock_mapping, elevation=MagicMock(),
+        streetview=MagicMock(), arcgis_public=MagicMock(), locations_of_concern=mock_locations,
+        parcels_path="parcels.geojson",
+    )
+    return result, mock_mapping, mock_geometry, parcel_geometry
+
+
+def test_compute_report_returns_locations_of_concern_without_geometry(tmp_path):
+    location = {
+        "kind": "marker", "number": 1, "label": "Marker 1", "findings": "f", "recommendations": "r",
+        "photos": ["concern_1_1.jpg"], "geometry": {"type": "Point", "coordinates": [0, 0]},
+    }
+
+    result, mock_mapping, _, _ = _compute_report_with_locations(tmp_path, lambda *a, **k: ([location], ["note"]))
+
+    assert result["locations_of_concern"] == [{
+        "kind": "marker", "number": 1, "label": "Marker 1", "findings": "f", "recommendations": "r",
+        "photos": ["concern_1_1.jpg"],
+    }]
+    assert "note" in result["notes"]
+    _, kwargs = mock_mapping.fetch_static_map_image.call_args
+    assert kwargs["locations_of_concern"] == [location]
+
+
+def test_compute_report_locations_of_concern_failure_is_soft(tmp_path):
+    def boom(*args, **kwargs):
+        raise RuntimeError("token denied")
+
+    result, mock_mapping, _, _ = _compute_report_with_locations(tmp_path, boom)
+
+    assert result["locations_of_concern"] == []
+    assert "locations of concern lookup failed: token denied" in result["notes"]
+    assert result["map_image_path"] == "images/map.png"
+
+
+def test_compute_report_passes_surrounding_parcels_except_subject_to_map(tmp_path):
+    neighbor = {"geometry": {"type": "Polygon", "coordinates": [[[1, 1]]]}}
+    subject = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+
+    _, mock_mapping, mock_geometry, _ = _compute_report_with_locations(
+        tmp_path, lambda *a, **k: ([], []), parcels=[neighbor, subject],
+    )
+
+    assert mock_geometry.features_within_bbox.call_args_list[0].args[0] == "parcels.geojson"
+    _, kwargs = mock_mapping.fetch_static_map_image.call_args
+    assert kwargs["surrounding_parcel_geometries"] == [neighbor["geometry"]]
+
+
+def test_location_of_concern_rows_formats_rows_and_photo_urls():
+    report = {"locations_of_concern": [
+        {"kind": "polygon", "number": 1, "label": "Polygon 1", "findings": None, "recommendations": None, "photos": []},
+        {"kind": "marker", "number": 2, "label": "Marker 2", "findings": "Woodpile", "recommendations": "Move it",
+         "photos": ["concern_2_1.jpg"]},
+    ]}
+
+    rows = report_builder._location_of_concern_rows(report)
+
+    assert rows[0] == {"kind": "polygon", "label": "Polygon 1", "findings": "—", "recommendations": "—", "photo_urls": []}
+    assert rows[1]["photo_urls"] == ["images/concern_2_1.jpg"]
+    custom = report_builder._location_of_concern_rows(report, photo_url=lambda name: f"/static/{name}")
+    assert custom[1]["photo_urls"] == ["/static/concern_2_1.jpg"]
+
+
+def test_location_of_concern_rows_empty_without_report():
+    assert report_builder._location_of_concern_rows(None) == []
+    assert report_builder._location_of_concern_rows({"locations_of_concern": []}) == []
 def _eagle_cove_groups(attrs):
     return report_builder._build_assessment_groups(
         attrs,
@@ -163,6 +243,7 @@ def _compute_with_mocks(tmp_path, mapping):
         40.7, -111.6, {"type": "Polygon"}, None, str(tmp_path),
         geometry=geometry, mapping=mapping, elevation=MagicMock(),
         streetview=streetview, arcgis_public=MagicMock(),
+        locations_of_concern=MagicMock(**{"fetch_locations_of_concern.return_value": ([], [])}),
     )
 
 

@@ -9,6 +9,14 @@ import config
 import db
 
 
+@pytest.fixture(autouse=True)
+def no_locations_of_concern(monkeypatch):
+    """Keep generate-report tests offline: the real lookup fetches an ArcGIS token."""
+    monkeypatch.setattr(
+        app_module.locations_of_concern, "fetch_locations_of_concern", lambda *args, **kwargs: ([], []),
+    )
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     db_path = str(tmp_path / "app_test.db")
@@ -370,7 +378,10 @@ def test_generate_report_no_building_found_partial_success(mock_geometry, mock_m
     assert report is not None
     assert report["parcel_acres"] == 0.56
     assert report["building_sqft"] is None
-    mock_mapping.fetch_static_map_image.assert_called_once_with(parcel["geometry"], None, config.AZURE_MAPS_KEY)
+    mock_mapping.fetch_static_map_image.assert_called_once_with(
+        parcel["geometry"], None, config.AZURE_MAPS_KEY,
+        surrounding_parcel_geometries=[], locations_of_concern=[],
+    )
 
 
 @patch("app.arcgis_public")
@@ -1605,3 +1616,141 @@ def test_index_shows_slope_rows(mock_geometry, mock_mapping, mock_elevation, moc
     assert "24°" in property_info_html
     assert "Slope Across Parcel" in property_info_html
     assert "18° avg" in property_info_html
+
+
+_CONCERN_LOCATIONS = [
+    {"kind": "polygon", "number": 1, "label": "Polygon 1", "findings": "Fuel type: Conifer. Standing dead",
+     "recommendations": None, "photos": [], "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}},
+    {"kind": "marker", "number": 2, "label": "Marker 2", "findings": "Vent lacks ember screen",
+     "recommendations": "Install 1/8-inch mesh", "photos": ["concern_2_1.jpg"],
+     "geometry": {"type": "Point", "coordinates": [0, 0]}},
+]
+
+
+def _fake_fetch_locations(parcel_geometry, image_dir):
+    with open(os.path.join(image_dir, "concern_2_1.jpg"), "wb") as f:
+        f.write(b"marker-photo")
+    return _CONCERN_LOCATIONS, []
+
+
+def _generate_with_locations(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client, monkeypatch):
+    monkeypatch.setattr(app_module.locations_of_concern, "fetch_locations_of_concern", _fake_fetch_locations)
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = None
+    mock_geometry.acres.return_value = 0.56
+    mock_arcgis_public.point_intersects_layer.return_value = True
+    mock_geometry.features_within_bbox.return_value = []
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (None, "ZERO_RESULTS")
+    client.post("/generate-report")
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_generate_report_stores_locations_of_concern(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client, monkeypatch):
+    _generate_with_locations(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client, monkeypatch)
+
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    stored = json.loads(report["locations_of_concern_json"])
+    assert [loc["label"] for loc in stored] == ["Polygon 1", "Marker 2"]
+    assert "geometry" not in stored[0]
+    _, kwargs = mock_mapping.fetch_static_map_image.call_args
+    assert kwargs["locations_of_concern"] == _CONCERN_LOCATIONS
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_index_renders_locations_of_concern_section_and_photos(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client, monkeypatch):
+    _generate_with_locations(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client, monkeypatch)
+
+    text = client.get("/").data.decode()
+
+    assert "For polygons and markers on reference map (see page 3)" in text
+    assert "Fuel type: Conifer. Standing dead" in text
+    assert "Install 1/8-inch mesh" in text
+    assert 'class="page concern-photos-section"' in text
+    assert "/static/generated/concern_2_1.jpg?t=" in text
+    concern_section = text.index('class="page locations-of-concern-section"')
+    assert text.index("Findings and Scores</h2>") < concern_section < text.index('class="page education-section"')
+    legend = text[text.index('class="map-legend"'):]
+    for entry in ("Markers", "Polygons", "Parcel Boundary", "Surrounding Parcels", "Building Footprint"):
+        assert entry in legend
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_index_omits_locations_of_concern_section_when_none(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = None
+    mock_geometry.acres.return_value = 0.56
+    mock_arcgis_public.point_intersects_layer.return_value = True
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (None, "ZERO_RESULTS")
+    client.post("/generate-report")
+
+    text = client.get("/").data.decode()
+
+    assert 'class="map-legend"' in text
+    assert 'class="page locations-of-concern-section"' not in text
+    assert 'class="page concern-photos-section"' not in text
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_export_report_copies_location_of_concern_photos(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client, monkeypatch):
+    _generate_with_locations(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client, monkeypatch)
+    os.makedirs(os.path.join(app_module.EXPORT_DIR, "images"), exist_ok=True)
+    stale = os.path.join(app_module.EXPORT_DIR, "images", "concern_9_1.jpg")
+    with open(stale, "wb") as f:
+        f.write(b"old")
+
+    client.post("/export-report")
+
+    with open(os.path.join(app_module.EXPORT_DIR, "images", "concern_2_1.jpg"), "rb") as f:
+        assert f.read() == b"marker-photo"
+    assert not os.path.exists(stale)
+    exported = open(os.path.join(app_module.EXPORT_DIR, "index.html"), encoding="utf-8").read()
+    assert 'src="images/concern_2_1.jpg"' in exported
+    assert "/static/generated" not in exported
+
+
+def test_index_page_numbers_account_for_locations_of_concern_pages(client):
+    _sync_display_record(_full_attrs(st_gutters=1))
+    locations = [
+        {"kind": "polygon", "number": 1, "label": "Polygon 1", "findings": "f", "recommendations": None,
+         "photos": [f"concern_1_{i}.jpg" for i in range(1, 5)]},
+        {"kind": "marker", "number": 2, "label": "Marker 2", "findings": "f", "recommendations": "r",
+         "photos": ["concern_2_1.jpg"]},
+    ]
+    db.save_report(
+        config.DATABASE, app_module.DISPLAY_OBJECTID,
+        parcel_acres=0.56, building_sqft=2781.6, map_image_path="generated/map.png",
+        streetview_image_path=None, streetview_status="ZERO_RESULTS",
+        generated_at="2026-10-01T00:00:00",
+        locations_of_concern_json=json.dumps(locations),
+    )
+
+    text = client.get("/").get_data(as_text=True)
+
+    # Cover, purpose, map, property info, results and five findings pages come first,
+    # so the concern table is page 11 and its 5 photos fill pages 12-13 (4 per page).
+    assert "See photos on page 12" in text
+    assert text.count('class="page concern-photos-section"') == 2
+    # Ignition page 14, then the Check List on 15.
+    assert "Review Home Hardening recommendations on page 15" in text

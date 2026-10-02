@@ -48,6 +48,7 @@ def render_report_html(building_id, attrs, computed, output_dir):
         "historical_fires": computed["historical_fires"],
         "site_slope_building_deg": computed["site_slope_building_deg"],
         "site_slope_parcel_deg": computed["site_slope_parcel_deg"],
+        "locations_of_concern": computed.get("locations_of_concern", []),
     }
     wui_row = report_builder._wui_zone_row(report_view)
     if identification_rows and wui_row:
@@ -73,6 +74,7 @@ def render_report_html(building_id, attrs, computed, output_dir):
             risk_rate=risk_rate,
             total_score=total_score,
             historical_fire_rows=historical_fire_rows,
+            location_of_concern_rows=report_builder._location_of_concern_rows(report_view),
             assessor_notes=normalized_attrs.get("recommendations"),
             map_scale=computed.get("map_scale"),
         )
@@ -122,7 +124,8 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
                     "fire_station_distance_mi": None, "fire_station_name": None,
                     "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
                     "map_image_path": None, "streetview_image_path": None,
-                    "streetview_status": None, "notes": ["dry run: images/lookups skipped"],
+                    "streetview_status": None, "locations_of_concern": [],
+                    "notes": ["dry run: images/lookups skipped"],
                 }
             else:
                 computed = report_builder.compute_report(

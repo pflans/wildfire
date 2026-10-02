@@ -57,3 +57,49 @@ def fetch_all_features(token, layer_url, page_size=1000, max_records=None, where
         offset += len(page_features)
 
     return {"objectIdFieldName": object_id_field, "features": features}
+
+
+def fetch_features_in_bbox(token, layer_url, bbox, out_fields="*"):
+    """Query a layer for features intersecting bbox=(left, right, bottom, top) in degrees
+    (WGS84). Returns GeoJSON features (geometry in GeoJSON, attributes under "properties")."""
+    left, right, bottom, top = bbox
+    response = requests.get(
+        f"{layer_url}/query",
+        params={
+            "geometry": f"{left},{bottom},{right},{top}",
+            "geometryType": "esriGeometryEnvelope",
+            "inSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects",
+            "outFields": out_fields,
+            "returnGeometry": "true",
+            "outSR": 4326,
+            "f": "geojson",
+            "token": token,
+        },
+    )
+    data = response.json()
+    if "features" not in data:
+        raise RuntimeError(f"Layer query failed: {data}")
+    return data["features"]
+
+
+def fetch_attachment_infos(token, layer_url, object_id):
+    response = requests.get(
+        f"{layer_url}/{object_id}/attachments",
+        params={"f": "json", "token": token},
+    )
+    data = response.json()
+    if "attachmentInfos" not in data:
+        raise RuntimeError(f"Attachment lookup failed: {data}")
+    return data["attachmentInfos"]
+
+
+def fetch_attachment(token, layer_url, object_id, attachment_id):
+    response = requests.get(
+        f"{layer_url}/{object_id}/attachments/{attachment_id}",
+        params={"token": token},
+    )
+    content_type = response.headers.get("Content-Type", "")
+    if not content_type.startswith("image/"):
+        raise RuntimeError(f"Failed to fetch attachment (status {response.status_code}): {response.text[:200]}")
+    return response.content

@@ -100,6 +100,19 @@ def find_nearest_feature_within(parcel_geometry_dict, lat, lon, geojson_path):
     return best_feature
 
 
+def features_within_bbox(geojson_path, bbox):
+    """Return GeoJSON features from geojson_path whose geometry intersects
+    bbox=(left, right, bottom, top) in degrees."""
+    left, right, bottom, top = bbox
+    envelope = shape({"type": "Polygon", "coordinates": [[
+        [left, bottom], [right, bottom], [right, top], [left, top], [left, bottom],
+    ]]})
+    return [
+        feature for feature in _load_features(geojson_path)
+        if shape(feature["geometry"]).intersects(envelope)
+    ]
+
+
 def nearest_point_m(lat, lon, points):
     best = None
     best_distance = None

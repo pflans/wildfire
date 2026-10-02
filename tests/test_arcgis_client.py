@@ -119,3 +119,71 @@ def test_fetch_all_features_raises_on_error_response(mock_get):
 
     with pytest.raises(RuntimeError, match="Invalid token"):
         arcgis_client.fetch_all_features("bad-token", "https://example.com/FeatureServer/0")
+
+
+@patch("arcgis_client.requests.get")
+def test_fetch_features_in_bbox_queries_envelope_as_geojson(mock_get):
+    features = [{"type": "Feature", "properties": {"OBJECTID": 1}, "geometry": {"type": "Point", "coordinates": [1, 2]}}]
+    mock_get.return_value = _mock_response({"type": "FeatureCollection", "features": features})
+
+    result = arcgis_client.fetch_features_in_bbox("tok", "https://example.com/FeatureServer/27", (-111.7, -111.6, 40.7, 40.8))
+
+    assert result == features
+    args, kwargs = mock_get.call_args
+    assert args[0] == "https://example.com/FeatureServer/27/query"
+    assert kwargs["params"]["geometry"] == "-111.7,40.7,-111.6,40.8"
+    assert kwargs["params"]["geometryType"] == "esriGeometryEnvelope"
+    assert kwargs["params"]["f"] == "geojson"
+    assert kwargs["params"]["token"] == "tok"
+
+
+@patch("arcgis_client.requests.get")
+def test_fetch_features_in_bbox_raises_on_error(mock_get):
+    mock_get.return_value = _mock_response({"error": {"code": 498, "message": "Invalid token"}})
+
+    with pytest.raises(RuntimeError, match="Invalid token"):
+        arcgis_client.fetch_features_in_bbox("bad", "https://example.com/FeatureServer/27", (0, 1, 0, 1))
+
+
+@patch("arcgis_client.requests.get")
+def test_fetch_attachment_infos_returns_infos(mock_get):
+    infos = [{"id": 2, "name": "Photo 1.jpg", "contentType": "image/jpeg"}]
+    mock_get.return_value = _mock_response({"attachmentInfos": infos})
+
+    result = arcgis_client.fetch_attachment_infos("tok", "https://example.com/FeatureServer/27", 5)
+
+    assert result == infos
+    assert mock_get.call_args.args[0] == "https://example.com/FeatureServer/27/5/attachments"
+
+
+@patch("arcgis_client.requests.get")
+def test_fetch_attachment_infos_raises_on_error(mock_get):
+    mock_get.return_value = _mock_response({"error": {"message": "Unable to get feature attachments."}})
+
+    with pytest.raises(RuntimeError, match="Unable to get feature attachments"):
+        arcgis_client.fetch_attachment_infos("tok", "https://example.com/FeatureServer/27", 5)
+
+
+@patch("arcgis_client.requests.get")
+def test_fetch_attachment_returns_image_bytes(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/jpeg"}
+    resp.content = b"jpeg-bytes"
+    mock_get.return_value = resp
+
+    result = arcgis_client.fetch_attachment("tok", "https://example.com/FeatureServer/27", 5, 2)
+
+    assert result == b"jpeg-bytes"
+    assert mock_get.call_args.args[0] == "https://example.com/FeatureServer/27/5/attachments/2"
+
+
+@patch("arcgis_client.requests.get")
+def test_fetch_attachment_raises_on_non_image(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "application/json"}
+    resp.status_code = 403
+    resp.text = '{"error": "denied"}'
+    mock_get.return_value = resp
+
+    with pytest.raises(RuntimeError, match="denied"):
+        arcgis_client.fetch_attachment("tok", "https://example.com/FeatureServer/27", 5, 2)
