@@ -650,6 +650,11 @@
                   {% endfor %}
                 </ul>
               </div>
+            {% elif group.no_recommendations_text %}
+              <div class="recommendations-box">
+                <p class="recommendations-label">Recommendations:</p>
+                <p>{{ group.no_recommendations_text }}</p>
+              </div>
             {% endif %}
           {% endfor %}
           {% if assessor_notes %}

@@ -87,6 +87,22 @@ def test_render_report_html_roof_intact_one_reads_as_no_risk():
     assert ">Y<" not in roof_row_html
 
 
+
+def _recommendations_box_after(html, anchor_id):
+    start = html.index("</table>", html.index(f'id="{anchor_id}"'))
+    end = html.index('class="subheading"', start) if 'class="subheading"' in html[start:] else len(html)
+    return html[start:end]
+
+
+def test_render_report_html_shows_triggered_recommendations_and_empty_state():
+    attrs = _eagle_cove_attrs(ac_slope_score=3, z1_mulch=1, st_roof_intact=1)
+    html = batch.render_report_html("2-23", attrs, 40.682, -111.502, _computed_stub(), "/tmp/fake-output-dir")
+    assert "Steep slope: increase defensible space distances downslope" in _recommendations_box_after(html, "site-and-access")
+    assert "Zone 1: replace combustible mulch" in _recommendations_box_after(html, "zone-1")
+    assert "No priority recommendations triggered by scored items." in _recommendations_box_after(html, "zone-3")
+    assert "No priority recommendations triggered by scored items." not in _recommendations_box_after(html, "zone-1")
+
+
 @patch("scripts.generate_eagle_cove_reports.report_builder")
 @patch("scripts.generate_eagle_cove_reports.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
