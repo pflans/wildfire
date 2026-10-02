@@ -7,6 +7,7 @@ import pytest
 import app as app_module
 import config
 import db
+import geometry
 
 
 @pytest.fixture(autouse=True)
@@ -529,6 +530,113 @@ def test_generate_report_fire_station_lookup_failure_is_soft_fail(mock_geometry,
     assert report["fire_station_distance_mi"] is None
     assert report["fire_station_name"] is None
     assert report["parcel_acres"] == 0.56
+
+
+def _square_geometry(center_lon, center_lat, half_size_deg):
+    return {"type": "Polygon", "coordinates": [[
+        [center_lon - half_size_deg, center_lat - half_size_deg],
+        [center_lon + half_size_deg, center_lat - half_size_deg],
+        [center_lon + half_size_deg, center_lat + half_size_deg],
+        [center_lon - half_size_deg, center_lat + half_size_deg],
+        [center_lon - half_size_deg, center_lat - half_size_deg],
+    ]]}
+
+
+def _footprint(name, center_lon, center_lat, half_size_deg):
+    return {"type": "Feature", "properties": {"name": name},
+            "geometry": _square_geometry(center_lon, center_lat, half_size_deg)}
+
+
+FOOTPRINT_TEST_PARCEL = {"properties": {}, "geometry": _square_geometry(-111.6, 40.7, 0.001)}
+LOCAL_EXTRACT_FOOTPRINT = _footprint("local", -111.6, 40.7, 0.0001)
+
+
+@pytest.fixture
+def footprint_client(client, tmp_path, monkeypatch):
+    """Real geometry selection over a fake footprint service and a one-building local extract."""
+    _sync_display_record()
+    local_path = tmp_path / "footprints.geojson"
+    local_path.write_text(json.dumps({"type": "FeatureCollection", "features": [LOCAL_EXTRACT_FOOTPRINT]}))
+    monkeypatch.setattr(config, "BUILDING_FOOTPRINTS_PATH", str(local_path))
+    with patch("app.geometry.find_containing_feature", return_value=FOOTPRINT_TEST_PARCEL), \
+            patch("app.arcgis_public") as mock_arcgis_public, \
+            patch("app.mapping") as mock_mapping, \
+            patch("app.elevation"), \
+            patch("app.streetview") as mock_streetview:
+        mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+        mock_streetview.fetch_streetview_image.return_value = (None, "ZERO_RESULTS")
+        mock_arcgis_public.point_intersects_layer.return_value = True
+        mock_arcgis_public.fetch_point_features.return_value = []
+        mock_arcgis_public.fetch_polygon_features_near.return_value = []
+        yield client, mock_arcgis_public, mock_mapping
+
+
+def _map_building_geometry(mock_mapping):
+    return mock_mapping.fetch_static_map_image.call_args.args[1]
+
+
+def test_generate_report_uses_largest_service_footprint_on_parcel(footprint_client):
+    client, mock_arcgis_public, mock_mapping = footprint_client
+    small = _footprint("small", -111.6005, 40.7005, 0.0001)
+    large = _footprint("large", -111.5995, 40.6995, 0.0003)
+    larger_off_parcel = _footprint("off-parcel", -111.59, 40.71, 0.0005)
+    mock_arcgis_public.fetch_geojson_features_in_bbox.return_value = [small, large, larger_off_parcel]
+
+    resp = client.post("/generate-report", follow_redirects=True)
+
+    assert resp.status_code == 200
+    layer_url, bbox = mock_arcgis_public.fetch_geojson_features_in_bbox.call_args.args
+    assert layer_url == config.BUILDING_FOOTPRINTS_LAYER_URL
+    assert bbox == pytest.approx((-111.601, -111.599, 40.699, 40.701))
+    assert _map_building_geometry(mock_mapping) == large["geometry"]
+    assert b"local extract" not in resp.data
+    assert b"no building footprint found" not in resp.data
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    assert report["building_sqft"] == pytest.approx(
+        geometry.square_feet(geometry.polygon_area_m2(large["geometry"]))
+    )
+
+
+def test_generate_report_falls_back_to_local_extract_when_service_has_no_building(footprint_client):
+    client, mock_arcgis_public, mock_mapping = footprint_client
+    mock_arcgis_public.fetch_geojson_features_in_bbox.return_value = [
+        _footprint("off-parcel", -111.59, 40.71, 0.0005),
+    ]
+
+    resp = client.post("/generate-report", follow_redirects=True)
+
+    assert b"building footprint from local extract" in resp.data
+    assert _map_building_geometry(mock_mapping) == LOCAL_EXTRACT_FOOTPRINT["geometry"]
+    assert db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)["building_sqft"] is not None
+
+
+def test_generate_report_falls_back_to_local_extract_when_service_fails(footprint_client):
+    client, mock_arcgis_public, mock_mapping = footprint_client
+    mock_arcgis_public.fetch_geojson_features_in_bbox.side_effect = RuntimeError("service down")
+
+    resp = client.post("/generate-report", follow_redirects=True)
+
+    assert resp.status_code == 200
+    assert b"Report generated" in resp.data
+    assert b"building footprint service lookup failed: service down" in resp.data
+    assert b"building footprint from local extract" in resp.data
+    assert _map_building_geometry(mock_mapping) == LOCAL_EXTRACT_FOOTPRINT["geometry"]
+    assert db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)["building_sqft"] is not None
+
+
+def test_generate_report_service_failure_and_no_local_footprint(footprint_client, tmp_path, monkeypatch):
+    client, mock_arcgis_public, mock_mapping = footprint_client
+    empty_path = tmp_path / "empty.geojson"
+    empty_path.write_text(json.dumps({"type": "FeatureCollection", "features": []}))
+    monkeypatch.setattr(config, "BUILDING_FOOTPRINTS_PATH", str(empty_path))
+    mock_arcgis_public.fetch_geojson_features_in_bbox.side_effect = RuntimeError("service down")
+
+    resp = client.post("/generate-report", follow_redirects=True)
+
+    assert b"building footprint service lookup failed: service down" in resp.data
+    assert b"no building footprint found" in resp.data
+    assert _map_building_geometry(mock_mapping) is None
+    assert db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)["building_sqft"] is None
 
 
 def test_fire_station_row_none_when_no_report():

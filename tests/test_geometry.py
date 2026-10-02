@@ -105,6 +105,25 @@ def test_find_largest_feature_within_returns_none_when_nothing_intersects(tmp_pa
     assert result is None
 
 
+def test_find_largest_feature_within_accepts_feature_list():
+    parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+    small_building = _square_feature(10, 0.003, 0.003, 0.001)
+    large_building = _square_feature(20, -0.003, -0.003, 0.003)
+    larger_outside_building = _square_feature(30, 0.5, 0.5, 0.005)
+
+    result = geometry.find_largest_feature_within(
+        parcel, features=[small_building, large_building, larger_outside_building],
+    )
+
+    assert result["properties"]["OBJECTID"] == 20
+
+
+def test_find_largest_feature_within_empty_feature_list_returns_none():
+    parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
+
+    assert geometry.find_largest_feature_within(parcel, features=[]) is None
+
+
 def test_find_feature_by_property_returns_match(tmp_path):
     features = [
         _square_feature(1, 0.0, 0.0, 0.01),

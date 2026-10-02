@@ -25,9 +25,11 @@ Fill in `.env`:
 
 `data/Parcels_Summit_County-1708208589039504075.geojson` is Summit County, UT parcel polygon data (visible via the `CoParcel_URL` field in the file: `maps.summitcounty.org`). Re-download an updated copy from Summit County GIS / Utah AGRC open data if needed. This file is large and gitignored — not committed.
 
-### Building footprint data (one-time setup)
+### Building footprint data
 
-Building footprints come from Microsoft's free, open [US Building Footprints](https://github.com/microsoft/USBuildingFootprints) dataset — not a live API. A small pre-filtered extract for this property is already committed at `data/building_footprints_extract.geojson`, so most setups don't need to redo this. To regenerate it (e.g. after moving to a different property):
+Generating a report fetches the building footprints around the property's parcel from UGRC's public [Utah Buildings](https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/Buildings/FeatureServer/0) feature service (derived from Microsoft's [US Building Footprints](https://github.com/microsoft/USBuildingFootprints), no API key needed). The building is the largest footprint that intersects the parcel. Override the layer with `BUILDING_FOOTPRINTS_LAYER_URL`.
+
+If the service call fails or has no building on the parcel, the report falls back to the local extract at `data/building_footprints_extract.geojson` (a small pre-filtered slice of the Microsoft data around 205 Lower Evergreen Dr) and says so in the flash message. The local extract also supplies the neighboring buildings drawn on the elevation map. To regenerate it (e.g. after moving to a different property):
 
 ```bash
 curl -L -o data/Utah.geojson.zip https://minedbuildings.z5.web.core.windows.net/legacy/usbuildings-v2/Utah.geojson.zip

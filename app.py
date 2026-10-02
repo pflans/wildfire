@@ -231,9 +231,20 @@ def generate_report():
         flash("Could not find a parcel for this property.")
         return redirect(url_for("index"))
 
-    building = geometry.find_largest_feature_within(
-        parcel["geometry"], config.BUILDING_FOOTPRINTS_PATH
-    )
+    building = None
+    try:
+        footprints = arcgis_public.fetch_geojson_features_in_bbox(
+            config.BUILDING_FOOTPRINTS_LAYER_URL, geometry.bbox_with_padding(parcel["geometry"], pad_m=0)
+        )
+        building = geometry.find_largest_feature_within(parcel["geometry"], features=footprints)
+    except Exception as exc:
+        notes.append(f"building footprint service lookup failed: {exc}")
+    if building is None:
+        building = geometry.find_largest_feature_within(
+            parcel["geometry"], config.BUILDING_FOOTPRINTS_PATH
+        )
+        if building is not None:
+            notes.append("building footprint from local extract")
     if building is None:
         notes.append("no building footprint found")
 
