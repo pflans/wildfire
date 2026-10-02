@@ -64,48 +64,42 @@ def fetch_polygon_features_near(layer_url, lat, lon, radius_m, out_fields="*", r
     return data["features"]
 
 
-def fetch_line_features_in_bbox(layer_url, bbox, out_fields="*", result_record_count=500):
-    """Query a polyline layer for features intersecting bbox=(left, right, bottom, top)
-    in degrees (WGS84), e.g. a roads layer clipped to a map's frame."""
-    left, right, bottom, top = bbox
-    response = requests.get(
-        f"{layer_url}/query",
-        params={
-            "geometry": f"{left},{bottom},{right},{top}",
-            "geometryType": "esriGeometryEnvelope",
-            "inSR": 4326,
-            "spatialRel": "esriSpatialRelIntersects",
-            "outFields": out_fields,
-            "returnGeometry": "true",
-            "outSR": 4326,
-            "resultRecordCount": result_record_count,
-            "f": "json",
-        },
-    )
-    data = response.json()
-    if "features" not in data:
-        raise RuntimeError(f"Line layer query failed: {data}")
-    return data["features"]
+class ImageryFetchError(RuntimeError):
+    """Raised by fetch_world_imagery_crop when the export endpoint returns a non-image
+    response. status_code lets callers tell transient server errors (5xx) apart from
+    permanent ones such as a 400 for a bad bbox."""
+
+    def __init__(self, message, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def fetch_world_imagery_crop(layer_url, bbox, size=150):
     """Fetch a top-down aerial image crop for bbox=(left, right, bottom, top) in degrees
     (WGS84) from Esri's public World Imagery service. No API key required.
     Returns raw PNG bytes (this is the one function in this file that returns an
-    image instead of parsed JSON feature data)."""
+    image instead of parsed JSON feature data).
+
+    The image is requested in Web Mercator (imageSR=3857) so the square output keeps
+    true ground proportions; in plate carree (4326) buildings at Park City's latitude
+    come out stretched about 1.3x east-west."""
     left, right, bottom, top = bbox
     response = requests.get(
         f"{layer_url}/export",
         params={
             "bbox": f"{left},{bottom},{right},{top}",
             "bboxSR": 4326,
-            "imageSR": 4326,
+            "imageSR": 3857,
             "size": f"{size},{size}",
             "format": "png",
             "f": "image",
         },
+        timeout=60,
     )
     content_type = response.headers.get("Content-Type", "")
     if not content_type.startswith("image/"):
-        raise RuntimeError(f"Failed to fetch aerial imagery (status {response.status_code}): {response.text[:200]}")
+        raise ImageryFetchError(
+            f"Failed to fetch aerial imagery (status {response.status_code}): {response.text[:200]}",
+            status_code=response.status_code,
+        )
     return response.content
