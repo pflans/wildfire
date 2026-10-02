@@ -25,3 +25,12 @@ Every PR must have screenshots in its description before it is merged or closed.
 - Embed them in the PR description under a `## Screenshots` heading with `![<caption>](https://github.com/pflans/wildfire/blob/pr-screenshots/pr-<number>/<file>.png?raw=true)`. Update the description with `gh pr edit <number> --body-file <tmpfile>`.
 - If you push more changes that affect visible output, replace the screenshots before the PR is merged.
 - If the PR has no visible changes, write `No visual changes` under `## Screenshots` instead.
+
+## Issue labels
+
+When working on issue `N`:
+
+- After opening the PR: `gh issue edit N --remove-label agent-in-progress --add-label agent-review`
+- If you stop because of open questions, failing tests you can't fix, or a guardrail conflict:
+  `gh issue edit N --remove-label agent-in-progress --add-label agent-blocked`
+  and comment on the issue explaining why.

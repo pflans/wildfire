@@ -38,8 +38,7 @@ def _computed_stub():
         "parcel_acres": 0.5, "building_sqft": 2000, "in_wui_zone": True,
         "fire_station_distance_mi": 1.2, "fire_station_name": "Station 1",
         "historical_fires": [], "site_slope_building_deg": 10, "site_slope_parcel_deg": 8,
-        "map_image_path": "images/map.png", "elevation_image_path": "images/elevation.png",
-        "zones_map_image_path": "images/zones_map.png", "streetview_image_path": "images/streetview.jpg",
+        "map_image_path": "images/map.png", "streetview_image_path": "images/streetview.jpg",
         "streetview_status": "OK", "notes": [],
     }
 
@@ -52,7 +51,7 @@ def _extract_section(html, anchor_id):
 
 def test_render_report_html_renders_real_attrs_without_error():
     attrs = _eagle_cove_attrs()
-    html = batch.render_report_html("2-23", attrs, 40.682, -111.502, _computed_stub(), "/tmp/fake-output-dir")
+    html = batch.render_report_html("2-23", attrs, _computed_stub(), "/tmp/fake-output-dir")
     assert "2691 EAGLE COVE DR" in html
     assert "Roof coverings damaged or not intact" in html  # confirms Fix 1 landed
 
@@ -63,7 +62,7 @@ def test_render_report_html_roof_intact_zero_reads_as_a_risk():
     # regression test that would have caught Fix 1's backwards label and Fix 4's
     # hardcoded-global bug together.
     attrs = _eagle_cove_attrs(st_roof_intact=0)
-    html = batch.render_report_html("2-23", attrs, 40.682, -111.502, _computed_stub(), "/tmp/fake-output-dir")
+    html = batch.render_report_html("2-23", attrs, _computed_stub(), "/tmp/fake-output-dir")
     structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
     assert "Roof coverings damaged or not intact" in structural_section
 
@@ -77,7 +76,7 @@ def test_render_report_html_roof_intact_zero_reads_as_a_risk():
 def test_render_report_html_roof_intact_one_reads_as_no_risk():
     # st_roof_intact=1 (raw ArcGIS value) means "is intact" -- no defect. Must render "N".
     attrs = _eagle_cove_attrs(st_roof_intact=1)
-    html = batch.render_report_html("2-23", attrs, 40.682, -111.502, _computed_stub(), "/tmp/fake-output-dir")
+    html = batch.render_report_html("2-23", attrs, _computed_stub(), "/tmp/fake-output-dir")
     structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
 
     roof_row_start = structural_section.index("Roof coverings damaged or not intact")
@@ -103,8 +102,7 @@ def test_generates_one_output_dir_per_building_id(mock_client, mock_geometry, mo
         "parcel_acres": 0.5, "building_sqft": 2000, "in_wui_zone": True,
         "fire_station_distance_mi": 1.0, "fire_station_name": "Station 1",
         "historical_fires": [], "site_slope_building_deg": 10, "site_slope_parcel_deg": 8,
-        "map_image_path": "images/map.png", "elevation_image_path": "images/elevation.png",
-        "zones_map_image_path": "images/zones_map.png", "streetview_image_path": "images/streetview.jpg",
+        "map_image_path": "images/map.png", "streetview_image_path": "images/streetview.jpg",
         "streetview_status": "OK", "notes": [],
     }
 
@@ -132,8 +130,7 @@ def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_re
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
-        "map_image_path": None, "elevation_image_path": None,
-        "zones_map_image_path": None, "streetview_image_path": None,
+        "map_image_path": None, "streetview_image_path": None,
         "streetview_status": None, "notes": [],
     }
 
@@ -160,8 +157,7 @@ def test_only_flag_generates_a_single_building(mock_client, mock_geometry, mock_
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
-        "map_image_path": None, "elevation_image_path": None,
-        "zones_map_image_path": None, "streetview_image_path": None,
+        "map_image_path": None, "streetview_image_path": None,
         "streetview_status": None, "notes": [],
     }
 
@@ -203,13 +199,11 @@ def test_parcel_fallback_to_point_in_polygon_is_used_when_parcel_id_match_fails(
     mock_geometry.find_feature_by_property.return_value = None
     mock_geometry.find_containing_feature.return_value = fallback_parcel
     mock_geometry.find_nearest_feature_within.return_value = None
-    mock_geometry.find_largest_feature_within.return_value = None
     mock_report_builder.compute_report.return_value = {
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
-        "map_image_path": None, "elevation_image_path": None,
-        "zones_map_image_path": None, "streetview_image_path": None,
+        "map_image_path": None, "streetview_image_path": None,
         "streetview_status": None, "notes": [],
     }
 
@@ -224,23 +218,20 @@ def test_parcel_fallback_to_point_in_polygon_is_used_when_parcel_id_match_fails(
 @patch("scripts.generate_eagle_cove_reports.report_builder")
 @patch("scripts.generate_eagle_cove_reports.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
-def test_building_fallback_to_largest_in_parcel_is_used_when_nearest_fails(mock_client, mock_geometry, mock_report_builder, tmp_path):
-    # Safety-critical ordering: nearest-to-point is tried first (this development can have
-    # multiple buildings per parcel); largest-in-parcel is only a fallback, and when it's
-    # the one that succeeds, ITS geometry must be what actually gets used.
+def test_no_footprint_in_parcel_passes_no_building_geometry(mock_client, mock_geometry, mock_report_builder, tmp_path):
+    # When no footprint intersects the parcel, the report is still generated, with no
+    # building geometry. (There is no largest-in-parcel fallback: it would apply the
+    # same intersects filter to the same file, so it could never find anything.)
     mock_client.get_access_token.return_value = "fake-token"
     mock_client.fetch_all_features.return_value = {"features": [_ha_feature("2-23", "CEM-II-71-1AM")]}
     parcel = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
-    fallback_building = {"geometry": {"type": "Polygon", "coordinates": [[[7, 7]]]}}
     mock_geometry.find_feature_by_property.return_value = parcel
     mock_geometry.find_nearest_feature_within.return_value = None
-    mock_geometry.find_largest_feature_within.return_value = fallback_building
     mock_report_builder.compute_report.return_value = {
-        "parcel_acres": 0.5, "building_sqft": 2000, "in_wui_zone": None,
+        "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
-        "map_image_path": None, "elevation_image_path": None,
-        "zones_map_image_path": None, "streetview_image_path": None,
+        "map_image_path": None, "streetview_image_path": None,
         "streetview_status": None, "notes": [],
     }
 
@@ -249,7 +240,8 @@ def test_building_fallback_to_largest_in_parcel_is_used_when_nearest_fails(mock_
 
     assert results["succeeded"] == ["2-23"]
     args, kwargs = mock_report_builder.compute_report.call_args
-    assert args[3] == fallback_building["geometry"]
+    assert args[3] is None
+    mock_geometry.find_largest_feature_within.assert_not_called()
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
@@ -264,13 +256,11 @@ def test_success_print_surfaces_point_in_polygon_fallback(mock_client, mock_geom
     mock_geometry.find_feature_by_property.return_value = None
     mock_geometry.find_containing_feature.return_value = fallback_parcel
     mock_geometry.find_nearest_feature_within.return_value = None
-    mock_geometry.find_largest_feature_within.return_value = None
     mock_report_builder.compute_report.return_value = {
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
-        "map_image_path": None, "elevation_image_path": None,
-        "zones_map_image_path": None, "streetview_image_path": None,
+        "map_image_path": None, "streetview_image_path": None,
         "streetview_status": None, "notes": [],
     }
 

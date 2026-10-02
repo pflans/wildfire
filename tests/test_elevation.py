@@ -36,24 +36,6 @@ def test_bbox_with_padding_expands_around_geometry():
     assert top > 40.701
 
 
-def test_hillshade_returns_values_in_0_1_range():
-    grid = np.tile(np.linspace(0, 10, 20), (20, 1))  # a simple ramp
-
-    shaded = elevation.hillshade(grid, cellsize_m=1.0)
-
-    assert shaded.shape == grid.shape
-    assert np.nanmin(shaded) >= 0.0
-    assert np.nanmax(shaded) <= 1.0
-
-
-def test_hillshade_flat_surface_is_uniform():
-    flat = np.full((10, 10), 100.0)
-
-    shaded = elevation.hillshade(flat, cellsize_m=1.0)
-
-    assert np.allclose(shaded, shaded[0, 0])
-
-
 @patch("elevation.requests.get")
 def test_fetch_elevation_raster_returns_array_on_success(mock_get):
     fake_array = np.full((4, 4), 2100.0)
@@ -79,89 +61,6 @@ def test_fetch_elevation_raster_raises_on_non_image_response(mock_get):
 
     with pytest.raises(RuntimeError, match="API Key required"):
         elevation.fetch_elevation_raster((-111.61, -111.60, 40.74, 40.75), 1, "bad-key")
-
-
-@patch("elevation.fetch_elevation_raster")
-def test_render_elevation_image_returns_png_bytes(mock_fetch):
-    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
-    parcel = _square_geometry(-111.609, 40.744, 0.0003)
-    building = _square_geometry(-111.609, 40.744, 0.0001)
-
-    png_bytes = elevation.render_elevation_image(parcel, building, "test-key")
-
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"  # PNG file signature
-
-
-@patch("elevation.fetch_elevation_raster")
-def test_render_elevation_image_works_without_building(mock_fetch):
-    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
-    parcel = _square_geometry(-111.609, 40.744, 0.0003)
-
-    png_bytes = elevation.render_elevation_image(parcel, None, "test-key")
-
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-
-
-@patch("elevation.fetch_elevation_raster")
-def test_render_elevation_image_draws_roads_and_other_buildings(mock_fetch):
-    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
-    parcel = _square_geometry(-111.609, 40.744, 0.0003)
-    building = _square_geometry(-111.609, 40.744, 0.0001)
-    road_features = [
-        {"attributes": {"FULLNAME": "Main St"}, "geometry": {"paths": [
-            [[-111.610, 40.743], [-111.608, 40.745]],
-        ]}},
-    ]
-    other_building_geometries = [_square_geometry(-111.6095, 40.7445, 0.00005)]
-
-    png_bytes = elevation.render_elevation_image(
-        parcel, building, "test-key",
-        road_features=road_features, other_building_geometries=other_building_geometries,
-    )
-
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-
-
-@patch("elevation.fetch_elevation_raster")
-def test_render_elevation_image_ignores_road_features_without_paths(mock_fetch):
-    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
-    parcel = _square_geometry(-111.609, 40.744, 0.0003)
-    road_features = [{"attributes": {"FULLNAME": "No Geometry Rd"}, "geometry": None}]
-
-    png_bytes = elevation.render_elevation_image(
-        parcel, None, "test-key", road_features=road_features,
-    )
-
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-
-
-def test_bbox_centered_expands_symmetrically_around_center():
-    left, right, bottom, top = elevation.bbox_centered(-111.6, 40.7, half_extent_m=100)
-
-    center_lon = (left + right) / 2
-    center_lat = (bottom + top) / 2
-    assert center_lon == pytest.approx(-111.6)
-    assert center_lat == pytest.approx(40.7)
-    assert left < -111.6 < right
-    assert bottom < 40.7 < top
-
-
-@patch("elevation.fetch_elevation_raster")
-def test_render_elevation_image_uses_explicit_center_and_extent_when_given(mock_fetch):
-    mock_fetch.return_value = np.tile(np.linspace(2090, 2120, 20), (20, 1))
-    parcel = _square_geometry(-111.609, 40.744, 0.0003)
-    building = _square_geometry(-111.609, 40.744, 0.0001)
-
-    elevation.render_elevation_image(
-        parcel, building, "test-key", center=(-111.7, 40.8), half_extent_m=150,
-    )
-
-    bbox_arg = mock_fetch.call_args[0][0]
-    left, right, bottom, top = bbox_arg
-    center_lon = (left + right) / 2
-    center_lat = (bottom + top) / 2
-    assert center_lon == pytest.approx(-111.7, abs=1e-4)
-    assert center_lat == pytest.approx(40.8, abs=1e-4)
 
 
 @patch("elevation.fetch_elevation_raster")
