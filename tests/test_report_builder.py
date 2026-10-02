@@ -92,3 +92,42 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
     ]:
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
 
+
+
+def _compute_with_mocks(tmp_path, mapping):
+    from unittest.mock import MagicMock
+    geometry = MagicMock()
+    geometry.acres.return_value = 0.5
+    geometry.square_feet.return_value = 2000.0
+    geometry.polygons_sorted_by_distance_m.return_value = []
+    streetview = MagicMock()
+    streetview.fetch_streetview_image.return_value = (None, "ZERO_RESULTS")
+    return report_builder.compute_report(
+        40.7, -111.6, {"type": "Polygon"}, None, str(tmp_path),
+        geometry=geometry, mapping=mapping, elevation=MagicMock(),
+        streetview=streetview, arcgis_public=MagicMock(),
+    )
+
+
+def test_compute_report_returns_scale_bar_for_the_reference_map(tmp_path):
+    import mapping as real_mapping
+    from unittest.mock import MagicMock
+    mapping = MagicMock()
+    mapping.fetch_static_map_image.return_value = b"png-bytes"
+    mapping.scale_bar.side_effect = real_mapping.scale_bar
+
+    computed = _compute_with_mocks(tmp_path, mapping)
+
+    assert computed["map_image_path"] == "images/map.png"
+    assert computed["map_scale"] == real_mapping.scale_bar(40.7)
+
+
+def test_compute_report_has_no_scale_bar_when_map_fails(tmp_path):
+    from unittest.mock import MagicMock
+    mapping = MagicMock()
+    mapping.fetch_static_map_image.side_effect = RuntimeError("boom")
+
+    computed = _compute_with_mocks(tmp_path, mapping)
+
+    assert computed["map_image_path"] is None
+    assert computed["map_scale"] is None

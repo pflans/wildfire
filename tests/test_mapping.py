@@ -52,7 +52,7 @@ def test_build_static_map_params_includes_building_path_when_provided():
 
 
 @patch("mapping.requests.get")
-def test_fetch_static_map_image_returns_annotated_png_on_success(mock_get):
+def test_fetch_static_map_image_returns_unannotated_png_on_success(mock_get):
     resp = MagicMock()
     resp.headers = {"Content-Type": "image/png"}
     resp.content = _fake_png_bytes()
@@ -61,8 +61,8 @@ def test_fetch_static_map_image_returns_annotated_png_on_success(mock_get):
 
     result = mapping.fetch_static_map_image(parcel, None, "test-key")
 
-    assert result[:8] == b"\x89PNG\r\n\x1a\n"
-    assert Image.open(io.BytesIO(result)).size == (800, 800)
+    # North arrow and scale bar are drawn by the report page, not burned in.
+    assert result == resp.content
     _, kwargs = mock_get.call_args
     assert kwargs["headers"]["subscription-key"] == "test-key"
 
@@ -79,32 +79,22 @@ def test_fetch_static_map_image_raises_on_non_image_response(mock_get):
         mapping.fetch_static_map_image(parcel, None, "bad-key")
 
 
-def test_annotate_with_arrow_and_scale_returns_same_size_valid_png():
-    png_bytes = _fake_png_bytes((800, 800))
-
-    result = mapping.annotate_with_arrow_and_scale(png_bytes, center_lat=40.7, zoom=18)
-
-    assert result[:8] == b"\x89PNG\r\n\x1a\n"
-    assert Image.open(io.BytesIO(result)).size == (800, 800)
-
-
-def test_annotate_with_arrow_and_scale_draws_dark_pixels_onto_blank_image():
-    png_bytes = _fake_png_bytes((800, 800))
-
-    result = mapping.annotate_with_arrow_and_scale(png_bytes, center_lat=40.7, zoom=18)
-
-    arr = Image.open(io.BytesIO(result)).convert("RGB")
-    pixels = arr.load()
-    has_dark_pixel = any(
-        sum(pixels[x, y]) < 150
-        for x in range(0, 800, 4)
-        for y in range(0, 800, 4)
-    )
-    assert has_dark_pixel
-
-
 def test_meters_per_pixel_shrinks_at_higher_latitude():
     equator = mapping._meters_per_pixel(0.0, 18)
     park_city = mapping._meters_per_pixel(40.7, 18)
 
     assert park_city < equator
+
+
+def test_scale_bar_spans_twice_a_round_length_as_percent_of_map_width():
+    bar = mapping.scale_bar(40.7)
+
+    width_ft = mapping.DEFAULT_SIZE * mapping._meters_per_pixel(40.7, mapping.DEFAULT_ZOOM) * mapping.METERS_TO_FEET
+    assert bar["length_ft"] == 100
+    assert bar["half_ft"] == 50
+    assert bar["width_pct"] == pytest.approx(200 / width_ft * 100)
+    assert 0 < bar["width_pct"] < 50
+
+
+def test_scale_bar_grows_when_zoomed_out():
+    assert mapping.scale_bar(40.7, zoom=16)["length_ft"] > mapping.scale_bar(40.7)["length_ft"]

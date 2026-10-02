@@ -72,6 +72,7 @@ def render_report_html(building_id, attrs, computed, output_dir):
             total_score=total_score,
             historical_fire_rows=historical_fire_rows,
             assessor_notes=normalized_attrs.get("recommendations"),
+            map_scale=computed.get("map_scale"),
         )
 
 

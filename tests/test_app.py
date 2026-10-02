@@ -129,6 +129,50 @@ def test_index_omits_removed_sections(client):
     assert "Wind Exposure" not in text
 
 
+def _save_map_report():
+    db.save_report(
+        config.DATABASE, app_module.DISPLAY_OBJECTID,
+        parcel_acres=0.56, building_sqft=2781.6, map_image_path="generated/map.png",
+        streetview_image_path=None, streetview_status="ZERO_RESULTS",
+        generated_at="2026-10-01T00:00:00",
+    )
+
+
+def test_index_reference_map_has_scale_bar_north_arrow_legend_and_logos(client):
+    _sync_display_record(lat=40.7)
+    _save_map_report()
+
+    text = client.get("/").get_data(as_text=True)
+    start = text.index('class="page reference-map-section"')
+    map_html = text[start:text.index("</section>", start)]
+
+    scale = app_module.mapping.scale_bar(40.7)
+    assert f"calc(var(--map-width) * {scale['width_pct'] / 100:.4f})" in map_html
+    assert ">100<" in map_html and ">50<" in map_html and "US Feet" in map_html
+    assert 'class="north-arrow"' in map_html
+    assert "Parcel Boundary" in map_html
+    assert "Building Footprint" in map_html
+    assert "wildwood_logo.png" in map_html
+    assert "circle_logo.png" in map_html
+    assert "205 LOWER EVERGREEN DR" in map_html
+
+
+def test_index_uses_sample_report_static_text(client):
+    _sync_display_record(_full_attrs(st_gutters=1))
+
+    text = client.get("/").get_data(as_text=True)
+
+    assert "Key Takeaway:" in text
+    assert "Wildfire resilience begins at the structure and moves outward." in text
+    assert "exhibits low wildfire ignition vulnerability based on observed site conditions" in text
+    assert "wildland-urban interface environments such as Park City." in text
+    assert "This property received an overall risk rating" not in text
+    assert "risk-reduction guidance" in text
+    # The Check List is page 12: cover, purpose, map, property info, results,
+    # five findings pages, then the ignition page.
+    assert "Review Home Hardening recommendations on page 12" in text
+
+
 def test_index_shows_findings_and_scores_categories_in_order(client):
     _sync_display_record()
 
@@ -175,7 +219,7 @@ def test_index_shows_assessment_results_score_breakdown(client):
     assert "Zone 2" in section_html
     assert "Zone 3" in section_html
     assert "Overall Ignition Vulnerability Rating" in section_html
-    assert "Total Score</strong> = Zone 1 + Zone 2 + Zone 3 + Structural + Access" in section_html
+    assert "TOTAL SCORE</strong> = Zone 1 + Zone 2 + Zone 3 + Structural + Access" in section_html
     assert "Low (0" in section_html
     assert "Moderate (15" in section_html
 
@@ -1392,12 +1436,12 @@ def test_print_report_cover_uses_streetview_as_main_image(mock_geometry, mock_ma
 
     assert "HAZARD RATING: 6" in text
     assert "(Low)" in text
-    assert "Assessment Date: Feb 27, 2026" in text
+    assert "Assessment Date : Feb 27, 2026" in text
     assert "Assessor: Al" in text
     assert "Prepared for" not in text
     assert "Prepared For" not in text
 
-    assess_date_idx = text.index("Assessment Date: Feb 27, 2026")
+    assess_date_idx = text.index("Assessment Date : Feb 27, 2026")
     rule_idx = text.index('<hr class="rule">', assess_date_idx)
     prepared_by_idx = text.index("Prepared by:")
     assert assess_date_idx < rule_idx < prepared_by_idx < purpose_idx
@@ -1469,6 +1513,8 @@ def test_export_report_copies_report_assets_with_relative_paths(mock_geometry, m
     exported = open(os.path.join(app_module.EXPORT_DIR, "index.html"), encoding="utf-8").read()
     assert "images/circle_logo.png" in exported
     assert "images/zones_diagram.png" in exported
+    assert "images/montserrat.woff2" in exported
+    assert "images/nunito_sans.woff2" in exported
     assert "/static/report_assets" not in exported
 
 
