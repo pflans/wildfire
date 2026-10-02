@@ -279,3 +279,16 @@ def test_success_print_surfaces_point_in_polygon_fallback(mock_client, mock_geom
 
     out = capsys.readouterr().out
     assert "point-in-polygon fallback" in out
+
+
+def test_render_report_html_includes_locations_of_concern():
+    computed = _computed_stub()
+    computed["locations_of_concern"] = [
+        {"kind": "marker", "number": 1, "label": "Marker 1", "findings": "Unscreened vent",
+         "recommendations": "Screen it", "photos": ["concern_1_1.jpg"]},
+    ]
+
+    html = batch.render_report_html("2-23", _eagle_cove_attrs(), 40.682, -111.502, computed, "/tmp/fake-output-dir")
+
+    assert "Unscreened vent" in html
+    assert 'src="images/concern_1_1.jpg"' in html

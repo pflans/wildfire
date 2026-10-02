@@ -11,6 +11,7 @@ import config
 import db
 import elevation
 import geometry
+import locations_of_concern
 import mapping
 import report_builder
 import streetview
@@ -24,6 +25,7 @@ from report_builder import (
     _total_score, _field_row,
     _build_header_view, _build_identification_rows, _build_score_breakdown, _build_assessment_groups,
     _wui_zone_row, _fire_station_row, _wind_exposure_row, _historical_fire_rows, _slope_rows,
+    _location_of_concern_rows,
 )
 
 app = Flask(__name__)
@@ -84,6 +86,10 @@ def _copy_report_images(report):
             export_report[url_key] = None
             if os.path.exists(dest):
                 os.remove(dest)
+    locations_of_concern.remove_old_photos(os.path.join(EXPORT_DIR, "images"))
+    for location in report.get("locations_of_concern") or []:
+        for filename in location["photos"]:
+            shutil.copyfile(_generated_file_path(filename), _export_image_path(filename))
     return export_report
 
 
@@ -132,6 +138,10 @@ def _build_report_view(report_row):
         ),
         "site_slope_building_deg": report_row["site_slope_building_deg"],
         "site_slope_parcel_deg": report_row["site_slope_parcel_deg"],
+        "locations_of_concern": (
+            json.loads(report_row["locations_of_concern_json"])
+            if report_row["locations_of_concern_json"] else []
+        ),
     }
 
 
@@ -166,6 +176,14 @@ def _build_page_context():
         identification_rows.extend(_slope_rows(report))
         identification_rows.append(_wind_exposure_row())
     historical_fire_rows = _historical_fire_rows(report)
+    location_of_concern_rows = []
+    if report is not None:
+        location_of_concern_rows = _location_of_concern_rows(
+            report,
+            photo_url=lambda filename: (
+                url_for("static", filename=_static_relative_path(filename)) + f"?t={report['generated_at']}"
+            ),
+        )
 
     return {
         "header": header,
@@ -176,6 +194,7 @@ def _build_page_context():
         "risk_rate": risk_rate,
         "total_score": total_score,
         "historical_fire_rows": historical_fire_rows,
+        "location_of_concern_rows": location_of_concern_rows,
         "assessor_notes": assessor_notes if rows else None,
     }
 
@@ -241,6 +260,7 @@ def generate_report():
         lat, lon, parcel["geometry"], building["geometry"] if building else None, GENERATED_DIR,
         geometry=geometry, mapping=mapping, elevation=elevation,
         streetview=streetview, arcgis_public=arcgis_public,
+        locations_of_concern=locations_of_concern,
     )
     notes.extend(n for n in computed["notes"] if n != "no building footprint found")
 
@@ -252,6 +272,9 @@ def generate_report():
     historical_fires_json = json.dumps(computed["historical_fires"]) if computed["historical_fires"] else None
     site_slope_building_deg = computed["site_slope_building_deg"]
     site_slope_parcel_deg = computed["site_slope_parcel_deg"]
+    locations_of_concern_json = (
+        json.dumps(computed["locations_of_concern"]) if computed["locations_of_concern"] else None
+    )
     map_image_path = _static_relative_path(MAP_IMAGE_FILENAME) if computed["map_image_path"] else None
     elevation_image_path = _static_relative_path(ELEVATION_IMAGE_FILENAME) if computed["elevation_image_path"] else None
     zones_map_image_path = _static_relative_path(ZONES_MAP_IMAGE_FILENAME) if computed["zones_map_image_path"] else None
@@ -276,6 +299,7 @@ def generate_report():
         historical_fires_json=historical_fires_json,
         site_slope_building_deg=site_slope_building_deg,
         site_slope_parcel_deg=site_slope_parcel_deg,
+        locations_of_concern_json=locations_of_concern_json,
     )
 
     summary = "Report generated"
@@ -301,7 +325,11 @@ def export_report():
         "index.html",
         is_export=True,
         report_assets=_report_asset_urls(is_export=True),
-        **{**context, "report": export_report_view},
+        **{
+            **context,
+            "report": export_report_view,
+            "location_of_concern_rows": _location_of_concern_rows(export_report_view),
+        },
     )
     with open(os.path.join(EXPORT_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)

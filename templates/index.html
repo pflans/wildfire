@@ -367,7 +367,110 @@
     }
 
 
-    .purpose-section, .education-section, .checklist-section, .conclusion-section, .reference-map-heading {
+    .reference-map {
+      break-inside: avoid;
+      margin-bottom: 1.5rem;
+    }
+    .reference-map img {
+      display: block;
+      width: 6in;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto 0.75rem;
+      border: 1pt solid var(--line);
+    }
+    .reference-map-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.5rem;
+      width: 6in;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    .reference-map-address {
+      font-size: 1.1rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin: 0;
+    }
+    .map-legend {
+      border: 1pt solid var(--ink);
+      padding: 0.4rem 0.9rem 0.6rem;
+      font-size: 0.8rem;
+    }
+    .map-legend-title {
+      text-align: center;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin: 0 0 0.3rem;
+    }
+    .map-legend ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .map-legend li {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.2rem;
+    }
+    .map-legend li:last-child { margin-bottom: 0; }
+    .legend-symbol {
+      display: inline-block;
+      flex: none;
+      width: 1.6em;
+      height: 1em;
+    }
+    .legend-symbol.marker { width: 1.6em; height: 1.1em; }
+    .legend-symbol.polygon { background: rgb(229 57 53 / 0.75); border: 1.5pt solid rgb(229 57 53); }
+    .legend-symbol.parcel { border: 2pt solid rgb(0 0 255); }
+    .legend-symbol.surrounding-parcels { border: 2pt solid rgb(230 214 172); }
+    .legend-symbol.building { background: #6b6f6a; border: 2pt solid #fff; outline: 0.5pt solid #6b6f6a; }
+
+    table.concern-table td {
+      vertical-align: middle;
+      font-size: 0.85rem;
+      line-height: 1.45;
+    }
+    table.concern-table thead th {
+      text-align: center;
+      width: auto;
+    }
+    table.concern-table td.area {
+      color: var(--bad);
+      text-align: center;
+      white-space: nowrap;
+      width: 7em;
+    }
+    .concern-photos {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .concern-photos figure {
+      margin: 0;
+      break-inside: avoid;
+    }
+    .concern-photos img {
+      display: block;
+      width: 100%;
+      height: 3.6in;
+      object-fit: cover;
+      border: 1pt solid var(--line);
+      box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+    }
+    .concern-photos figcaption {
+      font-weight: 700;
+      font-size: 0.9rem;
+      margin-top: 0.5rem;
+    }
+
+    .purpose-section, .education-section, .checklist-section, .conclusion-section, .reference-map-heading,
+    .locations-of-concern-section, .concern-photos-heading {
       break-before: page;
       page-break-before: always;
     }
@@ -511,17 +614,36 @@
           <img class="full-width-image" src="{{ report_assets['zones_diagram.png'] }}" alt="Diagram of the three defensible space zones">
         </div>
       </div>
-      <h2 class="reference-map-heading">Reference Map and Locations of Concern</h2>
+      <h2 class="reference-map-heading" id="reference-map">Reference Map and Locations of Concern</h2>
       {% if report %}
-        {% if report.map_image_url or report.elevation_image_url or report.zones_map_image_url %}
+        {% if report.map_image_url %}
+          <div class="reference-map">
+            <img src="{{ report.map_image_url }}" alt="Satellite map of the parcel and building outline with numbered polygons and markers for locations of concern">
+            <div class="reference-map-footer">
+              <p class="reference-map-address">{{ header.street }}</p>
+              <div class="map-legend">
+                <p class="map-legend-title">Legend</p>
+                <ul>
+                  <li>
+                    <svg class="legend-symbol marker" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10.5" fill="#fff" stroke="#5a5a5a" stroke-width="1"/>
+                      <line x1="9" y1="6" x2="9" y2="18" stroke="#3c3c3c" stroke-width="2"/>
+                      <polygon points="10,6 18,9 10,12" fill="rgb(229 57 53)"/>
+                    </svg>
+                    Markers
+                  </li>
+                  <li><span class="legend-symbol polygon"></span>Polygons</li>
+                  <li><span class="legend-symbol parcel"></span>Parcel Boundary</li>
+                  <li><span class="legend-symbol surrounding-parcels"></span>Surrounding Parcels</li>
+                  <li><span class="legend-symbol building"></span>Building Footprint</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+        {% if report.elevation_image_url or report.zones_map_image_url %}
           <div class="gallery">
-            {% if report.map_image_url %}
-              <figure>
-                <img src="{{ report.map_image_url }}" alt="Map of parcel and building outline">
-                <figcaption>Parcel &amp; footprint outline - Satellite</figcaption>
-              </figure>
-            {% endif %}
-                        {% if report.zones_map_image_url %}
+            {% if report.zones_map_image_url %}
               <figure>
                 <img src="{{ report.zones_map_image_url }}" alt="Satellite view of the parcel and structure with Zone 1 (0-5 ft, red), Zone 2 (5-30 ft, yellow), and Zone 3 (30-100 ft, green) defensible space rings overlaid">
                 <figcaption>Parcel &amp; footprint outline - Defensible Space Zones</figcaption>
@@ -659,6 +781,44 @@
             </div>
           {% endif %}
         </div>
+      {% endif %}
+
+      {% if location_of_concern_rows %}
+        {% set photographed = location_of_concern_rows | selectattr("photo_urls") | list %}
+        <div class="locations-of-concern-section">
+          <h2>Findings and Recommendations</h2>
+          <p class="body-text">
+            For polygons and markers on reference map (<a href="#reference-map">see Reference Map</a>)
+            {%- if photographed %}<br><a href="#concern-photos">See photos below</a>{% endif %}
+          </p>
+          <table class="concern-table">
+            <thead>
+              <tr>
+                <th>Area</th>
+                <th>Findings</th>
+                <th>Recommendations</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in location_of_concern_rows %}
+                {{ macros.location_of_concern_row(row) }}
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if photographed %}
+          <h2 class="concern-photos-heading" id="concern-photos">Photos from Polygons and Markers</h2>
+          <div class="concern-photos">
+            {% for row in photographed %}
+              {% for photo_url in row.photo_urls %}
+                <figure>
+                  <img src="{{ photo_url }}" alt="Photo of {{ row.label }}">
+                  <figcaption>{{ row.label }}</figcaption>
+                </figure>
+              {% endfor %}
+            {% endfor %}
+          </div>
+        {% endif %}
       {% endif %}
 
       <div class="education-section">
