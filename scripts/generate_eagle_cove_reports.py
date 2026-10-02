@@ -27,6 +27,8 @@ def render_report_html(building_id, attrs, computed, output_dir):
         field_recommendations=report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
         severity_scale_fields=report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
         inverted_fields=report_builder.EAGLE_COVE_INVERTED_FIELDS,
+        recommendation_thresholds=report_builder.EAGLE_COVE_RECOMMENDATION_THRESHOLDS,
+        no_recommendations_text=report_builder.EAGLE_COVE_NO_RECOMMENDATIONS_TEXT,
     )
     score_breakdown = report_builder._build_score_breakdown(
         normalized_attrs, total_score, assessment_groups=report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,

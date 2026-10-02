@@ -93,6 +93,63 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
 
 
+def _eagle_cove_groups(attrs):
+    return report_builder._build_assessment_groups(
+        attrs,
+        assessment_groups=report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
+        attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
+        field_recommendations=report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
+        severity_scale_fields=report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
+        inverted_fields=report_builder.EAGLE_COVE_INVERTED_FIELDS,
+        recommendation_thresholds=report_builder.EAGLE_COVE_RECOMMENDATION_THRESHOLDS,
+        no_recommendations_text=report_builder.EAGLE_COVE_NO_RECOMMENDATIONS_TEXT,
+    )
+
+
+def _group(groups, label):
+    return next(g for g in groups if g["label"] == label)
+
+
+def test_eagle_cove_field_recommendations_cover_every_assessed_field():
+    all_fields = {f for _, _, _, fields in report_builder.EAGLE_COVE_ASSESSMENT_GROUPS for f in fields}
+    assert set(report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS) == all_fields
+
+
+def test_eagle_cove_slope_recommendation_needs_score_of_at_least_two():
+    slope_rec = report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS["ac_slope_score"]
+    for score, expected in [(0, False), (1, False), (2, True), (3, True)]:
+        groups = _eagle_cove_groups({"ac_slope_score": score})
+        assert (slope_rec in _group(groups, "Site and Access")["recommendations"]) is expected, score
+
+
+def test_eagle_cove_severity_fields_other_than_slope_fire_on_any_positive_score():
+    groups = _eagle_cove_groups({"z1_comb_landscape": 1, "z3_deadwoody": 1})
+    assert report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS["z1_comb_landscape"] in _group(groups, "Zone 1")["recommendations"]
+    assert report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS["z3_deadwoody"] in _group(groups, "Zone 3")["recommendations"]
+
+
+def test_eagle_cove_recommendations_follow_field_order_within_group():
+    groups = _eagle_cove_groups({"st_gutters_debris": 1, "st_vents_no_screen": 1, "st_roof_intact": 1})
+    recs = report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS
+    assert _group(groups, "Structural Hardening and Ember Resistance")["recommendations"] == [
+        recs["st_gutters_debris"], recs["st_vents_no_screen"],
+    ]
+
+
+def test_eagle_cove_group_carries_no_recommendations_text():
+    groups = _eagle_cove_groups({})
+    zone_3 = _group(groups, "Zone 3")
+    assert zone_3["recommendations"] == []
+    assert zone_3["no_recommendations_text"] == "No priority recommendations triggered by scored items."
+
+
+def test_build_assessment_groups_defaults_unchanged_for_original_schema():
+    # The original single-property flow keeps "any value > 0" and no empty-state text.
+    groups = report_builder._build_assessment_groups({"ac_overhang": 1})
+    site = _group(groups, "Site and Access")
+    assert site["recommendations"] == [report_builder.FIELD_RECOMMENDATIONS["ac_overhang"]]
+    assert site["no_recommendations_text"] is None
+
 
 def _compute_with_mocks(tmp_path, mapping):
     from unittest.mock import MagicMock
