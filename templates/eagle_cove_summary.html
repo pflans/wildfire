@@ -82,12 +82,12 @@
           <td>{{ row.status or "—" }}</td>
           <td>{{ row.assessor or "—" }}</td>
           <td>{{ row.assess_date or "—" }}</td>
-          <td>{{ row.risk_rate or "—" }}</td>
+          <td>{{ row.risk_rate if row.risk_rate is not none else "—" }}</td>
           <td>
             {% if row.thumbnail_data_uri %}
               <img class="thumbnail" src="{{ row.thumbnail_data_uri }}" alt="Aerial view of {{ row.building_id }}">
             {% else %}
-              <div class="no-thumbnail">No footprint</div>
+              <div class="no-thumbnail">{{ row.thumbnail_note or "No imagery" }}</div>
             {% endif %}
           </td>
         </tr>

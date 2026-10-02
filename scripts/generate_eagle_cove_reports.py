@@ -112,10 +112,7 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
                 parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
             )
             if building is None:
-                building = geometry.find_largest_feature_within(
-                    parcel["geometry"], config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
-                )
-                building_source = "largest-in-parcel fallback" if building is not None else "no footprint found"
+                building_source = "no footprint found"
 
             os.makedirs(image_dir, exist_ok=True)
 

@@ -203,7 +203,6 @@ def test_parcel_fallback_to_point_in_polygon_is_used_when_parcel_id_match_fails(
     mock_geometry.find_feature_by_property.return_value = None
     mock_geometry.find_containing_feature.return_value = fallback_parcel
     mock_geometry.find_nearest_feature_within.return_value = None
-    mock_geometry.find_largest_feature_within.return_value = None
     mock_report_builder.compute_report.return_value = {
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
@@ -224,19 +223,17 @@ def test_parcel_fallback_to_point_in_polygon_is_used_when_parcel_id_match_fails(
 @patch("scripts.generate_eagle_cove_reports.report_builder")
 @patch("scripts.generate_eagle_cove_reports.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
-def test_building_fallback_to_largest_in_parcel_is_used_when_nearest_fails(mock_client, mock_geometry, mock_report_builder, tmp_path):
-    # Safety-critical ordering: nearest-to-point is tried first (this development can have
-    # multiple buildings per parcel); largest-in-parcel is only a fallback, and when it's
-    # the one that succeeds, ITS geometry must be what actually gets used.
+def test_no_footprint_in_parcel_passes_no_building_geometry(mock_client, mock_geometry, mock_report_builder, tmp_path):
+    # When no footprint intersects the parcel, the report is still generated, with no
+    # building geometry. (There is no largest-in-parcel fallback: it would apply the
+    # same intersects filter to the same file, so it could never find anything.)
     mock_client.get_access_token.return_value = "fake-token"
     mock_client.fetch_all_features.return_value = {"features": [_ha_feature("2-23", "CEM-II-71-1AM")]}
     parcel = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
-    fallback_building = {"geometry": {"type": "Polygon", "coordinates": [[[7, 7]]]}}
     mock_geometry.find_feature_by_property.return_value = parcel
     mock_geometry.find_nearest_feature_within.return_value = None
-    mock_geometry.find_largest_feature_within.return_value = fallback_building
     mock_report_builder.compute_report.return_value = {
-        "parcel_acres": 0.5, "building_sqft": 2000, "in_wui_zone": None,
+        "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
         "map_image_path": None, "elevation_image_path": None,
@@ -249,7 +246,8 @@ def test_building_fallback_to_largest_in_parcel_is_used_when_nearest_fails(mock_
 
     assert results["succeeded"] == ["2-23"]
     args, kwargs = mock_report_builder.compute_report.call_args
-    assert args[3] == fallback_building["geometry"]
+    assert args[3] is None
+    mock_geometry.find_largest_feature_within.assert_not_called()
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
@@ -264,7 +262,6 @@ def test_success_print_surfaces_point_in_polygon_fallback(mock_client, mock_geom
     mock_geometry.find_feature_by_property.return_value = None
     mock_geometry.find_containing_feature.return_value = fallback_parcel
     mock_geometry.find_nearest_feature_within.return_value = None
-    mock_geometry.find_largest_feature_within.return_value = None
     mock_report_builder.compute_report.return_value = {
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
