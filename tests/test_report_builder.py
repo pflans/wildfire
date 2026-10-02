@@ -1,42 +1,4 @@
-from unittest.mock import MagicMock
-
-import config
 import report_builder
-
-
-def _compute_report_with_mocked_geometry(footprints_path=None, tmp_path=None):
-    mock_geometry = MagicMock()
-    # Unpacked as (center_lon, center_lat) inside the elevation-image block; a bare
-    # MagicMock can't be unpacked into two values, so it must be given a real 2-tuple.
-    mock_geometry.bbox_center.return_value = (-111.5, 40.68)
-    mock_geometry.features_within_bbox.return_value = []
-
-    kwargs = {
-        "geometry": mock_geometry, "mapping": MagicMock(), "elevation": MagicMock(),
-        "streetview": MagicMock(), "arcgis_public": MagicMock(),
-    }
-    if footprints_path is not None:
-        kwargs["footprints_path"] = footprints_path
-
-    report_builder.compute_report(
-        40.68, -111.5, {"type": "Polygon", "coordinates": [[[0, 0]]]}, None, str(tmp_path),
-        **kwargs,
-    )
-    return mock_geometry
-
-
-def test_compute_report_uses_default_footprints_path_when_not_given(tmp_path):
-    mock_geometry = _compute_report_with_mocked_geometry(tmp_path=tmp_path)
-    args, kwargs = mock_geometry.features_within_bbox.call_args
-    assert args[0] == config.BUILDING_FOOTPRINTS_PATH
-
-
-def test_compute_report_uses_given_footprints_path(tmp_path):
-    mock_geometry = _compute_report_with_mocked_geometry(
-        footprints_path="some/other/eagle_cove_footprints.geojson", tmp_path=tmp_path,
-    )
-    args, kwargs = mock_geometry.features_within_bbox.call_args
-    assert args[0] == "some/other/eagle_cove_footprints.geojson"
 
 
 def test_eagle_cove_normalize_attrs_inverts_roof_intact():
@@ -130,10 +92,3 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
     ]:
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
 
-
-def test_compute_report_default_footprints_path_follows_config_changes(tmp_path, monkeypatch):
-    # The default must be resolved at call time, not bound once at import time.
-    monkeypatch.setattr(config, "BUILDING_FOOTPRINTS_PATH", "patched/footprints.geojson")
-    mock_geometry = _compute_report_with_mocked_geometry(tmp_path=tmp_path)
-    args, kwargs = mock_geometry.features_within_bbox.call_args
-    assert args[0] == "patched/footprints.geojson"

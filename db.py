@@ -15,8 +15,6 @@ CREATE TABLE IF NOT EXISTS property_reports (
     parcel_acres           REAL,
     building_sqft          REAL,
     map_image_path         TEXT,
-    elevation_image_path   TEXT,
-    zones_map_image_path   TEXT,
     streetview_image_path  TEXT,
     streetview_status      TEXT,
     generated_at           TEXT NOT NULL,
@@ -46,10 +44,6 @@ def init_db(db_path):
         conn.execute("ALTER TABLE property_reports ADD COLUMN fire_station_distance_mi REAL")
     if "fire_station_name" not in existing_cols:
         conn.execute("ALTER TABLE property_reports ADD COLUMN fire_station_name TEXT")
-    if "elevation_image_path" not in existing_cols:
-        conn.execute("ALTER TABLE property_reports ADD COLUMN elevation_image_path TEXT")
-    if "zones_map_image_path" not in existing_cols:
-        conn.execute("ALTER TABLE property_reports ADD COLUMN zones_map_image_path TEXT")
     if "historical_fires_json" not in existing_cols:
         conn.execute("ALTER TABLE property_reports ADD COLUMN historical_fires_json TEXT")
     if "site_slope_building_deg" not in existing_cols:
@@ -110,8 +104,6 @@ def save_report(
     streetview_image_path,
     streetview_status,
     generated_at,
-    elevation_image_path=None,
-    zones_map_image_path=None,
     in_wui_zone=None,
     fire_station_distance_mi=None,
     fire_station_name=None,
@@ -123,18 +115,16 @@ def save_report(
     conn.execute(
         """
         INSERT INTO property_reports (
-            objectid, parcel_acres, building_sqft, map_image_path, elevation_image_path,
-            zones_map_image_path, streetview_image_path, streetview_status, generated_at,
+            objectid, parcel_acres, building_sqft, map_image_path,
+            streetview_image_path, streetview_status, generated_at,
             in_wui_zone, fire_station_distance_mi, fire_station_name, historical_fires_json,
             site_slope_building_deg, site_slope_parcel_deg
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(objectid) DO UPDATE SET
             parcel_acres              = excluded.parcel_acres,
             building_sqft             = excluded.building_sqft,
             map_image_path            = excluded.map_image_path,
-            elevation_image_path      = excluded.elevation_image_path,
-            zones_map_image_path      = excluded.zones_map_image_path,
             streetview_image_path     = excluded.streetview_image_path,
             streetview_status         = excluded.streetview_status,
             generated_at              = excluded.generated_at,
@@ -150,8 +140,6 @@ def save_report(
             parcel_acres,
             building_sqft,
             map_image_path,
-            elevation_image_path,
-            zones_map_image_path,
             streetview_image_path,
             streetview_status,
             generated_at,

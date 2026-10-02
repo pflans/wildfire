@@ -1,0 +1,21 @@
+name: Agent pickup
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: agent-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  start-agent:
+    if: github.event.label.name == 'agent-ready'
+    runs-on: self-hosted
+    steps:
+      - name: Start Paseo session
+        run: |
+          N=${{ github.event.issue.number }}
+          docker exec -u paseo -w /workspace/wildfire paseo bash -lc "
+            gh issue edit $N --remove-label agent-ready --add-label agent-in-progress &&
+            paseo run --provider claude --worktree issue-$N 'Work on issue #$N following the workflow in CLAUDE.md.'
+          "

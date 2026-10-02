@@ -11,9 +11,6 @@ import mapping
 import streetview
 
 METERS_PER_MILE = 1609.344
-FEET_PER_METER = 3.28084
-ZONE_DISTANCES_FT = [100, 30, 5]  # outermost to innermost, matches mapping.ZONE_COLORS order
-ELEVATION_IMAGE_WIDTH_MILES = 1.0
 HISTORICAL_FIRE_SEARCH_RADIUS_MI = 5
 MAX_HISTORICAL_FIRES_SHOWN = 10
 
@@ -49,16 +46,12 @@ def compute_report(
     lat, lon, parcel_geometry, building_geometry, image_dir,
     geometry=geometry, mapping=mapping, elevation=elevation,
     streetview=streetview, arcgis_public=arcgis_public,
-    footprints_path=None,
 ):
-    """Compute all derived property data and render the map/elevation/zones/street-view
-    images into image_dir (fixed filenames: map.png, elevation.png, zones_map.png,
-    streetview.jpg). Returns a dict matching the property_reports row shape (historical_fires
+    """Compute all derived property data and render the map/street-view images into
+    image_dir (fixed filenames: map.png, streetview.jpg). Returns a dict matching the property_reports row shape (historical_fires
     as a list, not JSON) plus a "notes" list of any lookup failures. Never raises — every
     external lookup is wrapped so one failure doesn't block the rest, matching the
     fail-soft behavior generate_report() has always had."""
-    if footprints_path is None:
-        footprints_path = config.BUILDING_FOOTPRINTS_PATH
     notes = []
     os.makedirs(image_dir, exist_ok=True)
 
@@ -136,61 +129,6 @@ def compute_report(
     except Exception as exc:
         notes.append(f"map image failed: {exc}")
 
-    elevation_image_path = None
-    try:
-        frame_geometries = [parcel_geometry] + ([building_geometry] if building_geometry else [])
-        center_lon, center_lat = geometry.bbox_center(frame_geometries)
-        half_extent_m = ELEVATION_IMAGE_WIDTH_MILES * METERS_PER_MILE / 2
-        frame_bbox = elevation.bbox_centered(center_lon, center_lat, half_extent_m)
-
-        road_features = []
-        try:
-            road_features = arcgis_public.fetch_line_features_in_bbox(config.ROADS_LAYER_URL, frame_bbox)
-        except Exception as exc:
-            notes.append(f"roads lookup failed: {exc}")
-
-        other_building_geometries = []
-        try:
-            other_building_geometries = [
-                nearby["geometry"]
-                for nearby in geometry.features_within_bbox(footprints_path, frame_bbox)
-                if nearby["geometry"] != building_geometry
-            ]
-        except Exception as exc:
-            notes.append(f"nearby buildings lookup failed: {exc}")
-
-        image_bytes = elevation.render_elevation_image(
-            parcel_geometry, building_geometry, config.GPXZ_API_KEY,
-            resolution_m=config.GPXZ_RESOLUTION_M,
-            pad_m=config.GPXZ_PAD_M,
-            contour_interval_ft=config.GPXZ_CONTOUR_INTERVAL_FT,
-            center=(center_lon, center_lat),
-            half_extent_m=half_extent_m,
-            road_features=road_features,
-            other_building_geometries=other_building_geometries,
-        )
-        with open(os.path.join(image_dir, "elevation.png"), "wb") as f:
-            f.write(image_bytes)
-        elevation_image_path = "images/elevation.png"
-    except Exception as exc:
-        notes.append(f"elevation image failed: {exc}")
-
-    zones_map_image_path = None
-    if building_geometry is not None:
-        try:
-            zone_geometries = [
-                geometry.buffer_polygon_m(building_geometry, distance_ft / FEET_PER_METER)
-                for distance_ft in ZONE_DISTANCES_FT
-            ]
-            image_bytes = mapping.fetch_zones_map_image(
-                parcel_geometry, building_geometry, zone_geometries, config.AZURE_MAPS_KEY,
-            )
-            with open(os.path.join(image_dir, "zones_map.png"), "wb") as f:
-                f.write(image_bytes)
-            zones_map_image_path = "images/zones_map.png"
-        except Exception as exc:
-            notes.append(f"zones map failed: {exc}")
-
     streetview_image_path = None
     streetview_status = None
     try:
@@ -216,8 +154,6 @@ def compute_report(
         "site_slope_building_deg": site_slope_building_deg,
         "site_slope_parcel_deg": site_slope_parcel_deg,
         "map_image_path": map_image_path,
-        "elevation_image_path": elevation_image_path,
-        "zones_map_image_path": zones_map_image_path,
         "streetview_image_path": streetview_image_path,
         "streetview_status": streetview_status,
         "notes": notes,
@@ -571,15 +507,13 @@ def _build_header_view(attrs):
     }
 
 
-def _build_identification_rows(attrs, lat=None, lon=None, attribute_labels=ATTRIBUTE_LABELS):
+def _build_identification_rows(attrs, attribute_labels=ATTRIBUTE_LABELS):
     rows = [
         _field_row(field, attrs, include_raw=False, attribute_labels=attribute_labels)
         for field in ["UTAddPtID", "ParcelID"]
     ]
     zip_state = ", ".join(v for v in [attrs.get("ZipCode"), attrs.get("State")] if v)
     rows.append({"field": "ZipCode / State", "value": zip_state or "—", "is_text": True})
-    if lat is not None and lon is not None:
-        rows.append({"field": "Latitude / Longitude", "value": f"{lat:.6f}, {lon:.6f}", "is_text": True})
     rows += [
         _field_row(field, attrs, include_raw=False, attribute_labels=attribute_labels)
         for field in ["comments"]
@@ -662,22 +596,6 @@ def _fire_station_row(report):
     return {
         "field": "Distance to Nearest Fire Station",
         "value": f"{report['fire_station_distance_mi']:.1f} mi ({report['fire_station_name']})",
-        "is_text": True,
-    }
-
-
-WIND_EXPOSURE_TEXT = (
-    "Site features a high-elevation, mountain-slope wind exposure profile. The property "
-    "experiences moderate average winds around 8 mph, but its ridge and canyon topography "
-    "leaves it vulnerable to strong seasonal gusts, particularly from passing frontal "
-    "systems funneled through the Wasatch Range."
-)
-
-
-def _wind_exposure_row():
-    return {
-        "field": "Wind Exposure",
-        "value": WIND_EXPOSURE_TEXT,
         "is_text": True,
     }
 

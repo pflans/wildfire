@@ -147,49 +147,6 @@ def test_nearest_point_m_returns_none_for_empty_list():
     assert geometry.nearest_point_m(40.7, -111.6, []) is None
 
 
-def test_buffer_polygon_m_expands_bbox_by_distance():
-    geom = _square_feature(1, -111.6, 40.7, 0.0001)["geometry"]
-
-    buffered = geometry.buffer_polygon_m(geom, 30.48)  # 100 ft
-
-    orig_lons = [pt[0] for pt in geom["coordinates"][0]]
-    orig_lats = [pt[1] for pt in geom["coordinates"][0]]
-    buf_lons = [pt[0] for pt in buffered["coordinates"][0]]
-    buf_lats = [pt[1] for pt in buffered["coordinates"][0]]
-
-    assert min(buf_lons) < min(orig_lons)
-    assert max(buf_lons) > max(orig_lons)
-    assert min(buf_lats) < min(orig_lats)
-    assert max(buf_lats) > max(orig_lats)
-
-
-def test_buffer_polygon_m_area_scales_with_distance():
-    geom = _square_feature(1, -111.6, 40.7, 0.0001)["geometry"]
-
-    small_buffer = geometry.buffer_polygon_m(geom, 5)
-    large_buffer = geometry.buffer_polygon_m(geom, 50)
-
-    assert geometry.polygon_area_m2(large_buffer) > geometry.polygon_area_m2(small_buffer)
-
-
-def test_buffer_polygon_m_returns_polygon_geometry_dict():
-    geom = _square_feature(1, -111.6, 40.7, 0.0001)["geometry"]
-
-    buffered = geometry.buffer_polygon_m(geom, 10)
-
-    assert buffered["type"] == "Polygon"
-    assert len(buffered["coordinates"][0]) > 3
-
-
-def test_bbox_center_of_single_geometry_is_its_own_bbox_center():
-    geom = _square_feature(1, -111.6, 40.7, 0.01)["geometry"]
-
-    center_lon, center_lat = geometry.bbox_center([geom])
-
-    assert center_lon == pytest.approx(-111.6)
-    assert center_lat == pytest.approx(40.7)
-
-
 def test_polygons_sorted_by_distance_m_orders_nearest_first():
     near = _square_feature(1, 0.0, 0.0, 0.001)
     far = _square_feature(2, 1.0, 1.0, 0.001)
@@ -223,45 +180,6 @@ def test_polygons_sorted_by_distance_m_skips_features_without_geometry():
     features = [{"attributes": {"OBJECTID": 1}, "geometry": None}]
 
     assert geometry.polygons_sorted_by_distance_m(0.0, 0.0, features) == []
-
-
-def test_bbox_center_combines_multiple_geometries():
-    parcel = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
-    building = _square_feature(2, 0.02, 0.02, 0.001)["geometry"]
-
-    center_lon, center_lat = geometry.bbox_center([parcel, building])
-
-    # Combined bbox spans -0.01..0.021, so the center is not at either shape's own center.
-    assert center_lon == pytest.approx(0.0055)
-    assert center_lat == pytest.approx(0.0055)
-
-
-def test_features_within_bbox_returns_intersecting_features(tmp_path):
-    inside = _square_feature(1, 0.0, 0.0, 0.001)
-    outside = _square_feature(2, 5.0, 5.0, 0.001)
-    path = _write_geojson(tmp_path, [inside, outside])
-
-    result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
-
-    assert [f["properties"]["OBJECTID"] for f in result] == [1]
-
-
-def test_features_within_bbox_returns_empty_list_when_nothing_intersects(tmp_path):
-    outside = _square_feature(1, 5.0, 5.0, 0.001)
-    path = _write_geojson(tmp_path, [outside])
-
-    result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
-
-    assert result == []
-
-
-def test_features_within_bbox_includes_features_partially_overlapping_edge(tmp_path):
-    straddling = _square_feature(1, 0.009, 0.0, 0.005)  # spans 0.004..0.014, crosses bbox edge at 0.01
-    path = _write_geojson(tmp_path, [straddling])
-
-    result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
-
-    assert [f["properties"]["OBJECTID"] for f in result] == [1]
 
 
 def test_find_nearest_feature_within_picks_closest_of_two_intersecting(tmp_path):

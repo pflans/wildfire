@@ -513,26 +513,12 @@
       </div>
       <h2 class="reference-map-heading">Reference Map and Locations of Concern</h2>
       {% if report %}
-        {% if report.map_image_url or report.elevation_image_url or report.zones_map_image_url %}
+        {% if report.map_image_url %}
           <div class="gallery">
-            {% if report.map_image_url %}
-              <figure>
-                <img src="{{ report.map_image_url }}" alt="Map of parcel and building outline">
-                <figcaption>Parcel &amp; footprint outline - Satellite</figcaption>
-              </figure>
-            {% endif %}
-                        {% if report.zones_map_image_url %}
-              <figure>
-                <img src="{{ report.zones_map_image_url }}" alt="Satellite view of the parcel and structure with Zone 1 (0-5 ft, red), Zone 2 (5-30 ft, yellow), and Zone 3 (30-100 ft, green) defensible space rings overlaid">
-                <figcaption>Parcel &amp; footprint outline - Defensible Space Zones</figcaption>
-              </figure>
-            {% endif %}
-            {% if report.elevation_image_url %}
-              <figure>
-                <img src="{{ report.elevation_image_url }}" alt="Hillshade and elevation contours of parcel and building outline">
-                <figcaption>Parcel &amp; footprint outline - Elevation &amp; terrain wider context (1 mile)</figcaption>
-              </figure>
-            {% endif %}
+            <figure>
+              <img src="{{ report.map_image_url }}" alt="Map of parcel and building outline">
+              <figcaption>Parcel &amp; footprint outline - Satellite</figcaption>
+            </figure>
           </div>
         {% endif %}
       {% else %}
