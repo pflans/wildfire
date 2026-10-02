@@ -314,10 +314,12 @@
       padding: 0.17in 0.3in 0.25in;
       break-inside: avoid;
     }
+    /* 4.9in tall (the square map crops ~8% off its top and bottom) leaves room for
+       the five-row legend and both logos on one page. */
     .reference-map {
       display: block;
       width: var(--map-width);
-      height: 5.2in;
+      height: 4.9in;
       margin: 0 auto;
       object-fit: cover;
     }
@@ -397,7 +399,7 @@
     .map-legend p {
       display: flex;
       align-items: center;
-      margin: 0 0 0.06in;
+      margin: 0 0 0.03in;
       white-space: nowrap;
     }
     .map-legend p:last-child { margin-bottom: 0; }
@@ -437,7 +439,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin: 0.3in 0 0;
+      margin: 0.15in 0 0;
     }
     .map-logos img.wildwood-logo {
       height: 1.8in;
