@@ -46,7 +46,9 @@ python app.py
 flask --app app run
 ```
 
-Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK_DEBUG=1`, so it applies regardless of which command you use) — the server restarts automatically when you edit a `.py` file, and templates reload on every request with no restart needed. Visit `http://127.0.0.1:5000/`, click **Sync Now** to pull the latest record from ArcGIS, then click **Generate Property Report** to produce the outlined map image, Street View photo, parcel acreage, and building footprint size.
+Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK_DEBUG=1`, so it applies regardless of which command you use) — the server restarts automatically when you edit a `.py` file, and templates reload on every request with no restart needed. Visit `http://127.0.0.1:5050/`, click **Sync Now** to pull the latest record from ArcGIS, then click **Generate Property Report** to produce the outlined map image, Street View photo, parcel acreage, and building footprint size.
+
+The dev server listens on all interfaces (`FLASK_RUN_HOST=0.0.0.0` in `.flaskenv`), so when it runs inside a Docker container you can reach it from other machines at `http://<docker-host-ip>:5050/`, provided the container publishes port 5050 (e.g. `-p 5050:5050`). Debug mode exposes the Werkzeug debugger, so keep this port on a trusted LAN only — never forward it to the internet.
 
 ## Tests
 
