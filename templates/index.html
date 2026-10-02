@@ -1093,6 +1093,11 @@
                   {% endif %}
                 </ul>
               </div>
+            {% elif group.no_recommendations_text %}
+              <div class="recommendations-box">
+                <p class="recommendations-label">Recommendations:</p>
+                <p>{{ group.no_recommendations_text }}</p>
+              </div>
             {% endif %}
             {% if loop.last and assessor_notes %}
               <div class="recommendations-box">

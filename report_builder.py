@@ -411,39 +411,49 @@ EAGLE_COVE_ATTRIBUTE_LABELS = {
     "ac_hydrant_far": "Fire hydrant >800ft from home or obscured by vegetation",
 }
 
+# Recommendation text and trigger rules from issue #31. A recommendation fires when the
+# (normalized) field value is > 0, unless the field has a higher threshold below.
+# z2_eaves_shrubs is the layer's only eaves field (the issue's z1_eaves_shrubs doesn't exist),
+# so its text says "Zone 2" to match the section it renders under.
 EAGLE_COVE_FIELD_RECOMMENDATIONS = {
-    "ac_driveway_encroach": "Clear vegetation encroaching on the driveway to restore full access width for emergency vehicles.",
-    "ac_slope_score": "Where slope increases fire behavior potential, extend defensible space distances and prioritize fuels reduction on the downslope side of the structure.",
-    "ac_hydrant_far": "Ensure the nearest fire hydrant is clearly marked and visible from the street for responding fire crews.",
+    "ac_slope_score": "Steep slope: increase defensible space distances downslope and prioritize fuels reduction below the home.",
+    "ac_driveway_encroach": "Driveway access: clear encroaching vegetation and maintain adequate width/vertical clearance for fire apparatus.",
+    "ac_hydrant_far": "Water access: clear/mark hydrant access and ensure responders can locate it quickly (visibility and approach).",
 
-    "st_gutters_debris": "Clear leaves and needles from gutters and maintain them regularly to reduce ember ignition potential.",
-    "st_roof_intact": "Upgrade to a Class A fire-rated roofing material and repair any damaged roofing to reduce ember ignition potential.",
-    "st_roof_valleys_litter": "Clear leaf and needle litter from roof valleys and maintain them regularly.",
-    "st_vents_no_screen": "Install 1/8-inch metal mesh screens on all attic, foundation, and eave vents to block ember intrusion.",
-    "st_garage_gaps": "Seal gaps along the sides and bottom of the garage door to prevent ember intrusion.",
-    "st_wall_storage": "Relocate combustible materials away from exterior walls to eliminate direct flame contact points.",
-    "st_patio_cushions": "Store patio furniture cushions and other combustible items away from the structure, especially during fire season.",
-    "st_leaves_against": "Remove leaves and needles accumulated against the home, under stairs, or beneath the deck.",
-    "st_openings_unsealed": "Seal unsealed openings and gaps at the foundation and siding with 1/8-inch metal mesh or appropriate sealant to prevent ember intrusion.",
+    "st_gutters_debris": "Clean gutters/roof edges and keep them free of leaf/needle debris; consider gutter guards if debris is persistent.",
+    "st_roof_intact": "Roof condition: repair/replace damaged roofing; prioritize a Class A roof assembly and keep roof surfaces clean of debris.",
+    "st_roof_valleys_litter": "Clean roof valleys regularly and reduce overhanging fuels that contribute litter; consider metal valley flashing.",
+    "st_vents_no_screen": "Install 1/8-inch metal ember screens (or ember-resistant vents) on all vents to reduce ember intrusion.",
+    "st_garage_gaps": "Seal garage door gaps: add weather stripping and a threshold seal to reduce ember entry.",
+    "st_wall_storage": "Remove combustible storage from against exterior walls (maintain a 5+ ft buffer) and keep siding/foundation clear.",
+    "st_patio_cushions": "Store patio cushions/fabric items indoors or in noncombustible storage during fire season.",
+    "st_leaves_against": "Remove leaves/needles against the home and under decks/stairs; keep all horizontal surfaces clear.",
+    "st_openings_unsealed": "Seal gaps at siding/foundation/utility penetrations with fire- and rodent-resistant materials to limit ember entry.",
 
-    "z1_mulch": "Replace combustible mulch in the first 0–5 feet with noncombustible ground cover such as gravel, rock, or hardscape.",
-    "z1_comb_landscape": "Remove or relocate flammable landscaping vegetation and replace with noncombustible ground cover or low growing, well spaced plants.",
-    "z1_firewood": "Relocate firewood storage at least 30 feet from the structure.",
-    "z1_meter_comb": "Clear combustible material from around the natural gas service meter.",
-    "z1_fence_attached": "Replace the section of combustible fencing attached to the structure with a noncombustible material or add a metal transition segment.",
-    "z1_underdeck_storage": "Remove combustible material stored on or beneath the deck or stairs.",
+    "z1_mulch": "Zone 1: replace combustible mulch in the first 0–5 ft with noncombustible ground cover (gravel/rock/hardscape).",
+    "z1_comb_landscape": "Zone 1: remove/relocate flammable landscaping; use low-resin, well-spaced, irrigated plants away from walls.",
+    "z1_firewood": "Zone 1: move firewood out of the 0–5 ft zone (ideally 30+ ft away) and store on a noncombustible base.",
+    "z1_meter_comb": "Zone 1: maintain a noncombustible buffer around the gas meter (keep ~3 ft clearance).",
+    "z1_fence_attached": "Zone 1: add a noncombustible break (metal gate/transition) where fencing meets the structure.",
+    "z1_underdeck_storage": "Zone 1: remove combustibles from under/on decks and stairs; consider noncombustible screening/enclosure where appropriate.",
 
-    "z2_denseveg": "Reduce continuous vegetation by creating separation breaks and reducing shrub density and continuity.",
-    "z2_ladder": "Remove or thin shrubs beneath tree canopies and limb lower branches as needed to increase vertical clearance between surface vegetation and tree crowns.",
-    "z2_crowns": "Thin trees to increase crown spacing and reduce canopy continuity.",
-    "z2_eaves_shrubs": "Remove shrubs/tall grass beneath eaves and windows; keep vegetation below window height and away from walls.",
-    "z2_firewood": "Relocate firewood storage outside the 5–30 foot zone or at least 30 feet from the structure.",
-    "z2_deadtrees": "Remove standing dead or visibly declining trees, while considering wildlife habitat where appropriate.",
+    "z2_denseveg": "Zone 2: reduce continuous vegetation by creating separation breaks and reducing shrub mass/continuity.",
+    "z2_ladder": "Zone 2: reduce ladder fuels by limbing up trees and removing shrubs beneath canopies.",
+    "z2_crowns": "Zone 2: thin trees to increase crown spacing and reduce canopy continuity.",
+    "z2_eaves_shrubs": "Zone 2: remove shrubs/tall grass beneath eaves and windows; keep vegetation below window height and away from walls.",
+    "z2_firewood": "Zone 2: relocate firewood beyond 30 ft and store it on a noncombustible base.",
+    "z2_deadtrees": "Zone 2: remove dead/diseased/stressed trees, prioritizing those closest to the structure and along access routes.",
 
-    "z3_contveg": "Create openings through selective removal and clumping of vegetation to reduce horizontal fuel continuity while maintaining a natural appearance.",
-    "z3_deadwoody": "Remove the majority of downed woody debris, while retaining heavily decomposed material where appropriate.",
-    "z3_stressed": "Remove standing dead or visibly declining trees, while considering wildlife habitat where appropriate.",
+    "z3_contveg": "Zone 3: create openings/fuel breaks and maintain a mosaic pattern of spacing to slow fire spread.",
+    "z3_deadwoody": "Zone 3: reduce heavy dead/down fuels and slash concentrations.",
+    "z3_stressed": "Zone 3: remove or mitigate dead/stressed hazard trees, especially upslope and in aligned drainages.",
 }
+
+# Minimum value that triggers a field's recommendation, for fields where any score > 0 isn't
+# enough. ac_slope_score: only 20°+ slopes (score 2 or 3) get the steep-slope recommendation.
+EAGLE_COVE_RECOMMENDATION_THRESHOLDS = {"ac_slope_score": 2}
+
+EAGLE_COVE_NO_RECOMMENDATIONS_TEXT = "No priority recommendations triggered by scored items."
 
 
 def _field_label(field, include_raw=True, attribute_labels=ATTRIBUTE_LABELS):
@@ -585,7 +595,10 @@ def _build_assessment_groups(
     severity_scale_fields=SEVERITY_SCALE_FIELDS,
     scoring_rubric=SCORING_RUBRIC,
     inverted_fields=frozenset(),
+    recommendation_thresholds=None,
+    no_recommendations_text=None,
 ):
+    recommendation_thresholds = recommendation_thresholds or {}
     if inverted_fields:
         attrs = _eagle_cove_normalize_attrs(attrs, inverted_fields)
     groups = []
@@ -601,7 +614,12 @@ def _build_assessment_groups(
         recommendations = [
             field_recommendations[field]
             for field in fields
-            if isinstance(attrs.get(field), (int, float)) and attrs.get(field) > 0
+            if isinstance(attrs.get(field), (int, float))
+            and (
+                attrs.get(field) >= recommendation_thresholds[field]
+                if field in recommendation_thresholds
+                else attrs.get(field) > 0
+            )
         ]
         total_value = attrs.get(total_field)
         groups.append({
@@ -612,6 +630,7 @@ def _build_assessment_groups(
             "rows": rows,
             "total": {"value": total_value if total_value is not None else "—"},
             "recommendations": recommendations,
+            "no_recommendations_text": no_recommendations_text,
         })
     return groups
 
