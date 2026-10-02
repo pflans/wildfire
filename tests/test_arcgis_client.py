@@ -109,3 +109,13 @@ def test_fetch_all_features_uses_custom_where_clause(mock_get):
 
     params = mock_get.call_args.kwargs["params"]
     assert params["where"] == "UTAddPtID='PARK CITY | 205 LOWER EVERGREEN DR'"
+
+
+@patch("arcgis_client.requests.get")
+def test_fetch_all_features_raises_on_error_response(mock_get):
+    # ArcGIS reports query failures as a 200 with an "error" body. Treating that as
+    # zero features would make a failed lookup look like an empty layer.
+    mock_get.return_value = _mock_response({"error": {"code": 498, "message": "Invalid token."}})
+
+    with pytest.raises(RuntimeError, match="Invalid token"):
+        arcgis_client.fetch_all_features("bad-token", "https://example.com/FeatureServer/0")

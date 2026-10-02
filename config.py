@@ -49,3 +49,20 @@ EAGLE_COVE_HA_LAYER_URL = os.environ.get(
 EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH = os.environ.get(
     "EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH", "data/building_footprints_eagle_cove.geojson"
 )
+# Point layers from the Eagle Mountain web map that field crews fill in per property.
+# Each links to an assessment by its BuildingID attribute. The summary sheet shows a
+# count per layer for each property, in this order, under these column labels.
+EAGLE_COVE_RELATED_LAYERS = [
+    ("Home Hardening", os.environ.get(
+        "EAGLE_COVE_HOME_HARDENING_LAYER_URL",
+        "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/HomeHardening/FeatureServer/13",
+    )),
+    ("Trim Trees", os.environ.get(
+        "EAGLE_COVE_TRIM_TREES_LAYER_URL",
+        "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/TrimTrees/FeatureServer/2",
+    )),
+    ("Tree Removal", os.environ.get(
+        "EAGLE_COVE_TREE_REMOVAL_LAYER_URL",
+        "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/TreeRemoval/FeatureServer/1",
+    )),
+]

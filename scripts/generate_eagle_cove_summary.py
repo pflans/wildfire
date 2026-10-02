@@ -2,6 +2,7 @@ import base64
 import os
 import sys
 import time
+from collections import Counter
 
 import requests
 
@@ -55,6 +56,29 @@ def _building_id_sort_key(building_id):
         return (0, int(parts[0]), int(parts[1]))
     except (ValueError, IndexError):
         return (1, 0, building_id or "")
+
+
+def _fetch_related_counts(token):
+    """Count the features in each of config.EAGLE_COVE_RELATED_LAYERS per BuildingID.
+    Returns {label: Counter of BuildingID -> count}. A layer whose query fails maps to
+    None instead, so the sheet can show it as unavailable rather than as zero."""
+    counts = {}
+    for label, layer_url in config.EAGLE_COVE_RELATED_LAYERS:
+        try:
+            features = arcgis_client.fetch_all_features(token, layer_url, where="1=1")["features"]
+        except Exception as exc:
+            print(f"{label}: related layer query failed: {exc}")
+            counts[label] = None
+            continue
+        counts[label] = Counter(
+            building_id
+            for building_id in (
+                ((feature.get("attributes") or {}).get("BuildingID") or "").strip()
+                for feature in features
+            )
+            if building_id
+        )
+    return counts
 
 
 def _feature_point(feature):
@@ -132,10 +156,16 @@ def generate_summary(output_path="export/eagle_cove_summary.html"):
     token = arcgis_client.get_access_token(config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
     result = arcgis_client.fetch_all_features(token, config.EAGLE_COVE_HA_LAYER_URL, where="1=1")
     features = result["features"]
+    related_counts = _fetch_related_counts(token)
 
     rows = []
     for i, feature in enumerate(features, 1):
         row = _build_row(feature)
+        building_id = (row["building_id"] or "").strip()
+        row["related_counts"] = [
+            None if layer_counts is None else layer_counts[building_id]
+            for layer_counts in related_counts.values()
+        ]
         rows.append(row)
         status = "with thumbnail" if row["thumbnail_data_uri"] else "no thumbnail"
         print(f"[{i}/{len(features)}] BuildingID {row['building_id']} ({status})")
@@ -145,7 +175,9 @@ def generate_summary(output_path="export/eagle_cove_summary.html"):
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     with app.app_context():
         from flask import render_template
-        html = render_template("eagle_cove_summary.html", rows=rows)
+        html = render_template(
+            "eagle_cove_summary.html", rows=rows, related_labels=list(related_counts),
+        )
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)
 
