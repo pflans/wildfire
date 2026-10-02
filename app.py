@@ -157,6 +157,7 @@ def _build_page_context():
         "total_score": total_score,
         "historical_fire_rows": historical_fire_rows,
         "assessor_notes": assessor_notes if rows else None,
+        "map_scale": mapping.scale_bar(rows[0]["lat"]) if rows else None,
     }
 
 

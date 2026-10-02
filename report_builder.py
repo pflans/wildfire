@@ -123,6 +123,7 @@ def compute_report(
         notes.append(f"historical fire perimeter lookup failed: {exc}")
 
     map_image_path = None
+    map_scale = None
     try:
         image_bytes = mapping.fetch_static_map_image(
             parcel_geometry, building_geometry, config.AZURE_MAPS_KEY,
@@ -130,6 +131,7 @@ def compute_report(
         with open(os.path.join(image_dir, "map.png"), "wb") as f:
             f.write(image_bytes)
         map_image_path = "images/map.png"
+        map_scale = mapping.scale_bar(lat)
     except Exception as exc:
         notes.append(f"map image failed: {exc}")
 
@@ -158,6 +160,7 @@ def compute_report(
         "site_slope_building_deg": site_slope_building_deg,
         "site_slope_parcel_deg": site_slope_parcel_deg,
         "map_image_path": map_image_path,
+        "map_scale": map_scale,
         "streetview_image_path": streetview_image_path,
         "streetview_status": streetview_status,
         "notes": notes,
@@ -188,8 +191,8 @@ _SEVERITY_RUBRIC = [
 _SLOPE_BAND_RUBRIC = [
     {"lead": "Slope", "text": ""},
     {"lead": "Less than 10°", "text": "= 0 points"},
-    {"lead": "10°-20°", "text": "= 1 point"},
-    {"lead": "20°-30°", "text": "= 2 points"},
+    {"lead": "10°- 20°", "text": "= 1 point"},
+    {"lead": "20°- 30°", "text": "= 2 points"},
     {"lead": "Greater than 30°", "text": "= 3 points"},
 ]
 
