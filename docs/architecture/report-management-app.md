@@ -1,6 +1,6 @@
 # Report management app: architecture
 
-Status: accepted. Issue #5 (epic #22, milestone "Report Management App").
+Status: proposed (accepted when merged). Issue #5 (epic #22, milestone "Report Management App").
 
 This doc records the high-level decisions for the report management app. Issues #6 to #21 build against it. Detailed designs belong in each issue's own plan, not here.
 
@@ -11,7 +11,7 @@ How the code works today:
 - `app.py` creates a module-level `Flask(__name__)` and runs side effects at import time (`db.init_db`, `os.makedirs` for `static/generated` and `export`). It shows one hardcoded property (`DISPLAY_OBJECTID`) and syncs with one hardcoded `SYNC_WHERE_CLAUSE`.
 - Generated images use fixed filenames (`map.png`, `streetview.jpg`, ...) in `static/generated/`, so only one report's images can exist at a time.
 - `templates/index.html` renders both the live page and the HTML export (`is_export=True`).
-- `report_builder.compute_report(..., image_dir, ...)` never raises and writes fixed filenames into whatever `image_dir` it is given.
+- `report_builder.compute_report(..., image_dir, ...)` wraps each external lookup so one failure does not stop the rest. It writes fixed filenames into whatever `image_dir` it is given and returns paths relative to the report's `index.html` (`images/map.png`), so the HTML must sit next to `images/`.
 - `scripts/generate_eagle_cove_reports.py` and `scripts/generate_eagle_cove_summary.py` import `app` only to get a template context. `render_report_html` in the batch script repeats the view-building glue in `app._build_report_view` and `app._build_page_context`, with Eagle Cove labels and groups instead of the defaults.
 - `db.py` uses raw `sqlite3` with a new connection per call, no WAL, and ad-hoc `ALTER TABLE` checks in `init_db`. `property_reports` has one row per `objectid`, overwritten on each generation.
 - `config.py` reads the required API keys at import time, so every process needs the full environment.
@@ -66,10 +66,10 @@ browser ──> Flask (one process group, one origin)
 
 ## D4. Background jobs: `jobs` table in SQLite and a separate worker process
 
-- **Decision:** a long-running worker process (for example `python -m worker`) polls a `jobs` table every 1 to 2 s. It claims a job atomically inside `BEGIN IMMEDIATE` (`UPDATE jobs SET status='running', worker_id=?, heartbeat_at=? WHERE id=? AND status='queued'`), runs it, and records progress, errors, and the attempt count. Default concurrency is 1, configurable to a small number, because the external APIs are paid and rate-limited. A partial unique index allows at most one active (`queued` or `running`) job per report. A sweep requeues or fails jobs whose heartbeat is stale after a worker crash. Only errors classed as transient are retried, with bounded attempts and backoff.
+- **Decision:** a long-running worker process (for example `python -m worker`) polls a `jobs` table every 1 to 2 s. It claims a job atomically inside `BEGIN IMMEDIATE` (`UPDATE jobs SET status='running', worker_id=?, heartbeat_at=? WHERE id=? AND status='queued'`), runs it, and records progress, errors, and the attempt count. Default concurrency is 1, configurable to a small number, because the external APIs are paid and rate-limited. A partial unique index allows at most one active (`queued` or `running`) job per report, for jobs that have a `report_id`; batch-level jobs such as the summary sheet (#10) use the same rule keyed on `batch_id`. Each job has a timeout. A sweep requeues or fails jobs whose heartbeat is stale after a worker crash or timeout. Only errors classed as transient are retried, with bounded attempts and backoff.
 - **Options considered:** (a) in-process thread or `ThreadPoolExecutor`; (b) RQ + Redis; (c) Celery + Redis or RabbitMQ; (d) DB-backed jobs table + worker process.
 - **Why:** jobs survive restarts and can be inspected with plain SQL. Job state is in the same database as report status, so a status change and its job update commit together. There is no Redis to run. Batch progress (#10) is a `GROUP BY status` query.
-- **Rejected:** in-process threads lose jobs on restart or deploy, run once per gunicorn worker (duplicate execution), and tie slow external calls to the web process. Celery is too heavy for this scale.
+- **Rejected:** in-process threads lose jobs on restart or deploy, and a background poller started with the app runs once per gunicorn worker (duplicate execution). Threads also tie slow external calls to the web process. Celery is too heavy for this scale.
 - **Upgrade path:** RQ + Redis, if throughput or scheduling outgrow polling. Keep the job payload a small JSON object (`{"report_id": ..., "resync": true}`) and the handler a plain function, so the swap is mechanical.
 - **Consequences:** two processes to run (#21), both with the full `config` environment. The poll interval sets job start latency. The frontend polls `GET /api/v1/jobs/{id}`; SSE is optional (#18).
 - **Revisit when:** more than one worker host; thousands of jobs per day; or scheduled jobs or priorities beyond simple ordering are needed.
@@ -77,14 +77,14 @@ browser ──> Flask (one process group, one origin)
 ## D5. Storage: local `STORAGE_DIR`, one directory per report version
 
 - **Decision:** store generated files under a configurable `STORAGE_DIR` outside `static/`:
-  - `STORAGE_DIR/reports/<report_id>/v<version>/images/...`: whatever `compute_report` writes, unchanged.
-  - `STORAGE_DIR/reports/<report_id>/v<version>/export/`: HTML and PDF exports.
+  - `STORAGE_DIR/reports/<report_id>/v<version>/images/...`: whatever `compute_report` writes, unchanged, plus the copied static report assets (logos, diagrams).
+  - `STORAGE_DIR/reports/<report_id>/v<version>/index.html` and `report.pdf`: the exports, next to `images/` so the relative `images/...` paths work as they do in `export/` today. A downloadable export is a zip of the version directory.
   - `STORAGE_DIR/batches/<batch_id>/`: batch zips and summary sheets.
 
   An authenticated Flask route (for example `/files/reports/<id>/v<n>/<path>`) serves the files, not `/static`, so #12 permissions apply. A version directory never changes after the version is `ready`, so it can be cached and needs no `?t=` cache busting. The worker writes into a temporary directory and renames it into place when done, so a failed generation never leaves a half-written version.
 - **Interface:** a small `storage.py` module with functions such as `version_dir(report_id, version)`, `open_file(...)`, `asset_url(...)`, and `delete_version(...)`. Moving to S3 later means reimplementing these functions and serving presigned URLs.
 - **Options considered:** (a) keep `static/generated` with fixed filenames; (b) local `STORAGE_DIR` with per-version directories; (c) S3-compatible object storage now.
-- **Why:** `compute_report` already takes `image_dir` and writes fixed relative filenames, so per-version directories need no change to `report_builder`. Volume is small (about 55 reports, a few MB each, times versions). Files outside `static/` are not public and do not overwrite each other.
+- **Why:** `compute_report` already takes `image_dir` and writes fixed relative filenames, so per-version directories need no change to `compute_report`. The preview route rewrites the relative `images/...` paths to `/files/...` URLs inside the shared render path (D6), the same way `app.py` uses `is_export` today. Volume is small (about 55 reports, a few MB each, times versions). Files outside `static/` are not public and do not overwrite each other.
 - **Consequences:** storage shares the persistent volume and the backup with SQLite (#21). Retention of old versions is future work; #8 provides manual archiving for now.
 - **Revisit when:** multiple web or worker hosts, an ephemeral disk, or exports must be shared by URL outside the app.
 
@@ -121,7 +121,9 @@ browser ──> Flask (one process group, one origin)
 
 - More than one host must write to the database or storage: move to Postgres (D3), object storage (D5), and possibly RQ (D4).
 - The host has an ephemeral disk: Postgres and object storage from day one.
-- "database is locked" errors in logs despite `busy_timeout`: Postgres.
+- "database is locked" errors in logs despite `busy_timeout`, more than about 4 concurrent workers, or a need for full-text search or row-level security: Postgres.
 - Thousands of jobs per day, or scheduled or prioritized jobs: RQ + Redis.
 - The frontend needs its own deploy cadence or team: separate origin, CORS, token auth.
 - Exports must be shared by URL outside the app: object storage with presigned URLs.
+- Another consumer needs the API with different scaling or availability than the UI: split out a service (D2).
+- A report type needs a different template, not just a different profile: extend the shared render path (D6).
