@@ -24,6 +24,10 @@ REPORT_ASSET_FILENAMES = [
     "zones_diagram.png",
     "wildfire_ignition_infographic.png",
     "home_hardening_checklist.png",
+    # Report typefaces (SIL OFL 1.1, see *_OFL.txt alongside). Nunito Sans stands
+    # in for Avenir Next, the original reports' body face, where it isn't installed.
+    "montserrat.woff2",
+    "nunito_sans.woff2",
 ]
 
 ASSESSMENT_GROUPS = [
@@ -717,7 +721,7 @@ def _slope_rows(report):
 
 def copy_report_assets(dest_images_dir):
     """Copy the shared branding images (logo, infographic, checklist, zones diagram)
-    into dest_images_dir, which must already exist."""
+    and report fonts into dest_images_dir, which must already exist."""
     for filename in REPORT_ASSET_FILENAMES:
         shutil.copyfile(
             f"{REPORT_ASSETS_DIR}/{filename}", f"{dest_images_dir}/{filename}"

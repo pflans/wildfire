@@ -1715,6 +1715,8 @@ def test_export_report_copies_report_assets_with_relative_paths(mock_geometry, m
     exported = open(os.path.join(app_module.EXPORT_DIR, "index.html"), encoding="utf-8").read()
     assert "images/circle_logo.png" in exported
     assert "images/zones_diagram.png" in exported
+    assert "images/montserrat.woff2" in exported
+    assert "images/nunito_sans.woff2" in exported
     assert "/static/report_assets" not in exported
 
 
