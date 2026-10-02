@@ -15,15 +15,14 @@ import mapping
 import report_builder
 import streetview
 from report_builder import (
-    METERS_PER_MILE, ELEVATION_IMAGE_WIDTH_MILES,
+    METERS_PER_MILE,
     HISTORICAL_FIRE_SEARCH_RADIUS_MI,
     REPORT_ASSET_FILENAMES,
     SCORING_RUBRIC,
-    WIND_EXPOSURE_TEXT,
     _item_condition_label, _field_label, _format_value, _score_color, _score_label,
     _total_score, _field_row,
     _build_header_view, _build_identification_rows, _build_score_breakdown, _build_assessment_groups,
-    _wui_zone_row, _fire_station_row, _wind_exposure_row, _historical_fire_rows, _slope_rows,
+    _wui_zone_row, _fire_station_row, _historical_fire_rows, _slope_rows,
 )
 
 app = Flask(__name__)
@@ -36,8 +35,6 @@ DISPLAY_OBJECTID = 54023
 
 GENERATED_DIR = "static/generated"
 MAP_IMAGE_FILENAME = "map.png"
-ELEVATION_IMAGE_FILENAME = "elevation.png"
-ZONES_MAP_IMAGE_FILENAME = "zones_map.png"
 STREETVIEW_IMAGE_FILENAME = "streetview.jpg"
 
 os.makedirs(GENERATED_DIR, exist_ok=True)
@@ -72,8 +69,6 @@ def _copy_report_images(report):
     os.makedirs(os.path.join(EXPORT_DIR, "images"), exist_ok=True)
     for url_key, filename in (
         ("map_image_url", MAP_IMAGE_FILENAME),
-        ("elevation_image_url", ELEVATION_IMAGE_FILENAME),
-        ("zones_map_image_url", ZONES_MAP_IMAGE_FILENAME),
         ("streetview_image_url", STREETVIEW_IMAGE_FILENAME),
     ):
         dest = _export_image_path(filename)
@@ -96,18 +91,6 @@ def _build_report_view(report_row):
     if report_row["map_image_path"]:
         map_image_url = url_for("static", filename=report_row["map_image_path"]) + f"?t={cache_bust}"
 
-    elevation_image_url = None
-    if report_row["elevation_image_path"]:
-        elevation_image_url = (
-            url_for("static", filename=report_row["elevation_image_path"]) + f"?t={cache_bust}"
-        )
-
-    zones_map_image_url = None
-    if report_row["zones_map_image_path"]:
-        zones_map_image_url = (
-            url_for("static", filename=report_row["zones_map_image_path"]) + f"?t={cache_bust}"
-        )
-
     streetview_image_url = None
     if report_row["streetview_status"] == "OK" and report_row["streetview_image_path"]:
         streetview_image_url = (
@@ -118,8 +101,6 @@ def _build_report_view(report_row):
         "parcel_acres": report_row["parcel_acres"],
         "building_sqft": report_row["building_sqft"],
         "map_image_url": map_image_url,
-        "elevation_image_url": elevation_image_url,
-        "zones_map_image_url": zones_map_image_url,
         "streetview_image_url": streetview_image_url,
         "streetview_status": report_row["streetview_status"],
         "generated_at": report_row["generated_at"],
@@ -150,7 +131,7 @@ def _build_page_context():
         total_score = _total_score(attrs)
         attrs["score_tot"] = total_score
         header = _build_header_view(attrs)
-        identification_rows = _build_identification_rows(attrs, rows[0]["lat"], rows[0]["lon"])
+        identification_rows = _build_identification_rows(attrs)
         assessment_groups = _build_assessment_groups(attrs)
         score_breakdown = _build_score_breakdown(attrs, total_score)
         risk_rate = attrs.get("risk_rate")
@@ -164,7 +145,6 @@ def _build_page_context():
         identification_rows.append(fire_station_row)
     if identification_rows:
         identification_rows.extend(_slope_rows(report))
-        identification_rows.append(_wind_exposure_row())
     historical_fire_rows = _historical_fire_rows(report)
 
     return {
@@ -177,6 +157,7 @@ def _build_page_context():
         "total_score": total_score,
         "historical_fire_rows": historical_fire_rows,
         "assessor_notes": assessor_notes if rows else None,
+        "map_scale": mapping.scale_bar(rows[0]["lat"]) if rows else None,
     }
 
 
@@ -253,8 +234,6 @@ def generate_report():
     site_slope_building_deg = computed["site_slope_building_deg"]
     site_slope_parcel_deg = computed["site_slope_parcel_deg"]
     map_image_path = _static_relative_path(MAP_IMAGE_FILENAME) if computed["map_image_path"] else None
-    elevation_image_path = _static_relative_path(ELEVATION_IMAGE_FILENAME) if computed["elevation_image_path"] else None
-    zones_map_image_path = _static_relative_path(ZONES_MAP_IMAGE_FILENAME) if computed["zones_map_image_path"] else None
     streetview_image_path = _static_relative_path(STREETVIEW_IMAGE_FILENAME) if computed["streetview_image_path"] else None
     streetview_status = computed["streetview_status"]
 
@@ -265,8 +244,6 @@ def generate_report():
         parcel_acres=parcel_acres,
         building_sqft=building_sqft,
         map_image_path=map_image_path,
-        elevation_image_path=elevation_image_path,
-        zones_map_image_path=zones_map_image_path,
         streetview_image_path=streetview_image_path,
         streetview_status=streetview_status,
         generated_at=generated_at,
@@ -311,4 +288,4 @@ def export_report():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, host="0.0.0.0", port=5050)

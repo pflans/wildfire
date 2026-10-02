@@ -136,50 +136,6 @@ def test_fetch_polygon_features_near_sends_correct_query_params(mock_get):
 
 
 @patch("arcgis_public.requests.get")
-def test_fetch_line_features_in_bbox_returns_features_list(mock_get):
-    features = [{"attributes": {"FULLNAME": "Main St"}, "geometry": {"paths": [[[0, 0], [1, 1]]]}}]
-    mock_get.return_value = _mock_response({"features": features})
-
-    result = arcgis_public.fetch_line_features_in_bbox(
-        "https://example.com/FeatureServer/0", (-111.61, -111.59, 40.70, 40.71),
-    )
-
-    assert result == features
-
-
-@patch("arcgis_public.requests.get")
-def test_fetch_line_features_in_bbox_raises_on_error_response(mock_get):
-    mock_get.return_value = _mock_response({"error": {"message": "Invalid layer"}})
-
-    with pytest.raises(RuntimeError, match="Invalid layer"):
-        arcgis_public.fetch_line_features_in_bbox(
-            "https://example.com/FeatureServer/0", (-111.61, -111.59, 40.70, 40.71),
-        )
-
-
-@patch("arcgis_public.requests.get")
-def test_fetch_line_features_in_bbox_sends_correct_query_params(mock_get):
-    mock_get.return_value = _mock_response({"features": []})
-
-    arcgis_public.fetch_line_features_in_bbox(
-        "https://example.com/FeatureServer/0", (-111.61, -111.59, 40.70, 40.71),
-        out_fields="FULLNAME",
-    )
-
-    args, kwargs = mock_get.call_args
-    assert args[0] == "https://example.com/FeatureServer/0/query"
-    params = kwargs["params"]
-    assert params["geometry"] == "-111.61,40.7,-111.59,40.71"
-    assert params["geometryType"] == "esriGeometryEnvelope"
-    assert params["inSR"] == 4326
-    assert params["spatialRel"] == "esriSpatialRelIntersects"
-    assert params["outFields"] == "FULLNAME"
-    assert params["returnGeometry"] == "true"
-    assert params["outSR"] == 4326
-    assert params["f"] == "json"
-
-
-@patch("arcgis_public.requests.get")
 def test_fetch_world_imagery_crop_returns_image_bytes_on_success(mock_get):
     resp = MagicMock()
     resp.headers = {"Content-Type": "image/png"}
@@ -200,10 +156,13 @@ def test_fetch_world_imagery_crop_raises_on_non_image_response(mock_get):
     resp.text = '{"error": "bad bbox"}'
     mock_get.return_value = resp
 
-    with pytest.raises(RuntimeError, match="bad bbox"):
+    resp.status_code = 400
+
+    with pytest.raises(arcgis_public.ImageryFetchError, match="bad bbox") as excinfo:
         arcgis_public.fetch_world_imagery_crop(
             "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71),
         )
+    assert excinfo.value.status_code == 400
 
 
 @patch("arcgis_public.requests.get")
@@ -222,7 +181,8 @@ def test_fetch_world_imagery_crop_sends_correct_export_params(mock_get):
     params = kwargs["params"]
     assert params["bbox"] == "-111.61,40.7,-111.59,40.71"
     assert params["bboxSR"] == 4326
-    assert params["imageSR"] == 4326
+    assert params["imageSR"] == 3857
     assert params["size"] == "150,150"
     assert params["format"] == "png"
     assert params["f"] == "image"
+    assert kwargs["timeout"] == 60
