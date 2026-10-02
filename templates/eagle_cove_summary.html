@@ -39,6 +39,9 @@
     tr {
       break-inside: avoid;
     }
+    .related-count {
+      text-align: center;
+    }
     .thumbnail {
       width: 100px;
       height: 100px;
@@ -70,6 +73,9 @@
         <th>Assessor</th>
         <th>Assessment Date</th>
         <th>Risk Rating</th>
+        {% for label in related_labels %}
+          <th class="related-count">{{ label }}</th>
+        {% endfor %}
         <th>Site</th>
       </tr>
     </thead>
@@ -83,6 +89,9 @@
           <td>{{ row.assessor or "—" }}</td>
           <td>{{ row.assess_date or "—" }}</td>
           <td>{{ row.risk_rate if row.risk_rate is not none else "—" }}</td>
+          {% for count in row.related_counts %}
+            <td class="related-count">{{ count if count is not none else "—" }}</td>
+          {% endfor %}
           <td>
             {% if row.thumbnail_data_uri %}
               <img class="thumbnail" src="{{ row.thumbnail_data_uri }}" alt="Aerial view of {{ row.building_id }}">

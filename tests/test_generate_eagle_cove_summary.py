@@ -316,3 +316,80 @@ def test_assess_date_is_formatted_and_zero_risk_rate_is_shown(mock_client, mock_
     assert "1727654400000" not in html
     assert "Sep 30, 2024" in html
     assert "<td>0</td>" in html
+
+
+def _related_feature(building_id):
+    return {"attributes": {"BuildingID": building_id}, "geometry": {"x": -111.5, "y": 40.68}}
+
+
+def _fetch_by_layer(ha_features, related_by_url):
+    """fetch_all_features side effect: the HA layer returns ha_features, each related
+    layer URL returns its list from related_by_url (or raises it, if it's an exception)."""
+    def fetch(token, layer_url, **kwargs):
+        if layer_url == config.EAGLE_COVE_HA_LAYER_URL:
+            return {"features": ha_features}
+        result = related_by_url.get(layer_url, [])
+        if isinstance(result, Exception):
+            raise result
+        return {"features": result}
+    return fetch
+
+
+def _related_cells(html, building_id):
+    """The related-count cell texts in the row for building_id, in column order."""
+    row = html[html.index(f"<td>{building_id}</td>"):]
+    row = row[:row.index("</tr>")]
+    cells = row.split('<td class="related-count">')[1:]
+    return [cell[:cell.index("</td>")].strip() for cell in cells]
+
+
+@patch("scripts.generate_eagle_cove_summary.arcgis_public")
+@patch("scripts.generate_eagle_cove_summary.geometry")
+@patch("scripts.generate_eagle_cove_summary.arcgis_client")
+def test_related_point_counts_are_shown_per_building(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    (hardening_url, trim_url, removal_url) = [url for _, url in config.EAGLE_COVE_RELATED_LAYERS]
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.side_effect = _fetch_by_layer(
+        [_ha_feature("1-3", "CEM-I-3"), _ha_feature("2-23", "CEM-II-71-1AM")],
+        {
+            hardening_url: [_related_feature("2-23"), _related_feature("2-23"), _related_feature("1-3")],
+            # Whitespace around the BuildingID still matches; points with no BuildingID
+            # aren't counted against any property.
+            trim_url: [_related_feature(" 2-23 "), _related_feature(None), _related_feature("")],
+            removal_url: [],
+        },
+    )
+    mock_geometry.find_feature_by_property.return_value = None
+    mock_geometry.find_containing_feature.return_value = None
+
+    output_path = str(tmp_path / "summary.html")
+    summary.generate_summary(output_path=output_path)
+
+    html = open(output_path).read()
+    for label, _ in config.EAGLE_COVE_RELATED_LAYERS:
+        assert f'<th class="related-count">{label}</th>' in html
+    assert _related_cells(html, "1-3") == ["1", "0", "0"]
+    assert _related_cells(html, "2-23") == ["2", "1", "0"]
+
+
+@patch("scripts.generate_eagle_cove_summary.arcgis_public")
+@patch("scripts.generate_eagle_cove_summary.geometry")
+@patch("scripts.generate_eagle_cove_summary.arcgis_client")
+def test_failed_related_layer_shows_dash_not_zero(mock_client, mock_geometry, mock_arcgis_public, tmp_path):
+    (hardening_url, trim_url, _) = [url for _, url in config.EAGLE_COVE_RELATED_LAYERS]
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.side_effect = _fetch_by_layer(
+        [_ha_feature("2-23", "CEM-II-71-1AM")],
+        {
+            hardening_url: RuntimeError("Feature layer query failed: layer not shared"),
+            trim_url: [_related_feature("2-23")],
+        },
+    )
+    mock_geometry.find_feature_by_property.return_value = None
+    mock_geometry.find_containing_feature.return_value = None
+
+    output_path = str(tmp_path / "summary.html")
+    summary.generate_summary(output_path=output_path)
+
+    html = open(output_path).read()
+    assert _related_cells(html, "2-23") == ["—", "1", "0"]
