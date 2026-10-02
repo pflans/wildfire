@@ -156,10 +156,13 @@ def test_fetch_world_imagery_crop_raises_on_non_image_response(mock_get):
     resp.text = '{"error": "bad bbox"}'
     mock_get.return_value = resp
 
-    with pytest.raises(RuntimeError, match="bad bbox"):
+    resp.status_code = 400
+
+    with pytest.raises(arcgis_public.ImageryFetchError, match="bad bbox") as excinfo:
         arcgis_public.fetch_world_imagery_crop(
             "https://example.com/MapServer", (-111.61, -111.59, 40.70, 40.71),
         )
+    assert excinfo.value.status_code == 400
 
 
 @patch("arcgis_public.requests.get")
@@ -178,7 +181,8 @@ def test_fetch_world_imagery_crop_sends_correct_export_params(mock_get):
     params = kwargs["params"]
     assert params["bbox"] == "-111.61,40.7,-111.59,40.71"
     assert params["bboxSR"] == 4326
-    assert params["imageSR"] == 4326
+    assert params["imageSR"] == 3857
     assert params["size"] == "150,150"
     assert params["format"] == "png"
     assert params["f"] == "image"
+    assert kwargs["timeout"] == 60

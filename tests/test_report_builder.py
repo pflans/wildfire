@@ -91,3 +91,4 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
         "z3_contveg", "z3_deadwoody", "z3_stressed",
     ]:
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
+
