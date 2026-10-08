@@ -23,6 +23,10 @@ PARCELS_GEOJSON_PATH = os.environ.get(
 BUILDING_FOOTPRINTS_PATH = os.environ.get(
     "BUILDING_FOOTPRINTS_PATH", "data/building_footprints_extract.geojson"
 )
+BUILDING_FOOTPRINTS_LAYER_URL = os.environ.get(
+    "BUILDING_FOOTPRINTS_LAYER_URL",
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/Buildings/FeatureServer/0",
+)
 WUI_LAYER_URL = os.environ.get(
     "WUI_LAYER_URL",
     "https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_High_Risk_WUI_Properties/FeatureServer/1",

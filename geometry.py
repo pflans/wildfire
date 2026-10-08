@@ -61,12 +61,15 @@ def find_nearest_feature(lat, lon, geojson_path, max_distance_m=25):
     return None
 
 
-def find_largest_feature_within(parcel_geometry_dict, geojson_path):
+def find_largest_feature_within(parcel_geometry_dict, geojson_path=None, features=None):
+    """Return the largest feature (by geodesic area) that intersects the parcel, from
+    either a GeoJSON file at geojson_path or an already-loaded list of GeoJSON
+    features (e.g. fetched from a feature service). Returns None if none intersect."""
     parcel_polygon = shape(parcel_geometry_dict)
     best_feature = None
     best_area = None
 
-    for feature in _load_features(geojson_path):
+    for feature in features if features is not None else _load_features(geojson_path):
         candidate = shape(feature["geometry"])
         if not parcel_polygon.intersects(candidate):
             continue

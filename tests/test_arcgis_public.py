@@ -186,3 +186,61 @@ def test_fetch_world_imagery_crop_sends_correct_export_params(mock_get):
     assert params["format"] == "png"
     assert params["f"] == "image"
     assert kwargs["timeout"] == 60
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_geojson_features_in_bbox_returns_features_list(mock_get):
+    features = [{"type": "Feature", "properties": {"OBJECTID": 1}, "geometry": {"type": "Polygon", "coordinates": []}}]
+    mock_get.return_value = _mock_response({"type": "FeatureCollection", "features": features})
+
+    result = arcgis_public.fetch_geojson_features_in_bbox(
+        "https://example.com/FeatureServer/0", (-111.61, -111.59, 40.70, 40.71),
+    )
+
+    assert result == features
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_geojson_features_in_bbox_raises_on_error_response(mock_get):
+    mock_get.return_value = _mock_response({"error": {"message": "Invalid layer"}})
+
+    with pytest.raises(RuntimeError, match="Invalid layer"):
+        arcgis_public.fetch_geojson_features_in_bbox(
+            "https://example.com/FeatureServer/0", (-111.61, -111.59, 40.70, 40.71),
+        )
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_geojson_features_in_bbox_raises_when_transfer_limit_exceeded(mock_get):
+    mock_get.return_value = _mock_response({
+        "type": "FeatureCollection",
+        "properties": {"exceededTransferLimit": True},
+        "features": [{"type": "Feature"}],
+    })
+
+    with pytest.raises(RuntimeError, match="exceeded 2000 records"):
+        arcgis_public.fetch_geojson_features_in_bbox(
+            "https://example.com/FeatureServer/0", (-111.61, -111.59, 40.70, 40.71),
+        )
+
+
+@patch("arcgis_public.requests.get")
+def test_fetch_geojson_features_in_bbox_sends_correct_query_params(mock_get):
+    mock_get.return_value = _mock_response({"type": "FeatureCollection", "features": []})
+
+    arcgis_public.fetch_geojson_features_in_bbox(
+        "https://example.com/FeatureServer/0", (-111.61, -111.59, 40.70, 40.71),
+    )
+
+    args, kwargs = mock_get.call_args
+    assert args[0] == "https://example.com/FeatureServer/0/query"
+    params = kwargs["params"]
+    assert params["geometry"] == "-111.61,40.7,-111.59,40.71"
+    assert params["geometryType"] == "esriGeometryEnvelope"
+    assert params["inSR"] == 4326
+    assert params["spatialRel"] == "esriSpatialRelIntersects"
+    assert params["returnGeometry"] == "true"
+    assert params["outSR"] == 4326
+    assert params["resultRecordCount"] == 2000
+    assert params["f"] == "geojson"
+    assert kwargs["timeout"] == 30

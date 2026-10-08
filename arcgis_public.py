@@ -74,6 +74,35 @@ class ImageryFetchError(RuntimeError):
         self.status_code = status_code
 
 
+def fetch_geojson_features_in_bbox(layer_url, bbox, out_fields="*", result_record_count=2000):
+    """Query a layer for features intersecting bbox=(left, right, bottom, top) in
+    degrees (WGS84) and return them as GeoJSON features, the shape the geometry
+    module works with (e.g. building footprints around a parcel). Raises if the
+    server truncated the result, so callers never silently pick from a partial set."""
+    left, right, bottom, top = bbox
+    response = requests.get(
+        f"{layer_url}/query",
+        params={
+            "geometry": f"{left},{bottom},{right},{top}",
+            "geometryType": "esriGeometryEnvelope",
+            "inSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects",
+            "outFields": out_fields,
+            "returnGeometry": "true",
+            "outSR": 4326,
+            "resultRecordCount": result_record_count,
+            "f": "geojson",
+        },
+        timeout=30,
+    )
+    data = response.json()
+    if "features" not in data:
+        raise RuntimeError(f"GeoJSON layer query failed: {data}")
+    if data.get("properties", {}).get("exceededTransferLimit"):
+        raise RuntimeError(f"GeoJSON layer query exceeded {result_record_count} records")
+    return data["features"]
+
+
 def fetch_world_imagery_crop(layer_url, bbox, size=150):
     """Fetch a top-down aerial image crop for bbox=(left, right, bottom, top) in degrees
     (WGS84) from Esri's public World Imagery service. No API key required.
