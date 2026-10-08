@@ -18,6 +18,7 @@ import locations_of_concern
 import mapping
 import pdf_export
 import report_builder
+import storage
 import streetview
 from report_builder import (
     METERS_PER_MILE,
@@ -361,7 +362,11 @@ def report_pdf():
 
 def create_app(test_config=None):
     app = Flask(__name__)
-    app.config.from_mapping(SECRET_KEY=config.FLASK_SECRET_KEY, DATABASE=config.DATABASE)
+    app.config.from_mapping(
+        SECRET_KEY=config.FLASK_SECRET_KEY,
+        DATABASE=config.DATABASE,
+        STORAGE_DIR=config.STORAGE_DIR,
+    )
     if test_config:
         app.config.update(test_config)
 
@@ -375,6 +380,10 @@ def create_app(test_config=None):
     app.add_url_rule("/generate-report", view_func=generate_report, methods=["POST"])
     app.add_url_rule("/export-report", view_func=export_report, methods=["POST"])
     app.add_url_rule("/report.pdf", view_func=report_pdf)
+
+    # Report files (maps, photos) under STORAGE_DIR. Unauthenticated until #12.
+    app.add_url_rule("/files/<path:path>", endpoint="files", view_func=storage.serve_file,
+                     merge_slashes=False)
 
     api.init_app(app)
     return app

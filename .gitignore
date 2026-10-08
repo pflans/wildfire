@@ -10,3 +10,4 @@ static/generated/
 export/
 *.db-wal
 *.db-shm
+storage/

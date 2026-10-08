@@ -1,0 +1,401 @@
+"""Reports: filtered list, detail with effective values, overrides, versions, audit log, archive."""
+import json
+
+import marshmallow as ma
+from flask import current_app
+
+import db
+import report_builder
+import report_fields
+import storage
+from api.blueprint import Blueprint
+from api.errors import abort
+from api.pagination import ListArgsSchema, offset, page_envelope, page_schema, parse_sort
+
+blp = Blueprint(
+    "reports", __name__, url_prefix="/api/v1/reports",
+    description="Property reports: versions, editable overrides, audit log, archive/restore",
+)
+
+SORT_FIELDS = tuple(db.REPORT_SORT_COLUMNS)
+DEFAULT_SORT = "-updated_at"
+
+
+def _actor():
+    # Hook for #12 (auth): return the signed-in user. The API never trusts a client-sent actor.
+    return None
+
+
+def _db():
+    return current_app.config["DATABASE"]
+
+
+def _split_statuses(raw):
+    return [s.strip() for s in raw.split(",")]
+
+
+def _not_found(report_id):
+    abort(404, f"Report {report_id} not found.")
+
+
+# --- Schemas ---------------------------------------------------------------------------------
+
+class ReportSummarySchema(ma.Schema):
+    id = ma.fields.Integer(required=True)
+    objectid = ma.fields.Integer(required=True)
+    address = ma.fields.Raw(allow_none=True)
+    parcel_id = ma.fields.Raw(allow_none=True)
+    building_id = ma.fields.Raw(allow_none=True)
+    batch_id = ma.fields.Integer(allow_none=True)
+    profile = ma.fields.String(required=True, metadata={"description": "Effective profile"})
+    status = ma.fields.String(required=True)
+    current_version = ma.fields.Integer(allow_none=True)
+    generated_at = ma.fields.String(allow_none=True, metadata={"description": "Latest version's generation time"})
+    risk_rate = ma.fields.Raw(allow_none=True, metadata={"description": "Effective (override wins)"})
+    total_score = ma.fields.Float(allow_none=True, metadata={"description": "Effective sum of the score components"})
+    override_count = ma.fields.Integer(required=True)
+    created_at = ma.fields.String(required=True)
+    updated_at = ma.fields.String(required=True)
+
+
+class ReportVersionSummarySchema(ma.Schema):
+    version = ma.fields.Integer(required=True)
+    generated_at = ma.fields.String(allow_none=True)
+    created_at = ma.fields.String(required=True)
+    created_by = ma.fields.String(allow_none=True)
+    storage_path = ma.fields.String(allow_none=True)
+
+
+class AssetsSchema(ma.Schema):
+    map_image = ma.fields.String(allow_none=True)
+    streetview_image = ma.fields.String(allow_none=True)
+
+
+class ReportVersionSchema(ReportVersionSummarySchema):
+    report_id = ma.fields.Integer(required=True)
+    parcel_acres = ma.fields.Float(allow_none=True)
+    building_sqft = ma.fields.Float(allow_none=True)
+    map_image_path = ma.fields.String(allow_none=True)
+    streetview_image_path = ma.fields.String(allow_none=True)
+    streetview_status = ma.fields.String(allow_none=True)
+    in_wui_zone = ma.fields.Boolean(allow_none=True)
+    fire_station_distance_mi = ma.fields.Float(allow_none=True)
+    fire_station_name = ma.fields.String(allow_none=True)
+    historical_fires = ma.fields.List(ma.fields.Raw(), required=True)
+    site_slope_building_deg = ma.fields.Float(allow_none=True)
+    site_slope_parcel_deg = ma.fields.Float(allow_none=True)
+    locations_of_concern = ma.fields.List(ma.fields.Dict(), required=True)
+    source_attributes = ma.fields.Dict(allow_none=True)
+    assets = ma.fields.Nested(AssetsSchema, required=True)
+
+
+class FieldValueSchema(ma.Schema):
+    label = ma.fields.String(required=True)
+    origin = ma.fields.String(required=True)
+    kind = ma.fields.String(required=True)
+    source = ma.fields.Raw(allow_none=True)
+    override = ma.fields.Raw(allow_none=True)
+    value = ma.fields.Raw(allow_none=True)
+    overridden = ma.fields.Boolean(required=True)
+
+
+class OverrideSchema(ma.Schema):
+    field = ma.fields.String(required=True)
+    value = ma.fields.Raw(allow_none=True)
+    created_by = ma.fields.String(allow_none=True)
+    created_at = ma.fields.String(required=True)
+    updated_at = ma.fields.String(required=True)
+
+
+class ReportDetailSchema(ReportSummarySchema):
+    version_count = ma.fields.Integer(required=True)
+    version = ma.fields.Nested(ReportVersionSchema, allow_none=True)
+    fields = ma.fields.Dict(
+        keys=ma.fields.String(), values=ma.fields.Nested(FieldValueSchema), required=True,
+        metadata={"description": "Every editable field by name, in display order"},
+    )
+    overrides = ma.fields.List(ma.fields.Nested(OverrideSchema), required=True)
+
+
+class AuditEventSchema(ma.Schema):
+    id = ma.fields.Integer(required=True)
+    occurred_at = ma.fields.String(required=True)
+    actor = ma.fields.String(allow_none=True)
+    action = ma.fields.String(required=True)
+    entity_type = ma.fields.String(required=True)
+    entity_id = ma.fields.Integer(allow_none=True)
+    report_id = ma.fields.Integer(allow_none=True)
+    batch_id = ma.fields.Integer(allow_none=True)
+    details = ma.fields.Dict(allow_none=True)
+
+
+class ReportListArgsSchema(ListArgsSchema):
+    q = ma.fields.String(metadata={"description": "Case-insensitive substring of address, parcel ID, or building ID"})
+    status = ma.fields.String(metadata={
+        "description": f"Comma-separated statuses ({', '.join(db.STATUSES)}). Default: all except archived",
+    })
+    batch_id = ma.fields.Integer()
+    risk_rate = ma.fields.String(metadata={"description": "Case-insensitive match on the effective rating"})
+    total_score_min = ma.fields.Float(metadata={"description": "Inclusive"})
+    total_score_max = ma.fields.Float(metadata={"description": "Inclusive"})
+    generated_from = ma.fields.Date(metadata={"description": "Inclusive, UTC date of the latest version"})
+    generated_to = ma.fields.Date(metadata={"description": "Inclusive, UTC date of the latest version"})
+    sort = ma.fields.String(
+        load_default=None,
+        metadata={"description": f"Comma-separated, '-' for descending. Fields: {', '.join(SORT_FIELDS)}. "
+                                 f"Default: {DEFAULT_SORT}. NULLs sort first ascending, last descending"},
+    )
+
+    @ma.validates("status")
+    def _check_status(self, value, **kwargs):
+        bad = [s for s in _split_statuses(value) if s not in db.STATUSES]
+        if bad:
+            raise ma.ValidationError(
+                f"Unknown status {', '.join(repr(s) for s in bad)}. Allowed: {', '.join(db.STATUSES)}."
+            )
+
+    @ma.validates_schema
+    def _check_ranges(self, data, **kwargs):
+        lo, hi = data.get("total_score_min"), data.get("total_score_max")
+        if lo is not None and hi is not None and lo > hi:
+            raise ma.ValidationError("total_score_min must not exceed total_score_max.", "total_score_min")
+        start, end = data.get("generated_from"), data.get("generated_to")
+        if start is not None and end is not None and start > end:
+            raise ma.ValidationError("generated_from must not be after generated_to.", "generated_from")
+
+
+class _VersionListArgsSchema(ListArgsSchema):
+    sort = ma.fields.String(
+        load_default=None,
+        metadata={"description": "Field: version; '-' for descending. Default: -version"},
+    )
+
+
+class _AuditListArgsSchema(ListArgsSchema):
+    sort = ma.fields.String(
+        load_default=None,
+        metadata={"description": "Field: id; '-' for descending. Default: -id (newest first)"},
+    )
+
+
+class UpdateReportSchema(ma.Schema):
+    overrides = ma.fields.Dict(
+        keys=ma.fields.String(), values=ma.fields.Raw(allow_none=True), required=True,
+        metadata={"description": "Field name to new value; null clears that override. "
+                                 f"Fields: {', '.join(report_fields.FIELDS)}"},
+    )
+
+
+# --- Serialization helpers --------------------------------------------------------------------
+
+def _version_summary(row):
+    return {k: row[k] for k in ReportVersionSummarySchema().fields}
+
+
+def _version_body(row):
+    body = {k: row[k] for k in ReportVersionSummarySchema().fields}
+    for col in (
+        "report_id", "parcel_acres", "building_sqft", "map_image_path", "streetview_image_path",
+        "streetview_status", "fire_station_distance_mi", "fire_station_name",
+        "site_slope_building_deg", "site_slope_parcel_deg",
+    ):
+        body[col] = row[col]
+    body["in_wui_zone"] = None if row["in_wui_zone"] is None else bool(row["in_wui_zone"])
+    body["historical_fires"] = json.loads(row["historical_fires_json"] or "[]")
+    body["locations_of_concern"] = storage.version_locations(row)
+    body["source_attributes"] = (
+        json.loads(row["source_attributes_json"]) if row["source_attributes_json"] else None
+    )
+    body["assets"] = storage.version_assets(row)
+    return body
+
+
+def _source_attrs(summary, version_row):
+    """Latest version's snapshot, else the live feature attributes, else {}."""
+    if version_row is not None and version_row["source_attributes_json"]:
+        return json.loads(version_row["source_attributes_json"])
+    features = db.list_features(_db(), summary["objectid"])
+    return json.loads(features[0]["attributes"]) if features else {}
+
+
+def _detail(report_id):
+    path = _db()
+    summary = db.get_report_summary(path, report_id)
+    if summary is None:
+        _not_found(report_id)
+    version_row = (
+        db.get_version(path, report_id, summary["current_version"])
+        if summary["current_version"] is not None else None
+    )
+    source_attrs = _source_attrs(summary, version_row)
+    overrides = {r["field"]: r for r in db.list_overrides(path, report_id)}
+
+    effective_attrs = dict(source_attrs)
+    fields = {}
+    for name, spec in report_fields.FIELDS.items():
+        source = report_fields.source_value(spec, version_row, source_attrs)
+        row = overrides.get(name)
+        override = json.loads(row["value_json"]) if row else None
+        value = override if row else source
+        if row and spec.origin == "attributes":
+            effective_attrs[name] = override
+        fields[name] = {
+            "label": spec.label, "origin": spec.origin, "kind": spec.kind,
+            "source": source, "override": override, "value": value, "overridden": row is not None,
+        }
+
+    body = dict(summary)
+    body["risk_rate"] = effective_attrs.get("risk_rate")
+    body["total_score"] = report_builder._total_score(effective_attrs)
+    body["version"] = _version_body(version_row) if version_row is not None else None
+    body["fields"] = fields
+    body["overrides"] = [
+        {
+            "field": r["field"], "value": json.loads(r["value_json"]), "created_by": r["created_by"],
+            "created_at": r["created_at"], "updated_at": r["updated_at"],
+        }
+        for r in overrides.values()
+    ]
+    return body
+
+
+def _require_report(report_id):
+    if db.get_report_summary(_db(), report_id) is None:
+        _not_found(report_id)
+
+
+def _single_sort(raw, field, default):
+    (name, desc), = parse_sort(raw, (field,), default)
+    return desc
+
+
+def _conflict(exc):
+    abort(409, str(exc))
+
+
+# --- Endpoints --------------------------------------------------------------------------------
+
+@blp.route("")
+@blp.doc(operationId="listReports")
+@blp.arguments(ReportListArgsSchema, location="query")
+@blp.response(200, page_schema(ReportSummarySchema))
+def list_reports(args):
+    sort = parse_sort(args["sort"], SORT_FIELDS, DEFAULT_SORT)
+    statuses = _split_statuses(args["status"]) if args.get("status") else None
+    rows, total = db.list_reports_page(
+        _db(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
+        risk_rate=args.get("risk_rate"), total_score_min=args.get("total_score_min"),
+        total_score_max=args.get("total_score_max"), generated_from=args.get("generated_from"),
+        generated_to=args.get("generated_to"), sort=sort, limit=args["per_page"],
+        offset=offset(args),
+    )
+    return page_envelope([dict(r) for r in rows], args, total)
+
+
+@blp.route("/<int:report_id>", methods=["GET"])
+@blp.doc(operationId="getReport")
+@blp.response(200, ReportDetailSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def get_report(report_id):
+    return _detail(report_id)
+
+
+@blp.route("/<int:report_id>", methods=["PATCH"])
+@blp.doc(operationId="updateReport")
+@blp.arguments(UpdateReportSchema, location="json")
+@blp.response(200, ReportDetailSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description="The report is archived")
+def update_report(body, report_id):
+    changes, errors = {}, {}
+    for name, value in body["overrides"].items():
+        try:
+            # null clears the override; the name must still be a known field.
+            changes[name] = None if value is None and name in report_fields.FIELDS \
+                else report_fields.validate(name, value)
+        except ma.ValidationError as exc:
+            errors[name] = exc.messages
+    if errors:
+        abort(422, details={"json": {"overrides": errors}})
+    try:
+        db.apply_overrides(_db(), report_id, changes, actor=_actor())
+    except db.NotFoundError:
+        _not_found(report_id)
+    except db.ConflictError as exc:
+        _conflict(exc)
+    return _detail(report_id)
+
+
+@blp.route("/<int:report_id>", methods=["DELETE"])
+@blp.doc(operationId="archiveReport", description="Soft delete. Idempotent.")
+@blp.response(200, ReportDetailSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description="The report is queued or generating")
+def archive_report(report_id):
+    try:
+        db.archive_report(_db(), report_id, actor=_actor())
+    except db.NotFoundError:
+        _not_found(report_id)
+    except db.ConflictError as exc:
+        _conflict(exc)
+    return _detail(report_id)
+
+
+@blp.route("/<int:report_id>/restore", methods=["POST"])
+@blp.doc(operationId="restoreReport")
+@blp.response(200, ReportDetailSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description="The report is not archived")
+def restore_report(report_id):
+    try:
+        db.restore_report(_db(), report_id, actor=_actor())
+    except db.NotFoundError:
+        _not_found(report_id)
+    except db.ConflictError as exc:
+        _conflict(exc)
+    return _detail(report_id)
+
+
+@blp.route("/<int:report_id>/versions")
+@blp.doc(operationId="listReportVersions")
+@blp.arguments(_VersionListArgsSchema, location="query")
+@blp.response(200, page_schema(ReportVersionSummarySchema))
+@blp.alt_response(404, response="NOT_FOUND")
+def list_report_versions(args, report_id):
+    _require_report(report_id)
+    desc = _single_sort(args["sort"], "version", "-version")
+    rows, total = db.list_versions_page(
+        _db(), report_id, descending=desc, limit=args["per_page"], offset=offset(args),
+    )
+    return page_envelope([_version_summary(r) for r in rows], args, total)
+
+
+@blp.route("/<int:report_id>/versions/<int:version>")
+@blp.doc(operationId="getReportVersion")
+@blp.response(200, ReportVersionSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def get_report_version(report_id, version):
+    _require_report(report_id)
+    row = db.get_version(_db(), report_id, version)
+    if row is None:
+        abort(404, f"Report {report_id} has no version {version}.")
+    return _version_body(row)
+
+
+@blp.route("/<int:report_id>/audit-events")
+@blp.doc(operationId="listReportAuditEvents")
+@blp.arguments(_AuditListArgsSchema, location="query")
+@blp.response(200, page_schema(AuditEventSchema))
+@blp.alt_response(404, response="NOT_FOUND")
+def list_report_audit_events(args, report_id):
+    _require_report(report_id)
+    desc = _single_sort(args["sort"], "id", "-id")
+    rows, total = db.list_audit_events_page(
+        _db(), report_id, descending=desc, limit=args["per_page"], offset=offset(args),
+    )
+    items = []
+    for r in rows:
+        item = {k: r[k] for k in AuditEventSchema().fields if k != "details"}
+        item["details"] = json.loads(r["details_json"]) if r["details_json"] else None
+        items.append(item)
+    return page_envelope(items, args, total)

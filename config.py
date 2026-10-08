@@ -11,6 +11,7 @@ ARCGIS_CLIENT_SECRET = os.environ["ARCGIS_CLIENT_SECRET"]
 ARCGIS_FEATURE_LAYER_URL = os.environ["ARCGIS_FEATURE_LAYER_URL"]
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
 DATABASE = os.environ.get("DATABASE", "wildfire.db")
+STORAGE_DIR = os.environ.get("STORAGE_DIR", "storage")
 
 AZURE_MAPS_KEY = os.environ["AZURE_MAPS_KEY"]
 GOOGLE_MAPS_KEY = os.environ["GOOGLE_MAPS_KEY"]
