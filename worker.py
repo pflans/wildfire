@@ -87,7 +87,8 @@ class _Heartbeat:
 
     def stop(self):
         self._stop.set()
-        self._thread.join(timeout=5)
+        if self._thread.ident is not None:  # never started when the job type is unknown
+            self._thread.join(timeout=5)
 
     def _run(self):
         while not self._stop.wait(self.interval_s):

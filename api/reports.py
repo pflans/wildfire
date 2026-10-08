@@ -187,9 +187,18 @@ class UpdateReportSchema(ma.Schema):
     )
 
 
+class StrictBoolean(ma.fields.Boolean):
+    """Accept only JSON true/false; `1 == True` would otherwise slip through."""
+
+    def _deserialize(self, value, attr, data, **kwargs):
+        if not isinstance(value, bool):
+            raise self.make_error("invalid", input=value)
+        return value
+
+
 class RegenerateSchema(ma.Schema):
-    resync = ma.fields.Boolean(
-        truthy={True}, falsy={False}, load_default=False,
+    resync = StrictBoolean(
+        load_default=False,
         metadata={"description": "Re-fetch the property's ArcGIS attributes first "
                                  "(default profile only)"},
     )
