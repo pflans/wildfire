@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from flask import Flask, flash, redirect, render_template, send_file, url_for
 
+import api
 import arcgis_client
 import arcgis_public
 import config
@@ -30,10 +31,6 @@ from report_builder import (
     _location_of_concern_rows,
 )
 
-app = Flask(__name__)
-app.secret_key = config.FLASK_SECRET_KEY
-db.init_db(config.DATABASE)
-
 MAX_RECORDS_PER_SYNC = 1
 SYNC_WHERE_CLAUSE = "UTAddPtID='PARK CITY | 205 LOWER EVERGREEN DR'"
 DISPLAY_OBJECTID = 54023
@@ -42,11 +39,8 @@ GENERATED_DIR = "static/generated"
 MAP_IMAGE_FILENAME = "map.png"
 STREETVIEW_IMAGE_FILENAME = "streetview.jpg"
 
-os.makedirs(GENERATED_DIR, exist_ok=True)
-
 EXPORT_DIR = "export"
 EXPORT_PDF_FILENAME = "report.pdf"
-os.makedirs(EXPORT_DIR, exist_ok=True)
 
 
 def _generated_file_path(filename):
@@ -184,7 +178,6 @@ def _build_page_context():
     }
 
 
-@app.route("/")
 def index():
     return render_template(
         "index.html",
@@ -194,7 +187,6 @@ def index():
     )
 
 
-@app.route("/sync", methods=["POST"])
 def sync():
     try:
         token = arcgis_client.get_access_token(
@@ -216,7 +208,6 @@ def sync():
     return redirect(url_for("index"))
 
 
-@app.route("/generate-report", methods=["POST"])
 def generate_report():
     os.makedirs(GENERATED_DIR, exist_ok=True)
 
@@ -321,7 +312,6 @@ def _write_export(context, export_dir):
     return html_path
 
 
-@app.route("/export-report", methods=["POST"])
 def export_report():
     os.makedirs(EXPORT_DIR, exist_ok=True)
 
@@ -344,7 +334,6 @@ def export_report():
     return redirect(url_for("index"))
 
 
-@app.route("/report.pdf")
 def report_pdf():
     context = _build_page_context()
     if context["report"] is None:
@@ -368,6 +357,31 @@ def report_pdf():
         as_attachment=True,
         download_name=f"wildfire-report-{DISPLAY_OBJECTID}.pdf",
     )
+
+
+def create_app(test_config=None):
+    app = Flask(__name__)
+    app.config.from_mapping(SECRET_KEY=config.FLASK_SECRET_KEY, DATABASE=config.DATABASE)
+    if test_config:
+        app.config.update(test_config)
+
+    db.init_db(app.config["DATABASE"])
+    os.makedirs(GENERATED_DIR, exist_ok=True)
+    os.makedirs(EXPORT_DIR, exist_ok=True)
+
+    # Legacy single-property page. Endpoint names match the view names, so url_for('sync') etc. still work.
+    app.add_url_rule("/", view_func=index)
+    app.add_url_rule("/sync", view_func=sync, methods=["POST"])
+    app.add_url_rule("/generate-report", view_func=generate_report, methods=["POST"])
+    app.add_url_rule("/export-report", view_func=export_report, methods=["POST"])
+    app.add_url_rule("/report.pdf", view_func=report_pdf)
+
+    api.init_app(app)
+    return app
+
+
+# Module-level instance for `python app.py`, `from app import app` in scripts/, and tests.
+app = create_app()
 
 
 if __name__ == "__main__":

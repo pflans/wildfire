@@ -59,6 +59,22 @@ Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK
 
 The dev server listens on all interfaces (`FLASK_RUN_HOST=0.0.0.0` in `.flaskenv`), so when it runs inside a Docker container you can reach it from other machines at `http://<docker-host-ip>:5050/`, provided the container publishes port 5050 (e.g. `-p 5050:5050`). Debug mode exposes the Werkzeug debugger, so keep this port on a trusted LAN only — never forward it to the internet.
 
+## JSON API
+
+The report management app's API is mounted at `/api/v1` (package `api/`, registered by `create_app()` in `app.py`). With the server running:
+
+- Interactive docs (Swagger UI): `http://127.0.0.1:5050/api/v1/docs`
+- OpenAPI document: `http://127.0.0.1:5050/api/v1/openapi.json`
+- Health check: `GET /api/v1/health` returns 200 with `{"status": "ok", ...}`, or 503 with `"status": "error"` when the database is unusable.
+
+Conventions every endpoint follows (`/api/v1/properties` is the reference example):
+
+- **Errors** are always JSON: `{"error": {"code": "not_found", "message": "...", "details": {...}}}`. `code` is stable (`bad_request`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `internal_error`, ...); `details` is optional. Raise them with `api.errors.abort(status, message, code=None, details=None)`.
+- **Validation:** query strings and bodies are marshmallow schemas declared with `@blp.arguments(...)` on an `api.blueprint.Blueprint`. Unknown query parameters are rejected. Failures are 422 `validation_error` with `details` keyed by location, then field.
+- **Lists** take `page` (default 1), `per_page` (default 25, max 100), `sort` (comma-separated, `-` for descending, e.g. `sort=-synced_at,address`), and per-endpoint filters such as `q`. They return `{"data": [...], "meta": {"page", "per_page", "total", "total_pages"}}`. Helpers are in `api/pagination.py`.
+- **OpenAPI:** give every operation an explicit camelCase `operationId` with `@blp.doc(operationId=...)`; the frontend's typed client is generated from the spec.
+- **CORS:** none. The frontend is served from the same origin as the API.
+
 ## Tests
 
 ```bash

@@ -118,6 +118,63 @@ def list_features(db_path, objectid=None):
     return rows
 
 
+_FEATURE_ADDRESS_SQL = "json_extract(attributes, '$.UTAddPtID')"
+FEATURE_SORT_COLUMNS = {
+    "objectid": "objectid",
+    "address": _FEATURE_ADDRESS_SQL,
+    "synced_at": "synced_at",
+}
+
+
+def list_features_page(db_path, q=None, sort=(("objectid", False),), limit=25, offset=0):
+    """One page of features plus the total match count.
+
+    `sort` is a sequence of (field, descending) with fields from FEATURE_SORT_COLUMNS;
+    objectid is always the final tiebreaker so pages are stable.
+    """
+    where, params = "", []
+    if q:
+        where = f" WHERE {_FEATURE_ADDRESS_SQL} LIKE ? ESCAPE '\\'"
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        params.append(f"%{escaped}%")
+    order = [
+        f"{FEATURE_SORT_COLUMNS[field]} {'DESC' if desc else 'ASC'}" for field, desc in sort
+    ]
+    if not any(field == "objectid" for field, _ in sort):
+        order.append("objectid ASC")
+    conn = get_connection(db_path)
+    try:
+        total = conn.execute(f"SELECT COUNT(*) FROM features{where}", params).fetchone()[0]
+        rows = conn.execute(
+            f"SELECT objectid, {_FEATURE_ADDRESS_SQL} AS address, lat, lon, synced_at "
+            f"FROM features{where} ORDER BY {', '.join(order)} LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        ).fetchall()
+    finally:
+        conn.close()
+    return rows, total
+
+
+def get_feature_summary(db_path, objectid):
+    conn = get_connection(db_path)
+    try:
+        return conn.execute(
+            f"SELECT objectid, {_FEATURE_ADDRESS_SQL} AS address, lat, lon, synced_at "
+            "FROM features WHERE objectid = ?",
+            (objectid,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def schema_version(db_path):
+    conn = get_connection(db_path)
+    try:
+        return conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+    finally:
+        conn.close()
+
+
 def _check_profile(profile):
     if profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}; expected one of {PROFILES}")

@@ -80,6 +80,56 @@ def test_list_features_filters_by_objectid(db_path):
     assert [r["objectid"] for r in rows] == [2]
 
 
+def _seed_addresses(db_path):
+    db.upsert_features(db_path, "OBJECTID", [
+        {"attributes": {"OBJECTID": 1, "UTAddPtID": "B ST"}, "geometry": {"x": 1.0, "y": 2.0}},
+        {"attributes": {"OBJECTID": 2, "UTAddPtID": "A ST"}, "geometry": {"x": 1.0, "y": 2.0}},
+        {"attributes": {"OBJECTID": 3, "UTAddPtID": "100% B_ST"}, "geometry": {"x": 1.0, "y": 2.0}},
+        {"attributes": {"OBJECTID": 4}, "geometry": {"x": 1.0, "y": 2.0}},
+    ], "2026-08-14T00:00:00")
+
+
+def test_list_features_page_returns_page_and_total(db_path):
+    _seed_addresses(db_path)
+
+    rows, total = db.list_features_page(db_path, limit=2, offset=2)
+
+    assert total == 4
+    assert [r["objectid"] for r in rows] == [3, 4]
+    assert rows[0]["address"] == "100% B_ST"
+    assert rows[1]["address"] is None
+
+
+def test_list_features_page_sorts_with_objectid_tiebreaker(db_path):
+    _seed_addresses(db_path)
+
+    rows, _ = db.list_features_page(db_path, sort=[("synced_at", True)])
+    by_address, _ = db.list_features_page(db_path, sort=[("address", False)])
+
+    assert [r["objectid"] for r in rows] == [1, 2, 3, 4]
+    assert [r["objectid"] for r in by_address] == [4, 3, 2, 1]
+
+
+def test_list_features_page_q_escapes_like_wildcards(db_path):
+    _seed_addresses(db_path)
+
+    assert [r["objectid"] for r in db.list_features_page(db_path, q="b_st")[0]] == [3]
+    assert [r["objectid"] for r in db.list_features_page(db_path, q="0%")[0]] == [3]
+    rows, total = db.list_features_page(db_path, q="b st")
+    assert ([r["objectid"] for r in rows], total) == ([1], 1)
+
+
+def test_get_feature_summary(db_path):
+    _seed_addresses(db_path)
+
+    assert dict(db.get_feature_summary(db_path, 2))["address"] == "A ST"
+    assert db.get_feature_summary(db_path, 99) is None
+
+
+def test_schema_version_is_latest_migration(db_path):
+    assert db.schema_version(db_path) == max(v for v, _, _ in db.migrations.MIGRATIONS)
+
+
 def test_get_report_returns_none_when_no_report(db_path):
     assert db.get_report(db_path, 54023) is None
 
