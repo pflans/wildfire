@@ -1,9 +1,11 @@
+import io
 import json
 import os
 import shutil
+import tempfile
 from datetime import datetime, timezone
 
-from flask import Flask, flash, redirect, render_template, url_for
+from flask import Flask, flash, redirect, render_template, send_file, url_for
 
 import api
 import arcgis_client
@@ -14,6 +16,7 @@ import elevation
 import geometry
 import locations_of_concern
 import mapping
+import pdf_export
 import report_builder
 import streetview
 from report_builder import (
@@ -37,6 +40,7 @@ MAP_IMAGE_FILENAME = "map.png"
 STREETVIEW_IMAGE_FILENAME = "streetview.jpg"
 
 EXPORT_DIR = "export"
+EXPORT_PDF_FILENAME = "report.pdf"
 
 
 def _generated_file_path(filename):
@@ -47,8 +51,8 @@ def _static_relative_path(filename):
     return f"generated/{filename}"
 
 
-def _export_image_path(filename):
-    return os.path.join(EXPORT_DIR, "images", filename)
+def _export_image_path(export_dir, filename):
+    return os.path.join(export_dir, "images", filename)
 
 
 def _report_asset_urls(is_export):
@@ -60,14 +64,14 @@ def _report_asset_urls(is_export):
     }
 
 
-def _copy_report_images(report):
+def _copy_report_images(report, export_dir):
     export_report = dict(report)
-    os.makedirs(os.path.join(EXPORT_DIR, "images"), exist_ok=True)
+    os.makedirs(os.path.join(export_dir, "images"), exist_ok=True)
     for url_key, filename in (
         ("map_image_url", MAP_IMAGE_FILENAME),
         ("streetview_image_url", STREETVIEW_IMAGE_FILENAME),
     ):
-        dest = _export_image_path(filename)
+        dest = _export_image_path(export_dir, filename)
         if report[url_key]:
             shutil.copyfile(_generated_file_path(filename), dest)
             export_report[url_key] = f"images/{filename}"
@@ -75,10 +79,10 @@ def _copy_report_images(report):
             export_report[url_key] = None
             if os.path.exists(dest):
                 os.remove(dest)
-    locations_of_concern.remove_old_photos(os.path.join(EXPORT_DIR, "images"))
+    locations_of_concern.remove_old_photos(os.path.join(export_dir, "images"))
     for location in report.get("locations_of_concern") or []:
         for filename in location["photos"]:
-            shutil.copyfile(_generated_file_path(filename), _export_image_path(filename))
+            shutil.copyfile(_generated_file_path(filename), _export_image_path(export_dir, filename))
     return export_report
 
 
@@ -288,17 +292,10 @@ def generate_report():
     return redirect(url_for("index"))
 
 
-def export_report():
-    os.makedirs(EXPORT_DIR, exist_ok=True)
-
-    context = _build_page_context()
-    if context["report"] is None:
-        flash("Generate a report first.")
-        return redirect(url_for("index"))
-
-    export_report_view = _copy_report_images(context["report"])
-    os.makedirs(os.path.join(EXPORT_DIR, "images"), exist_ok=True)
-    report_builder.copy_report_assets(os.path.join(EXPORT_DIR, "images"))
+def _write_export(context, export_dir):
+    """Write a standalone index.html plus its images/ into export_dir; return the HTML path."""
+    export_report_view = _copy_report_images(context["report"], export_dir)
+    report_builder.copy_report_assets(os.path.join(export_dir, "images"))
     html = render_template(
         "index.html",
         is_export=True,
@@ -309,11 +306,57 @@ def export_report():
             "location_of_concern_rows": _location_of_concern_rows(export_report_view),
         },
     )
-    with open(os.path.join(EXPORT_DIR, "index.html"), "w", encoding="utf-8") as f:
+    html_path = os.path.join(export_dir, "index.html")
+    with open(html_path, "w", encoding="utf-8") as f:
         f.write(html)
+    return html_path
 
-    flash(f"Exported report to {EXPORT_DIR}/")
+
+def export_report():
+    os.makedirs(EXPORT_DIR, exist_ok=True)
+
+    context = _build_page_context()
+    if context["report"] is None:
+        flash("Generate a report first.")
+        return redirect(url_for("index"))
+
+    html_path = _write_export(context, EXPORT_DIR)
+    pdf_path = os.path.join(EXPORT_DIR, EXPORT_PDF_FILENAME)
+    try:
+        pdf_export.html_file_to_pdf(html_path, pdf_path)
+    except Exception as exc:
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+        flash(f"Exported report to {EXPORT_DIR}/ (PDF failed: {exc})")
+        return redirect(url_for("index"))
+
+    flash(f"Exported report and PDF to {EXPORT_DIR}/")
     return redirect(url_for("index"))
+
+
+def report_pdf():
+    context = _build_page_context()
+    if context["report"] is None:
+        flash("Generate a report first.")
+        return redirect(url_for("index"))
+
+    with tempfile.TemporaryDirectory() as export_dir:
+        html_path = _write_export(context, export_dir)
+        pdf_path = os.path.join(export_dir, EXPORT_PDF_FILENAME)
+        try:
+            pdf_export.html_file_to_pdf(html_path, pdf_path)
+        except Exception as exc:
+            flash(f"PDF failed: {exc}")
+            return redirect(url_for("index"))
+        with open(pdf_path, "rb") as f:
+            pdf_bytes = f.read()
+
+    return send_file(
+        io.BytesIO(pdf_bytes),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=f"wildfire-report-{DISPLAY_OBJECTID}.pdf",
+    )
 
 
 def create_app(test_config=None):
@@ -331,6 +374,7 @@ def create_app(test_config=None):
     app.add_url_rule("/sync", view_func=sync, methods=["POST"])
     app.add_url_rule("/generate-report", view_func=generate_report, methods=["POST"])
     app.add_url_rule("/export-report", view_func=export_report, methods=["POST"])
+    app.add_url_rule("/report.pdf", view_func=report_pdf)
 
     api.init_app(app)
     return app

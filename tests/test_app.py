@@ -18,6 +18,20 @@ def no_locations_of_concern(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def fake_pdf_export(monkeypatch):
+    """Skip headless Chromium in app tests; record each print and write a stub PDF."""
+    printed = []
+
+    def html_file_to_pdf(html_path, pdf_path):
+        printed.append(open(html_path, encoding="utf-8").read())
+        with open(pdf_path, "wb") as f:
+            f.write(b"%PDF-fake")
+
+    monkeypatch.setattr(app_module.pdf_export, "html_file_to_pdf", html_file_to_pdf)
+    return printed
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     db_path = str(tmp_path / "app_test.db")
@@ -1340,7 +1354,7 @@ def test_export_report_omits_action_buttons(mock_geometry, mock_mapping, mock_el
     assert "Sync Now" not in exported
     assert "Generate Report" not in exported
     assert "Export Report" not in exported
-    assert "Export to PDF" in exported
+    assert 'href="report.pdf" download' in exported
 
 
 @patch("app.arcgis_public")
@@ -1348,7 +1362,7 @@ def test_export_report_omits_action_buttons(mock_geometry, mock_mapping, mock_el
 @patch("app.elevation")
 @patch("app.mapping")
 @patch("app.geometry")
-def test_index_shows_pdf_export_button_when_report_exists(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
+def test_index_shows_pdf_download_link_when_report_exists(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client):
     _sync_display_record()
     parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = parcel
@@ -1361,8 +1375,8 @@ def test_index_shows_pdf_export_button_when_report_exists(mock_geometry, mock_ma
 
     resp = client.get("/")
 
-    assert b"Export to PDF" in resp.data
-    assert b'onclick="window.print()"' in resp.data
+    assert b'href="/report.pdf">Download PDF</a>' in resp.data
+    assert b"window.print()" not in resp.data
 
 
 @patch("app.arcgis_public")
@@ -1481,7 +1495,7 @@ def test_copy_report_images_does_not_mutate_input_dict(tmp_path, monkeypatch):
         "parcel_acres": 0.56,
     }
 
-    exported = app_module._copy_report_images(report)
+    exported = app_module._copy_report_images(report, app_module.EXPORT_DIR)
 
     assert exported["map_image_url"] == "images/map.png"
     assert report["map_image_url"] == "/static/generated/map.png?t=x"
@@ -1899,3 +1913,67 @@ def test_two_generate_report_posts_create_versions_1_and_2_and_index_shows_versi
     text = client.get("/").get_data(as_text=True)
     assert "7.89 ac" in text
     assert "0.56 ac" not in text
+
+
+def _generate_display_report(client):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    with patch("app.arcgis_public") as mock_arcgis_public, patch("app.streetview") as mock_streetview, \
+            patch("app.elevation"), patch("app.mapping") as mock_mapping, patch("app.geometry") as mock_geometry:
+        mock_geometry.find_containing_feature.return_value = parcel
+        mock_geometry.find_largest_feature_within.return_value = None
+        mock_geometry.acres.return_value = 0.56
+        mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+        mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+        mock_arcgis_public.point_intersects_layer.return_value = True
+        client.post("/generate-report")
+
+
+def test_export_report_writes_pdf_printed_from_exported_html(client, fake_pdf_export):
+    _generate_display_report(client)
+
+    resp = client.post("/export-report", follow_redirects=True)
+
+    assert b"Exported report and PDF" in resp.data
+    with open(os.path.join(app_module.EXPORT_DIR, "report.pdf"), "rb") as f:
+        assert f.read() == b"%PDF-fake"
+    exported = open(os.path.join(app_module.EXPORT_DIR, "index.html"), encoding="utf-8").read()
+    assert fake_pdf_export == [exported]
+
+
+def test_export_report_keeps_html_when_pdf_fails(client, monkeypatch):
+    _generate_display_report(client)
+
+    def failing_pdf(html_path, pdf_path):
+        raise RuntimeError("chromium missing")
+
+    monkeypatch.setattr(app_module.pdf_export, "html_file_to_pdf", failing_pdf)
+
+    resp = client.post("/export-report", follow_redirects=True)
+
+    assert b"PDF failed: chromium missing" in resp.data
+    assert os.path.exists(os.path.join(app_module.EXPORT_DIR, "index.html"))
+    assert not os.path.exists(os.path.join(app_module.EXPORT_DIR, "report.pdf"))
+
+
+def test_report_pdf_downloads_pdf_printed_from_export_html(client, fake_pdf_export):
+    _generate_display_report(client)
+
+    resp = client.get("/report.pdf")
+
+    assert resp.status_code == 200
+    assert resp.mimetype == "application/pdf"
+    assert resp.data == b"%PDF-fake"
+    assert f"wildfire-report-{app_module.DISPLAY_OBJECTID}.pdf" in resp.headers["Content-Disposition"]
+    assert len(fake_pdf_export) == 1
+    assert 'src="images/map.png"' in fake_pdf_export[0]
+    assert "/static/generated" not in fake_pdf_export[0]
+    assert not os.path.exists(os.path.join(app_module.EXPORT_DIR, "index.html"))
+
+
+def test_report_pdf_without_report_redirects_with_flash(client):
+    _sync_display_record()
+
+    resp = client.get("/report.pdf", follow_redirects=True)
+
+    assert b"Generate a report first" in resp.data
