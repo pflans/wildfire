@@ -5,9 +5,18 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 import migrations
+from report_builder import SCORE_COMPONENT_FIELDS
 
 PROFILES = ("default", "eagle_cove")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
+
+class NotFoundError(ValueError):
+    """The report (or other entity) does not exist."""
+
+
+class ConflictError(Exception):
+    """The operation is not allowed in the report's current state."""
+
 
 _DATA_COLS = migrations.DATA_COLUMNS
 _DATA_COLS_SQL = ", ".join(_DATA_COLS)
@@ -221,7 +230,7 @@ def set_report_status(db_path, report_id, status, actor=None):
             "SELECT status, batch_id FROM reports WHERE id = ?", (report_id,)
         ).fetchone()
         if row is None:
-            raise ValueError(f"no report with id {report_id}")
+            raise NotFoundError(f"no report with id {report_id}")
         conn.execute(
             "UPDATE reports SET status = ?, updated_at = ? WHERE id = ?",
             (status, _now(), report_id),
@@ -333,58 +342,148 @@ def get_version(db_path, report_id, version):
         conn.close()
 
 
+def _set_override(conn, report, field, value, actor=None):
+    """Upsert one override inside an open transaction. `report` has id and batch_id."""
+    report_id = report["id"]
+    before = conn.execute(
+        "SELECT value_json FROM report_overrides WHERE report_id = ? AND field = ?",
+        (report_id, field),
+    ).fetchone()
+    now = _now()
+    conn.execute(
+        """
+        INSERT INTO report_overrides
+            (report_id, field, value_json, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(report_id, field) DO UPDATE SET
+            value_json = excluded.value_json,
+            updated_at = excluded.updated_at
+        """,
+        (report_id, field, json.dumps(value), actor, now, now),
+    )
+    _audit(conn, "override.set", "report_override", report_id, report_id=report_id,
+           batch_id=report["batch_id"],
+           details={
+               "field": field,
+               "before": json.loads(before["value_json"]) if before else None,
+               "after": value,
+           }, actor=actor)
+
+
+def _clear_override(conn, report, field, actor=None):
+    """Delete one override inside an open transaction; False when there was none."""
+    report_id = report["id"]
+    row = conn.execute(
+        "SELECT value_json FROM report_overrides WHERE report_id = ? AND field = ?",
+        (report_id, field),
+    ).fetchone()
+    if row is None:
+        return False
+    conn.execute(
+        "DELETE FROM report_overrides WHERE report_id = ? AND field = ?",
+        (report_id, field),
+    )
+    _audit(conn, "override.cleared", "report_override", report_id, report_id=report_id,
+           batch_id=report["batch_id"],
+           details={"field": field, "before": json.loads(row["value_json"])},
+           actor=actor)
+    return True
+
+
+def _get_report_row(conn, report_id):
+    report = conn.execute(
+        "SELECT id, batch_id, status FROM reports WHERE id = ?", (report_id,)
+    ).fetchone()
+    if report is None:
+        raise NotFoundError(f"no report with id {report_id}")
+    return report
+
+
 def set_override(db_path, report_id, field, value, actor=None):
-    value_json = json.dumps(value)
     with _write_txn(db_path) as conn:
-        report = conn.execute(
-            "SELECT batch_id FROM reports WHERE id = ?", (report_id,)
-        ).fetchone()
-        if report is None:
-            raise ValueError(f"no report with id {report_id}")
-        before = conn.execute(
-            "SELECT value_json FROM report_overrides WHERE report_id = ? AND field = ?",
-            (report_id, field),
-        ).fetchone()
-        now = _now()
-        conn.execute(
-            """
-            INSERT INTO report_overrides
-                (report_id, field, value_json, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(report_id, field) DO UPDATE SET
-                value_json = excluded.value_json,
-                updated_at = excluded.updated_at
-            """,
-            (report_id, field, value_json, actor, now, now),
-        )
-        _audit(conn, "override.set", "report_override", report_id, report_id=report_id,
-               batch_id=report["batch_id"],
-               details={
-                   "field": field,
-                   "before": json.loads(before["value_json"]) if before else None,
-                   "after": value,
-               }, actor=actor)
+        _set_override(conn, _get_report_row(conn, report_id), field, value, actor)
 
 
 def clear_override(db_path, report_id, field, actor=None):
     with _write_txn(db_path) as conn:
-        row = conn.execute(
-            "SELECT o.value_json, r.batch_id FROM report_overrides o "
-            "JOIN reports r ON r.id = o.report_id "
-            "WHERE o.report_id = ? AND o.field = ?",
-            (report_id, field),
+        # Same as before: a missing report simply has nothing to clear.
+        report = conn.execute(
+            "SELECT id, batch_id FROM reports WHERE id = ?", (report_id,)
         ).fetchone()
-        if row is None:
+        if report is None:
+            return False
+        return _clear_override(conn, report, field, actor)
+
+
+def apply_overrides(db_path, report_id, changes, actor=None):
+    """Apply {field: value | None} in one transaction; None clears. Returns changed fields.
+
+    Field names and values are not validated here; the API checks them against
+    report_fields first. Identical values and clears of absent overrides are no-ops.
+    """
+    changed = []
+    with _write_txn(db_path) as conn:
+        report = _get_report_row(conn, report_id)
+        if report["status"] == "archived":
+            raise ConflictError(f"Report {report_id} is archived.")
+        for field in sorted(changes):
+            value = changes[field]
+            if value is None:
+                if _clear_override(conn, report, field, actor):
+                    changed.append(field)
+                continue
+            current = conn.execute(
+                "SELECT value_json FROM report_overrides WHERE report_id = ? AND field = ?",
+                (report_id, field),
+            ).fetchone()
+            if current is not None and current["value_json"] == json.dumps(value):
+                continue
+            _set_override(conn, report, field, value, actor)
+            changed.append(field)
+        if changed:
+            conn.execute(
+                "UPDATE reports SET updated_at = ? WHERE id = ?", (_now(), report_id)
+            )
+    return changed
+
+
+def archive_report(db_path, report_id, actor=None):
+    """Soft delete. True if archived now, False if it already was."""
+    with _write_txn(db_path) as conn:
+        report = _get_report_row(conn, report_id)
+        old = report["status"]
+        if old in ("queued", "generating"):
+            raise ConflictError(f"Report {report_id} is {old}; wait for it to finish.")
+        if old == "archived":
             return False
         conn.execute(
-            "DELETE FROM report_overrides WHERE report_id = ? AND field = ?",
-            (report_id, field),
+            "UPDATE reports SET status = 'archived', updated_at = ? WHERE id = ?",
+            (_now(), report_id),
         )
-        _audit(conn, "override.cleared", "report_override", report_id, report_id=report_id,
-               batch_id=row["batch_id"],
-               details={"field": field, "before": json.loads(row["value_json"])},
+        _audit(conn, "report.archived", "report", report_id, report_id=report_id,
+               batch_id=report["batch_id"], details={"from": old, "to": "archived"},
                actor=actor)
         return True
+
+
+def restore_report(db_path, report_id, actor=None):
+    """Un-archive: status becomes 'ready' if the report has a version, else 'draft'."""
+    with _write_txn(db_path) as conn:
+        report = _get_report_row(conn, report_id)
+        if report["status"] != "archived":
+            raise ConflictError(f"Report {report_id} is not archived.")
+        has_version = conn.execute(
+            "SELECT 1 FROM report_versions WHERE report_id = ? LIMIT 1", (report_id,)
+        ).fetchone()
+        new = "ready" if has_version else "draft"
+        conn.execute(
+            "UPDATE reports SET status = ?, updated_at = ? WHERE id = ?",
+            (new, _now(), report_id),
+        )
+        _audit(conn, "report.restored", "report", report_id, report_id=report_id,
+               batch_id=report["batch_id"], details={"from": "archived", "to": new},
+               actor=actor)
+        return new
 
 
 def list_overrides(db_path, report_id):
@@ -409,7 +508,7 @@ def get_effective_profile(db_path, report_id):
     finally:
         conn.close()
     if row is None:
-        raise ValueError(f"no report with id {report_id}")
+        raise NotFoundError(f"no report with id {report_id}")
     return row["rp"] or row["bp"] or "default"
 
 
@@ -428,5 +527,194 @@ def list_audit_events(db_path, report_id=None, batch_id=None):
     conn = get_connection(db_path)
     try:
         return conn.execute(query, params).fetchall()
+    finally:
+        conn.close()
+
+
+def _page_order(sort, columns, tiebreaker):
+    order = [f"{columns[field]} {'DESC' if desc else 'ASC'}" for field, desc in sort]
+    if not any(field == tiebreaker for field, _ in sort):
+        order.append(f"{columns[tiebreaker]} ASC")
+    return ", ".join(order)
+
+
+def list_versions_page(db_path, report_id, *, descending=True, limit=25, offset=0):
+    """One page of a report's versions (all columns) plus the total, ordered by version."""
+    direction = "DESC" if descending else "ASC"
+    conn = get_connection(db_path)
+    try:
+        total = conn.execute(
+            "SELECT COUNT(*) FROM report_versions WHERE report_id = ?", (report_id,)
+        ).fetchone()[0]
+        rows = conn.execute(
+            "SELECT * FROM report_versions WHERE report_id = ? "
+            f"ORDER BY version {direction} LIMIT ? OFFSET ?",
+            (report_id, limit, offset),
+        ).fetchall()
+    finally:
+        conn.close()
+    return rows, total
+
+
+def list_audit_events_page(db_path, report_id, *, descending=True, limit=25, offset=0):
+    """One page of a report's audit events plus the total, ordered by id."""
+    direction = "DESC" if descending else "ASC"
+    conn = get_connection(db_path)
+    try:
+        total = conn.execute(
+            "SELECT COUNT(*) FROM audit_events WHERE report_id = ?", (report_id,)
+        ).fetchone()[0]
+        rows = conn.execute(
+            "SELECT * FROM audit_events WHERE report_id = ? "
+            f"ORDER BY id {direction} LIMIT ? OFFSET ?",
+            (report_id, limit, offset),
+        ).fetchall()
+    finally:
+        conn.close()
+    return rows, total
+
+
+def _eff(field, alias):
+    """SQL for a field's effective value: the override if present, else the source attribute."""
+    return (
+        f"CASE WHEN {alias}.report_id IS NOT NULL THEN json_extract({alias}.value_json, '$') "
+        f"ELSE json_extract(a.attrs, '$.{field}') END"
+    )
+
+
+def _total_score_sql():
+    # Mirrors report_builder._total_score: numeric components only (JSON strings come back
+    # as text and JSON null as NULL, both excluded); NULL when no component is numeric.
+    effs = [_eff(f, f"o_{f}") for f in SCORE_COMPONENT_FIELDS]
+    numeric = [f"typeof({e}) IN ('integer','real')" for e in effs]
+    total = " + ".join(f"(CASE WHEN {n} THEN {e} ELSE 0 END)" for n, e in zip(numeric, effs))
+    return f"CASE WHEN NOT ({' OR '.join(numeric)}) THEN NULL ELSE {total} END"
+
+
+# Field names come from SCORE_COMPONENT_FIELDS, never from a request.
+_OVERRIDE_JOINS = " ".join(
+    f"LEFT JOIN report_overrides o_{f} ON o_{f}.report_id = a.id AND o_{f}.field = '{f}'"
+    for f in (*SCORE_COMPONENT_FIELDS, "risk_rate")
+)
+
+_REPORTS_CTE = """
+WITH latest AS (
+    SELECT v.* FROM report_versions v
+    WHERE v.version = (SELECT MAX(version) FROM report_versions WHERE report_id = v.report_id)
+),
+base AS (
+    SELECT r.id AS id, r.objectid AS objectid, r.batch_id AS batch_id,
+           COALESCE(r.profile, b.profile, 'default') AS profile,
+           r.status AS status, r.created_at AS created_at, r.updated_at AS updated_at,
+           l.version AS current_version, l.generated_at AS generated_at,
+           COALESCE(l.source_attributes_json, f.attributes) AS attrs,
+           (SELECT COUNT(*) FROM report_versions WHERE report_id = r.id) AS version_count,
+           (SELECT COUNT(*) FROM report_overrides WHERE report_id = r.id) AS override_count
+    FROM reports r
+    LEFT JOIN latest l ON l.report_id = r.id
+    LEFT JOIN features f ON f.objectid = r.objectid
+    LEFT JOIN batches b ON b.id = r.batch_id
+)
+"""
+
+_REPORTS_QUERY = (
+    _REPORTS_CTE
+    + "SELECT * FROM ("
+    + "SELECT a.id AS id, a.objectid AS objectid, "
+    "json_extract(a.attrs, '$.UTAddPtID') AS address, "
+    "json_extract(a.attrs, '$.ParcelID') AS parcel_id, "
+    "json_extract(a.attrs, '$.BuildingID') AS building_id, "
+    "a.batch_id AS batch_id, a.profile AS profile, a.status AS status, "
+    "a.current_version AS current_version, a.generated_at AS generated_at, "
+    f"({_eff('risk_rate', 'o_risk_rate')}) AS risk_rate, "
+    f"({_total_score_sql()}) AS total_score, "
+    "a.override_count AS override_count, a.version_count AS version_count, "
+    "a.created_at AS created_at, a.updated_at AS updated_at "
+    f"FROM base a {_OVERRIDE_JOINS}"
+    ") "
+)
+
+REPORT_SORT_COLUMNS = {
+    "id": "id",
+    "address": "address",
+    "status": "status",
+    "updated_at": "updated_at",
+    "generated_at": "generated_at",
+    "total_score": "total_score",
+}
+
+
+def _escape_like(q):
+    return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def list_reports_page(
+    db_path, *, q=None, statuses=None, batch_id=None, risk_rate=None,
+    total_score_min=None, total_score_max=None, generated_from=None, generated_to=None,
+    sort=(("updated_at", True),), limit=25, offset=0,
+):
+    """One page of report summaries (latest version, effective values) plus the total.
+
+    Summaries use the effective risk_rate and total_score (overrides applied). `sort` is a
+    sequence of (field, descending) with fields from REPORT_SORT_COLUMNS; id is the final
+    tiebreaker. NULLs sort first ascending and last descending.
+    """
+    where, params = [], []
+    if q:
+        like = f"%{_escape_like(q)}%"
+        where.append(
+            "(" + " OR ".join(
+                f"CAST({col} AS TEXT) LIKE ? ESCAPE '\\'"
+                for col in ("address", "parcel_id", "building_id")
+            ) + ")"
+        )
+        params += [like] * 3
+    if statuses is None:
+        where.append("status != 'archived'")
+    else:
+        statuses = list(statuses)
+        where.append(f"status IN ({', '.join('?' for _ in statuses)})")
+        params += statuses
+    if batch_id is not None:
+        where.append("batch_id = ?")
+        params.append(batch_id)
+    if risk_rate is not None:
+        where.append("lower(risk_rate) = lower(?)")
+        params.append(risk_rate)
+    if total_score_min is not None:
+        where.append("total_score >= ?")
+        params.append(total_score_min)
+    if total_score_max is not None:
+        where.append("total_score <= ?")
+        params.append(total_score_max)
+    if generated_from is not None:
+        where.append("substr(generated_at, 1, 10) >= ?")
+        params.append(str(generated_from))
+    if generated_to is not None:
+        where.append("substr(generated_at, 1, 10) <= ?")
+        params.append(str(generated_to))
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    order = _page_order(sort, REPORT_SORT_COLUMNS, "id")
+    conn = get_connection(db_path)
+    try:
+        total = conn.execute(
+            f"SELECT COUNT(*) FROM ({_REPORTS_QUERY}){clause}", params
+        ).fetchone()[0]
+        rows = conn.execute(
+            f"{_REPORTS_QUERY}{clause} ORDER BY {order} LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        ).fetchall()
+    finally:
+        conn.close()
+    return rows, total
+
+
+def get_report_summary(db_path, report_id):
+    """Summary row (as in list_reports_page, plus version_count) for one report, or None."""
+    conn = get_connection(db_path)
+    try:
+        return conn.execute(
+            f"{_REPORTS_QUERY} WHERE id = ?", (report_id,)
+        ).fetchone()
     finally:
         conn.close()
