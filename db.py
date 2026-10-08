@@ -12,6 +12,7 @@ SCORE_COMPONENT_FIELDS = ("score_z1", "score_z2", "score_z3", "score_str", "scor
 
 PROFILES = ("default", "eagle_cove")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
+JOB_TYPES = ("regenerate_report",)
 
 class NotFoundError(ValueError):
     """The report (or other entity) does not exist."""
@@ -19,6 +20,14 @@ class NotFoundError(ValueError):
 
 class ConflictError(Exception):
     """The operation is not allowed in the report's current state."""
+
+
+class ActiveJobError(ConflictError):
+    """The report already has a queued or running job; `.job` is that job's row."""
+
+    def __init__(self, message, job=None):
+        super().__init__(message)
+        self.job = job
 
 
 _DATA_COLS = migrations.DATA_COLUMNS
@@ -243,6 +252,53 @@ def set_report_status(db_path, report_id, status, actor=None):
                actor=actor)
 
 
+def _insert_version(conn, objectid, data, storage_path, actor, extra_details=None):
+    """Append a version inside an open write transaction and set the report 'ready'.
+
+    `data` maps every column in migrations.DATA_COLUMNS to its value (named, never positional,
+    so columns cannot be swapped). Creates the report if the property has none.
+    Returns (report_id, version).
+    """
+    missing = set(_DATA_COLS) - set(data)
+    extra = set(data) - set(_DATA_COLS)
+    if missing or extra:
+        raise ValueError(f"bad version data: missing {sorted(missing)}, unexpected {sorted(extra)}")
+    report = conn.execute(
+        "SELECT id, batch_id FROM reports WHERE objectid = ?", (objectid,)
+    ).fetchone()
+    if report is None:
+        report_id = _create_report(conn, objectid, actor=actor)
+        batch_id = None
+    else:
+        report_id, batch_id = report["id"], report["batch_id"]
+    version = conn.execute(
+        "SELECT COALESCE(MAX(version), 0) + 1 FROM report_versions WHERE report_id = ?",
+        (report_id,),
+    ).fetchone()[0]
+    feat = conn.execute(
+        "SELECT attributes FROM features WHERE objectid = ?", (objectid,)
+    ).fetchone()
+    now = _now()
+    placeholders = ", ".join("?" for _ in _DATA_COLS)
+    conn.execute(
+        f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
+        f"source_attributes_json, storage_path, created_by, created_at) "
+        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?)",
+        (
+            report_id, version, *(data[c] for c in _DATA_COLS),
+            feat["attributes"] if feat else None, storage_path, actor, now,
+        ),
+    )
+    conn.execute(
+        "UPDATE reports SET status = 'ready', updated_at = ? WHERE id = ?",
+        (now, report_id),
+    )
+    _audit(conn, "version.created", "report", report_id, report_id=report_id,
+           batch_id=batch_id, details={"version": version, **(extra_details or {})},
+           actor=actor)
+    return report_id, version
+
+
 def save_report(
     db_path,
     objectid,
@@ -261,45 +317,26 @@ def save_report(
     locations_of_concern_json=None,
     *,
     actor=None,
+    storage_path=None,
 ):
     """Append a new immutable version for the property. Returns (report_id, version)."""
-    data = (
-        parcel_acres, building_sqft, map_image_path, streetview_image_path,
-        streetview_status, generated_at, in_wui_zone, fire_station_distance_mi,
-        fire_station_name, historical_fires_json, site_slope_building_deg,
-        site_slope_parcel_deg, locations_of_concern_json,
-    )
+    data = {
+        "parcel_acres": parcel_acres,
+        "building_sqft": building_sqft,
+        "map_image_path": map_image_path,
+        "streetview_image_path": streetview_image_path,
+        "streetview_status": streetview_status,
+        "generated_at": generated_at,
+        "in_wui_zone": in_wui_zone,
+        "fire_station_distance_mi": fire_station_distance_mi,
+        "fire_station_name": fire_station_name,
+        "historical_fires_json": historical_fires_json,
+        "site_slope_building_deg": site_slope_building_deg,
+        "site_slope_parcel_deg": site_slope_parcel_deg,
+        "locations_of_concern_json": locations_of_concern_json,
+    }
     with _write_txn(db_path) as conn:
-        report = conn.execute(
-            "SELECT id, batch_id FROM reports WHERE objectid = ?", (objectid,)
-        ).fetchone()
-        if report is None:
-            report_id = _create_report(conn, objectid, actor=actor)
-            batch_id = None
-        else:
-            report_id, batch_id = report["id"], report["batch_id"]
-        version = conn.execute(
-            "SELECT COALESCE(MAX(version), 0) + 1 FROM report_versions WHERE report_id = ?",
-            (report_id,),
-        ).fetchone()[0]
-        feat = conn.execute(
-            "SELECT attributes FROM features WHERE objectid = ?", (objectid,)
-        ).fetchone()
-        now = _now()
-        placeholders = ", ".join("?" for _ in _DATA_COLS)
-        conn.execute(
-            f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
-            f"source_attributes_json, storage_path, created_by, created_at) "
-            f"VALUES (?, ?, {placeholders}, ?, NULL, ?, ?)",
-            (report_id, version, *data, feat["attributes"] if feat else None, actor, now),
-        )
-        conn.execute(
-            "UPDATE reports SET status = 'ready', updated_at = ? WHERE id = ?",
-            (now, report_id),
-        )
-        _audit(conn, "version.created", "report", report_id, report_id=report_id,
-               batch_id=batch_id, details={"version": version}, actor=actor)
-    return report_id, version
+        return _insert_version(conn, objectid, data, storage_path, actor)
 
 
 _REPORT_SELECT = (
