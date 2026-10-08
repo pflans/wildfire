@@ -13,6 +13,13 @@ FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
 DATABASE = os.environ.get("DATABASE", "wildfire.db")
 STORAGE_DIR = os.environ.get("STORAGE_DIR", "storage")
 
+# Background jobs (worker.py). JOB_STALE_AFTER_S must exceed 3x JOB_HEARTBEAT_S.
+JOB_TIMEOUT_S = float(os.environ.get("JOB_TIMEOUT_S", "900"))
+JOB_HEARTBEAT_S = float(os.environ.get("JOB_HEARTBEAT_S", "10"))
+JOB_STALE_AFTER_S = float(os.environ.get("JOB_STALE_AFTER_S", "120"))
+JOB_POLL_INTERVAL_S = float(os.environ.get("JOB_POLL_INTERVAL_S", "2"))
+JOB_RETRY_BASE_S = float(os.environ.get("JOB_RETRY_BASE_S", "30"))
+
 AZURE_MAPS_KEY = os.environ["AZURE_MAPS_KEY"]
 GOOGLE_MAPS_KEY = os.environ["GOOGLE_MAPS_KEY"]
 GPXZ_API_KEY = os.environ["GPXZ_API_KEY"]
