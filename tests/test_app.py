@@ -1862,3 +1862,40 @@ def test_index_page_numbers_account_for_locations_of_concern_pages(client):
     assert text.count('class="page concern-photos-section"') == 2
     # Ignition page 14, then the Check List on 15.
     assert "Review Home Hardening recommendations on page 15" in text
+
+
+@patch("app.arcgis_public")
+@patch("app.streetview")
+@patch("app.elevation")
+@patch("app.mapping")
+@patch("app.geometry")
+def test_two_generate_report_posts_create_versions_1_and_2_and_index_shows_version_2(
+    mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, client,
+):
+    _sync_display_record()
+    parcel = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_containing_feature.return_value = parcel
+    mock_geometry.find_largest_feature_within.return_value = None
+    mock_geometry.square_feet.return_value = 0
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.point_intersects_layer.return_value = False
+    mock_arcgis_public.fetch_point_features.return_value = []
+
+    mock_geometry.acres.return_value = 0.56
+    client.post("/generate-report")
+    mock_geometry.acres.return_value = 7.89
+    client.post("/generate-report")
+
+    report = db.get_report(config.DATABASE, app_module.DISPLAY_OBJECTID)
+    assert report["version"] == 2
+    assert report["parcel_acres"] == 7.89
+    v1 = db.get_version(config.DATABASE, report["report_id"], 1)
+    v2 = db.get_version(config.DATABASE, report["report_id"], 2)
+    assert v1["parcel_acres"] == 0.56
+    assert v2["parcel_acres"] == 7.89
+    assert [v["version"] for v in db.list_versions(config.DATABASE, report["report_id"])] == [1, 2]
+
+    text = client.get("/").get_data(as_text=True)
+    assert "7.89 ac" in text
+    assert "0.56 ac" not in text
