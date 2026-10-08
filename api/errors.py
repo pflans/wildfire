@@ -8,11 +8,7 @@
 import re
 
 import marshmallow as ma
-from flask import request
-from flask_smorest import Api as SmorestApi
 from flask_smorest import abort as smorest_abort
-
-API_PATH_PREFIX = "/api/"
 
 ERROR_CODES = {
     400: "bad_request",
@@ -26,7 +22,7 @@ ERROR_CODES = {
     503: "service_unavailable",
 }
 
-_DEFAULT_MESSAGES = {
+DEFAULT_MESSAGES = {
     422: "Request validation failed.",
     500: "An unexpected error occurred.",
 }
@@ -61,28 +57,9 @@ def error_code(status, name):
 def error_body(status, name, message=None, code=None, details=None):
     body = {
         "code": code or error_code(status, name),
-        "message": message or _DEFAULT_MESSAGES.get(status) or name,
+        "message": message or DEFAULT_MESSAGES.get(status) or name,
     }
     if details:
         body["details"] = details
     return {"error": body}
 
-
-class Api(SmorestApi):
-    ERROR_SCHEMA = ErrorSchema
-
-    def handle_http_exception(self, error):
-        # flask-smorest registers this for the whole app; keep HTML errors outside the API.
-        if not request.path.startswith(API_PATH_PREFIX):
-            return error
-        data = getattr(error, "data", None) or {}
-        # 500s raised by Flask for unhandled exceptions carry no safe message to expose.
-        message = data.get("message") if error.code != 500 else None
-        if message is None and error.code not in _DEFAULT_MESSAGES:
-            message = error.description
-        details = data.get("errors") or data.get("messages")
-        headers = data.get("headers") or {}
-        if error.code == 405 and hasattr(error, "valid_methods") and error.valid_methods:
-            headers = {**headers, "Allow": ", ".join(error.valid_methods)}
-        body = error_body(error.code, error.name, message, data.get("error_code"), details)
-        return body, error.code, headers

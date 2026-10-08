@@ -29,6 +29,7 @@ def _database_check():
 
 
 @blp.route("")
+@blp.doc(operationId="getHealth")
 @blp.response(200, HealthSchema)
 @blp.alt_response(503, schema=HealthSchema, description="A check failed")
 def health():

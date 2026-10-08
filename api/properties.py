@@ -34,6 +34,7 @@ class PropertyListArgsSchema(ListArgsSchema):
 
 
 @blp.route("")
+@blp.doc(operationId="listProperties")
 @blp.arguments(PropertyListArgsSchema, location="query")
 @blp.response(200, page_schema(PropertySchema))
 def list_properties(args):
@@ -46,6 +47,7 @@ def list_properties(args):
 
 
 @blp.route("/<int:objectid>")
+@blp.doc(operationId="getProperty")
 @blp.response(200, PropertySchema)
 @blp.alt_response(404, response="NOT_FOUND")
 def get_property(objectid):

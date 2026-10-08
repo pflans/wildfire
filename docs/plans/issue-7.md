@@ -54,6 +54,7 @@ Every error response under `/api/` is JSON:
 - Unhandled exceptions under `/api/` return a 500 `internal_error` without a traceback in the body; the exception is logged.
 - Unmatched paths under `/api/` (for example `/api/v1/nope`) return the JSON 404. Non-API paths keep Flask's HTML error pages.
 - The OpenAPI spec documents this schema as the `Error` component, and every operation lists its error responses.
+- Every operation has an explicit camelCase `operationId` (`getHealth`, `listProperties`, `getProperty`) so the generated client (#14) has stable method names.
 
 ### Validation
 Query strings and JSON bodies are declared as marshmallow schemas with `@blp.arguments(...)`. Unknown query parameters are rejected (`unknown = RAISE`) so typos like `?sort_by=` fail loudly. Failures return 422 `validation_error` with `details` keyed by location (`query`, `json`) then field.

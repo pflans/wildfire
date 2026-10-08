@@ -69,6 +69,7 @@ Conventions every endpoint follows (`/api/v1/properties` is the reference exampl
 - **Errors** are always JSON: `{"error": {"code": "not_found", "message": "...", "details": {...}}}`. `code` is stable (`bad_request`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `internal_error`, ...); `details` is optional. Raise them with `api.errors.abort(status, message, code=None, details=None)`.
 - **Validation:** query strings and bodies are marshmallow schemas declared with `@blp.arguments(...)` on an `api.blueprint.Blueprint`. Unknown query parameters are rejected. Failures are 422 `validation_error` with `details` keyed by location, then field.
 - **Lists** take `page` (default 1), `per_page` (default 25, max 100), `sort` (comma-separated, `-` for descending, e.g. `sort=-synced_at,address`), and per-endpoint filters such as `q`. They return `{"data": [...], "meta": {"page", "per_page", "total", "total_pages"}}`. Helpers are in `api/pagination.py`.
+- **OpenAPI:** give every operation an explicit camelCase `operationId` with `@blp.doc(operationId=...)`; the frontend's typed client is generated from the spec.
 - **CORS:** none. The frontend is served from the same origin as the API.
 
 ## Tests

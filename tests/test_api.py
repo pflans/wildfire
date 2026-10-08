@@ -252,6 +252,7 @@ def test_openapi_spec_documents_conventions(client):
     assert {"/api/v1/health", "/api/v1/properties", "/api/v1/properties/{objectid}"} <= set(spec["paths"])
 
     list_op = spec["paths"]["/api/v1/properties"]["get"]
+    assert list_op["operationId"] == "listProperties"
     params = {p["name"] for p in list_op["parameters"]}
     assert {"page", "per_page", "sort", "q"} <= params
     assert "422" in list_op["responses"]
@@ -261,6 +262,7 @@ def test_openapi_spec_documents_conventions(client):
     assert schemas["Error"]["properties"]["error"]["$ref"].endswith("/ErrorBody")
     assert set(schemas["ErrorBody"]["properties"]) == {"code", "message", "details"}
     assert set(schemas["PropertyPage"]["properties"]) == {"data", "meta"}
+    assert "PaginationMetadata" not in schemas
 
 
 def test_swagger_ui_is_served(client):
