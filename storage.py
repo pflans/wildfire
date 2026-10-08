@@ -1,0 +1,50 @@
+"""Report file storage (D5): the STORAGE_DIR root, asset URLs, and the /files route.
+
+Version directories are immutable, so asset URLs carry no cache-busting query. Versions
+with a NULL storage_path (legacy and /generate-report output in static/generated/) have
+no attributable files and get null URLs.
+"""
+import json
+import os
+from urllib.parse import quote
+
+from flask import current_app, send_from_directory
+
+
+def root():
+    return os.path.abspath(current_app.config["STORAGE_DIR"])
+
+
+def asset_url(storage_path, relpath):
+    if not storage_path or not relpath:
+        return None
+    segments = [*str(storage_path).split("/"), *str(relpath).split("/")]
+    return "/files/" + "/".join(quote(s, safe="") for s in segments if s)
+
+
+def serve_file(path):
+    # send_from_directory uses safe_join: ".." and absolute paths are a 404.
+    return send_from_directory(root(), path)
+
+
+def version_assets(version_row):
+    """URLs for a version's map and street view images (null without a storage_path)."""
+    storage_path = version_row["storage_path"]
+    streetview = None
+    if version_row["streetview_status"] == "OK":
+        streetview = asset_url(storage_path, version_row["streetview_image_path"])
+    return {
+        "map_image": asset_url(storage_path, version_row["map_image_path"]),
+        "streetview_image": streetview,
+    }
+
+
+def version_locations(version_row):
+    """Parsed locations of concern, each with `photo_urls` added."""
+    storage_path = version_row["storage_path"]
+    locations = json.loads(version_row["locations_of_concern_json"] or "[]")
+    for loc in locations:
+        loc["photo_urls"] = [
+            asset_url(storage_path, f"images/{name}") for name in loc.get("photos") or []
+        ]
+    return locations
