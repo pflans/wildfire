@@ -8,3 +8,5 @@ data/*.geojson
 data/*.zip
 static/generated/
 export/
+*.db-wal
+*.db-shm

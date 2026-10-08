@@ -248,7 +248,7 @@ def test_init_db_migrates_legacy_table_missing_historical_fires_json(tmp_path):
     db.init_db(path)
 
     conn = db.get_connection(path)
-    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports)")}
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports_legacy)")}
     conn.close()
 
     assert "historical_fires_json" in cols
@@ -279,13 +279,20 @@ def test_init_db_migrates_legacy_property_reports_table(tmp_path):
     db.init_db(path)
 
     conn = db.get_connection(path)
-    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports)")}
-    row = conn.execute("SELECT * FROM property_reports WHERE objectid = 54023").fetchone()
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports_legacy)")}
+    row = conn.execute("SELECT * FROM property_reports_legacy WHERE objectid = 54023").fetchone()
     conn.close()
 
     assert "in_wui_zone" in cols
     assert row["parcel_acres"] == 0.56
     assert row["in_wui_zone"] is None
+
+    # The data also survives into the versioned model, readable through get_report.
+    report = db.get_report(path, 54023)
+    assert report["parcel_acres"] == 0.56
+    assert report["building_sqft"] == 2781.6
+    assert report["generated_at"] == "2026-08-15T00:00:00"
+    assert report["in_wui_zone"] is None
 
 
 def test_save_report_stores_site_slope_degrees(db_path):
@@ -343,7 +350,7 @@ def test_init_db_migrates_legacy_table_missing_site_slope_degrees(tmp_path):
     db.init_db(path)
 
     conn = db.get_connection(path)
-    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports)")}
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports_legacy)")}
     conn.close()
 
     assert "site_slope_building_deg" in cols
@@ -385,6 +392,436 @@ def test_init_db_migrates_legacy_table_missing_locations_of_concern(tmp_path):
     db.init_db(path)
 
     conn = db.get_connection(path)
-    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports)")}
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(property_reports_legacy)")}
     conn.close()
     assert "locations_of_concern_json" in cols
+
+
+# ---------------------------------------------------------------------------
+# Versioned report model (issue #6)
+# ---------------------------------------------------------------------------
+
+def _save(db_path, objectid=54023, **overrides):
+    kwargs = dict(
+        parcel_acres=0.56, building_sqft=2781.6,
+        map_image_path="static/generated/map.png",
+        streetview_image_path="static/generated/streetview.jpg",
+        streetview_status="OK", generated_at="2026-08-15T00:00:00",
+    )
+    kwargs.update(overrides)
+    return db.save_report(db_path, objectid, **kwargs)
+
+
+def _actions(db_path, report_id):
+    return [e["action"] for e in db.list_audit_events(db_path, report_id=report_id)]
+
+
+def _sync_feature(db_path, objectid, **attrs):
+    attributes = {"OBJECTID": objectid, **attrs}
+    db.upsert_features(
+        db_path, "OBJECTID",
+        [{"attributes": attributes, "geometry": {"x": -111.6, "y": 40.7}}],
+        "2026-08-14T00:00:00",
+    )
+    return attributes
+
+
+def test_get_connection_pragmas(db_path):
+    conn = db.get_connection(db_path)
+    try:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+        assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_foreign_keys_are_enforced(db_path):
+    conn = db.get_connection(db_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO report_versions (report_id, version, generated_at, created_at) "
+                "VALUES (9999, 1, 'x', 'x')"
+            )
+    finally:
+        conn.close()
+
+
+def test_save_report_twice_creates_versions_1_and_2(db_path):
+    first = _save(db_path, parcel_acres=0.56, building_sqft=2781.6,
+                  generated_at="2026-08-15T00:00:00")
+    second = _save(db_path, parcel_acres=1.23, building_sqft=999.5,
+                   generated_at="2026-08-15T01:00:00")
+
+    assert first[1] == 1
+    assert second[1] == 2
+    assert first[0] == second[0]
+    report_id = first[0]
+
+    latest = db.get_report(db_path, 54023)
+    assert latest["version"] == 2
+    assert latest["report_id"] == report_id
+    assert latest["parcel_acres"] == 1.23
+    assert latest["building_sqft"] == 999.5
+    assert latest["generated_at"] == "2026-08-15T01:00:00"
+
+    v1 = db.get_version(db_path, report_id, 1)
+    assert v1["parcel_acres"] == 0.56
+    assert v1["building_sqft"] == 2781.6
+    assert v1["generated_at"] == "2026-08-15T00:00:00"
+    assert [v["version"] for v in db.list_versions(db_path, report_id)] == [1, 2]
+
+
+def test_get_report_picks_highest_version_not_latest_generated_at(db_path):
+    # A wrong ORDER BY (generated_at or id) would return version 1 here.
+    _save(db_path, parcel_acres=1.0, generated_at="2026-09-01T00:00:00")
+    _save(db_path, parcel_acres=2.0, generated_at="2026-01-01T00:00:00")
+
+    report = db.get_report(db_path, 54023)
+    assert report["version"] == 2
+    assert report["parcel_acres"] == 2.0
+
+
+def test_get_report_exposes_legacy_columns_and_new_columns(db_path):
+    _save(
+        db_path, in_wui_zone=True, fire_station_distance_mi=2.35,
+        fire_station_name="Station 34", historical_fires_json='[{"a": 1}]',
+        site_slope_building_deg=24.3, site_slope_parcel_deg=18.1,
+        locations_of_concern_json='[{"label": "Marker 1"}]',
+    )
+    report = db.get_report(db_path, 54023)
+    expected = {
+        "objectid": 54023, "parcel_acres": 0.56, "building_sqft": 2781.6,
+        "map_image_path": "static/generated/map.png",
+        "streetview_image_path": "static/generated/streetview.jpg",
+        "streetview_status": "OK", "generated_at": "2026-08-15T00:00:00",
+        "in_wui_zone": 1, "fire_station_distance_mi": 2.35,
+        "fire_station_name": "Station 34", "historical_fires_json": '[{"a": 1}]',
+        "site_slope_building_deg": 24.3, "site_slope_parcel_deg": 18.1,
+        "locations_of_concern_json": '[{"label": "Marker 1"}]',
+        "status": "ready", "batch_id": None, "profile": None, "version": 1,
+    }
+    for key, value in expected.items():
+        assert report[key] == value, key
+    assert "report_id" in report.keys()
+
+
+def test_save_report_snapshots_feature_attributes(db_path):
+    attrs = _sync_feature(db_path, 54023, risk_rate="High", score_tot=17)
+
+    report_id, version = _save(db_path)
+
+    stored = db.get_version(db_path, report_id, version)["source_attributes_json"]
+    assert json.loads(stored) == attrs
+    assert stored == db.list_features(db_path, objectid=54023)[0]["attributes"]
+
+
+def test_save_report_snapshot_is_per_version(db_path):
+    _sync_feature(db_path, 54023, risk_rate="Low")
+    report_id, _ = _save(db_path)
+    _sync_feature(db_path, 54023, risk_rate="High")
+    _save(db_path)
+
+    v1 = db.get_version(db_path, report_id, 1)
+    v2 = db.get_version(db_path, report_id, 2)
+    assert json.loads(v1["source_attributes_json"])["risk_rate"] == "Low"
+    assert json.loads(v2["source_attributes_json"])["risk_rate"] == "High"
+
+
+def test_save_report_snapshot_null_without_feature_row(db_path):
+    report_id, version = _save(db_path, objectid=777)
+
+    row = db.get_version(db_path, report_id, version)
+    assert row["source_attributes_json"] is None
+    assert row["storage_path"] is None
+
+
+def test_save_report_sets_status_ready_and_emits_events(db_path):
+    report_id, _ = _save(db_path)
+    assert _actions(db_path, report_id) == ["report.created", "version.created"]
+    created = [e for e in db.list_audit_events(db_path, report_id=report_id)
+               if e["action"] == "version.created"][0]
+    assert json.loads(created["details_json"]) == {"version": 1}
+
+    db.set_report_status(db_path, report_id, "failed")
+    _save(db_path)
+
+    assert db.get_report(db_path, 54023)["status"] == "ready"
+    # report.created only on the first call
+    actions = _actions(db_path, report_id)
+    assert actions.count("report.created") == 1
+    assert actions.count("version.created") == 2
+    last = db.list_audit_events(db_path, report_id=report_id)[-1]
+    assert last["action"] == "version.created"
+    assert json.loads(last["details_json"]) == {"version": 2}
+
+
+def test_save_report_records_actor(db_path):
+    report_id, version = _save(db_path, actor="alice")
+
+    events = db.list_audit_events(db_path, report_id=report_id)
+    assert {e["actor"] for e in events} == {"alice"}
+    assert db.get_version(db_path, report_id, version)["created_by"] == "alice"
+
+
+def test_save_report_returns_report_id_and_version_tuple(db_path):
+    result = _save(db_path)
+    assert tuple(result) == (db.get_report(db_path, 54023)["report_id"], 1)
+
+
+def test_get_report_none_for_unknown_objectid(db_path):
+    _save(db_path, objectid=1)
+    assert db.get_report(db_path, 2) is None
+
+
+def test_get_report_none_for_draft_report_without_versions(db_path):
+    db.create_report(db_path, 54023)
+    assert db.get_report(db_path, 54023) is None
+
+
+def test_save_report_on_existing_draft_report_creates_version_1(db_path):
+    report_id = db.create_report(db_path, 54023)
+    assert _save(db_path) == (report_id, 1)
+    assert db.get_report(db_path, 54023)["status"] == "ready"
+    assert _actions(db_path, report_id).count("report.created") == 1
+
+
+def test_create_report_starts_as_draft(db_path):
+    report_id = db.create_report(db_path, 54023)
+    conn = db.get_connection(db_path)
+    row = conn.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
+    conn.close()
+    assert row["status"] == "draft"
+    assert row["objectid"] == 54023
+    assert row["batch_id"] is None
+    assert row["profile"] is None
+
+
+def test_second_create_report_for_same_objectid_raises(db_path):
+    db.create_report(db_path, 54023)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.create_report(db_path, 54023)
+
+
+def test_failed_write_rolls_back_whole_transaction(db_path):
+    db.create_report(db_path, 54023)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.create_report(db_path, 54023)
+    # The failed insert must not leave a stray audit event behind.
+    events = [e for e in db.list_audit_events(db_path) if e["action"] == "report.created"]
+    assert len(events) == 1
+
+
+def test_set_report_status_valid_change_emits_event_with_from_and_to(db_path):
+    report_id, _ = _save(db_path)
+
+    db.set_report_status(db_path, report_id, "archived", actor="bob")
+
+    assert db.get_report(db_path, 54023)["status"] == "archived"
+    event = db.list_audit_events(db_path, report_id=report_id)[-1]
+    assert event["action"] == "report.status_changed"
+    assert event["actor"] == "bob"
+    assert json.loads(event["details_json"]) == {"from": "ready", "to": "archived"}
+
+
+@pytest.mark.parametrize("bad", ["done", "READY", "", "queued ", None])
+def test_set_report_status_rejects_invalid_status(db_path, bad):
+    report_id, _ = _save(db_path)
+    before = len(db.list_audit_events(db_path, report_id=report_id))
+
+    with pytest.raises((ValueError, sqlite3.IntegrityError)):
+        db.set_report_status(db_path, report_id, bad)
+
+    assert db.get_report(db_path, 54023)["status"] == "ready"
+    assert len(db.list_audit_events(db_path, report_id=report_id)) == before
+
+
+@pytest.mark.parametrize("status", ["draft", "queued", "generating", "ready", "failed", "archived"])
+def test_set_report_status_accepts_all_six_statuses(db_path, status):
+    report_id = db.create_report(db_path, 54023)
+    db.set_report_status(db_path, report_id, status)
+    conn = db.get_connection(db_path)
+    got = conn.execute("SELECT status FROM reports WHERE id = ?", (report_id,)).fetchone()[0]
+    conn.close()
+    assert got == status
+
+
+def test_raw_sql_invalid_report_status_raises_integrity_error(db_path):
+    report_id = db.create_report(db_path, 54023)
+    conn = db.get_connection(db_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE reports SET status = 'bogus' WHERE id = ?", (report_id,))
+    finally:
+        conn.close()
+
+
+def test_set_report_status_unknown_report_raises_value_error(db_path):
+    with pytest.raises(ValueError):
+        db.set_report_status(db_path, 9999, "ready")
+
+
+# --- overrides -------------------------------------------------------------
+
+def test_override_survives_new_version_and_is_not_applied(db_path):
+    report_id, _ = _save(db_path, parcel_acres=0.56)
+    db.set_override(db_path, report_id, "parcel_acres", 99.9, actor="carol")
+    before = [dict(r) for r in db.list_overrides(db_path, report_id)]
+
+    _save(db_path, parcel_acres=0.75)
+
+    assert [dict(r) for r in db.list_overrides(db_path, report_id)] == before
+    report = db.get_report(db_path, 54023)
+    assert report["version"] == 2
+    assert report["parcel_acres"] == 0.75
+    assert json.loads(before[0]["value_json"]) == 99.9
+
+
+def test_second_set_override_updates_row_and_records_before_after(db_path):
+    report_id, _ = _save(db_path)
+    db.set_override(db_path, report_id, "fire_station_name", "Old")
+    db.set_override(db_path, report_id, "fire_station_name", "New")
+
+    rows = db.list_overrides(db_path, report_id)
+    assert len(rows) == 1
+    assert rows[0]["field"] == "fire_station_name"
+    assert json.loads(rows[0]["value_json"]) == "New"
+
+    events = [e for e in db.list_audit_events(db_path, report_id=report_id)
+              if e["action"] == "override.set"]
+    assert len(events) == 2
+    first, second = (json.loads(e["details_json"]) for e in events)
+    assert first["before"] is None and first["after"] == "Old"
+    assert second["before"] == "Old" and second["after"] == "New"
+    assert second["field"] == "fire_station_name"
+
+
+def test_overrides_are_per_field(db_path):
+    report_id, _ = _save(db_path)
+    db.set_override(db_path, report_id, "a", 1)
+    db.set_override(db_path, report_id, "b", {"x": [1, 2]})
+    rows = {r["field"]: json.loads(r["value_json"]) for r in db.list_overrides(db_path, report_id)}
+    assert rows == {"a": 1, "b": {"x": [1, 2]}}
+
+
+def test_clear_override_removes_row_and_emits_event(db_path):
+    report_id, _ = _save(db_path)
+    db.set_override(db_path, report_id, "parcel_acres", 5.5)
+
+    assert db.clear_override(db_path, report_id, "parcel_acres", actor="dave") is True
+
+    assert db.list_overrides(db_path, report_id) == []
+    event = db.list_audit_events(db_path, report_id=report_id)[-1]
+    assert event["action"] == "override.cleared"
+    assert event["actor"] == "dave"
+    assert json.loads(event["details_json"])["field"] == "parcel_acres"
+
+
+def test_clear_override_with_nothing_to_clear_returns_false_without_event(db_path):
+    report_id, _ = _save(db_path)
+    before = len(db.list_audit_events(db_path, report_id=report_id))
+
+    assert db.clear_override(db_path, report_id, "nope") is False
+
+    assert len(db.list_audit_events(db_path, report_id=report_id)) == before
+
+
+def test_set_override_unknown_report_raises_value_error(db_path):
+    with pytest.raises(ValueError):
+        db.set_override(db_path, 9999, "f", 1)
+
+
+# --- batches / profiles ----------------------------------------------------
+
+@pytest.mark.parametrize("profile", ["default", "eagle_cove"])
+def test_create_batch_accepts_known_profiles(db_path, profile):
+    batch_id = db.create_batch(db_path, f"batch-{profile}", profile=profile)
+    conn = db.get_connection(db_path)
+    row = conn.execute("SELECT * FROM batches WHERE id = ?", (batch_id,)).fetchone()
+    conn.close()
+    assert row["profile"] == profile
+    assert row["name"] == f"batch-{profile}"
+
+
+def test_create_batch_defaults_to_default_profile(db_path):
+    batch_id = db.create_batch(db_path, "b")
+    conn = db.get_connection(db_path)
+    assert conn.execute("SELECT profile FROM batches WHERE id = ?", (batch_id,)).fetchone()[0] == "default"
+    conn.close()
+
+
+def test_create_batch_rejects_unknown_profile(db_path):
+    with pytest.raises(ValueError):
+        db.create_batch(db_path, "b", profile="nonsense")
+    conn = db.get_connection(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0] == 0
+    conn.close()
+
+
+def test_create_report_rejects_unknown_profile(db_path):
+    with pytest.raises(ValueError):
+        db.create_report(db_path, 1, profile="nonsense")
+
+
+def test_duplicate_batch_name_raises_integrity_error(db_path):
+    db.create_batch(db_path, "same")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.create_batch(db_path, "same", profile="eagle_cove")
+
+
+def test_create_batch_emits_audit_event_scoped_to_batch(db_path):
+    batch_id = db.create_batch(db_path, "b1", actor="erin")
+    events = db.list_audit_events(db_path, batch_id=batch_id)
+    assert len(events) == 1
+    assert events[0]["actor"] == "erin"
+    assert events[0]["batch_id"] == batch_id
+
+
+def test_effective_profile_prefers_report_then_batch_then_default(db_path):
+    batch_id = db.create_batch(db_path, "b", profile="eagle_cove")
+
+    own = db.create_report(db_path, 1, batch_id=batch_id, profile="default")
+    inherited = db.create_report(db_path, 2, batch_id=batch_id)
+    own_eagle = db.create_report(db_path, 3, profile="eagle_cove")
+    neither = db.create_report(db_path, 4)
+
+    assert db.get_effective_profile(db_path, own) == "default"
+    assert db.get_effective_profile(db_path, inherited) == "eagle_cove"
+    assert db.get_effective_profile(db_path, own_eagle) == "eagle_cove"
+    assert db.get_effective_profile(db_path, neither) == "default"
+
+
+# --- audit -----------------------------------------------------------------
+
+def test_audit_events_cannot_be_updated_or_deleted(db_path):
+    report_id, _ = _save(db_path)
+    event_id = db.list_audit_events(db_path, report_id=report_id)[0]["id"]
+    conn = db.get_connection(db_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE audit_events SET actor = 'x' WHERE id = ?", (event_id,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("DELETE FROM audit_events WHERE id = ?", (event_id,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("DELETE FROM audit_events")
+    finally:
+        conn.close()
+    assert len(db.list_audit_events(db_path, report_id=report_id)) == 2
+
+
+def test_list_audit_events_ordered_by_id_and_filtered(db_path):
+    batch_id = db.create_batch(db_path, "b")
+    r1 = db.create_report(db_path, 1, batch_id=batch_id)
+    r2 = db.create_report(db_path, 2)
+    db.set_report_status(db_path, r1, "queued")
+    db.set_report_status(db_path, r2, "queued")
+
+    all_events = db.list_audit_events(db_path)
+    ids = [e["id"] for e in all_events]
+    assert ids == sorted(ids)
+    assert {e["report_id"] for e in db.list_audit_events(db_path, report_id=r1)} == {r1}
+    batch_events = db.list_audit_events(db_path, batch_id=batch_id)
+    assert {e["batch_id"] for e in batch_events} == {batch_id}
+    assert r1 in {e["report_id"] for e in batch_events}
+    assert r2 not in {e["report_id"] for e in batch_events}

@@ -1,0 +1,290 @@
+"""Small versioned migration runner for the SQLite database.
+
+Each migration runs in its own BEGIN IMMEDIATE transaction together with its
+schema_migrations row, so a failure leaves the DB at the previous version and
+concurrent starters serialize on the write lock.
+
+IMPORTANT: migration functions must use conn.execute(...) one statement at a
+time. NEVER use executescript: it issues an implicit COMMIT first, which would
+break the per-migration transaction.
+
+The connection passed in must have isolation_level=None (manual transactions).
+"""
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+
+DATA_COLUMNS = (
+    "parcel_acres",
+    "building_sqft",
+    "map_image_path",
+    "streetview_image_path",
+    "streetview_status",
+    "generated_at",
+    "in_wui_zone",
+    "fire_station_distance_mi",
+    "fire_station_name",
+    "historical_fires_json",
+    "site_slope_building_deg",
+    "site_slope_parcel_deg",
+    "locations_of_concern_json",
+)
+
+_BASELINE_ADDED_COLUMNS = (
+    ("in_wui_zone", "INTEGER"),
+    ("fire_station_distance_mi", "REAL"),
+    ("fire_station_name", "TEXT"),
+    ("historical_fires_json", "TEXT"),
+    ("site_slope_building_deg", "REAL"),
+    ("site_slope_parcel_deg", "REAL"),
+    ("locations_of_concern_json", "TEXT"),
+)
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _baseline(conn):
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS features (
+            objectid   INTEGER PRIMARY KEY,
+            attributes TEXT NOT NULL,
+            lat        REAL,
+            lon        REAL,
+            synced_at  TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS property_reports (
+            objectid               INTEGER PRIMARY KEY,
+            parcel_acres           REAL,
+            building_sqft          REAL,
+            map_image_path         TEXT,
+            streetview_image_path  TEXT,
+            streetview_status      TEXT,
+            generated_at           TEXT NOT NULL,
+            in_wui_zone            INTEGER,
+            fire_station_distance_mi REAL,
+            fire_station_name      TEXT,
+            historical_fires_json  TEXT,
+            site_slope_building_deg REAL,
+            site_slope_parcel_deg  REAL,
+            locations_of_concern_json TEXT
+        )
+        """
+    )
+    existing = {r[1] for r in conn.execute("PRAGMA table_info(property_reports)")}
+    for name, ctype in _BASELINE_ADDED_COLUMNS:
+        if name not in existing:
+            conn.execute(f"ALTER TABLE property_reports ADD COLUMN {name} {ctype}")
+
+
+def _report_versions(conn):
+    conn.execute(
+        """
+        CREATE TABLE batches (
+            id         INTEGER PRIMARY KEY,
+            name       TEXT NOT NULL UNIQUE,
+            profile    TEXT NOT NULL DEFAULT 'default',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE reports (
+            id         INTEGER PRIMARY KEY,
+            objectid   INTEGER NOT NULL,
+            batch_id   INTEGER NULL REFERENCES batches(id),
+            profile    TEXT NULL,
+            status     TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft','queued','generating','ready','failed','archived')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute("CREATE UNIQUE INDEX reports_objectid_uq ON reports(objectid)")
+    conn.execute("CREATE INDEX reports_batch_id_idx ON reports(batch_id)")
+    conn.execute(
+        """
+        CREATE TABLE report_versions (
+            id         INTEGER PRIMARY KEY,
+            report_id  INTEGER NOT NULL REFERENCES reports(id),
+            version    INTEGER NOT NULL,
+            parcel_acres           REAL,
+            building_sqft          REAL,
+            map_image_path         TEXT,
+            streetview_image_path  TEXT,
+            streetview_status      TEXT,
+            generated_at           TEXT NOT NULL,
+            in_wui_zone            INTEGER,
+            fire_station_distance_mi REAL,
+            fire_station_name      TEXT,
+            historical_fires_json  TEXT,
+            site_slope_building_deg REAL,
+            site_slope_parcel_deg  REAL,
+            locations_of_concern_json TEXT,
+            source_attributes_json TEXT NULL,
+            storage_path TEXT NULL,
+            created_by   TEXT NULL,
+            created_at   TEXT NOT NULL,
+            UNIQUE(report_id, version)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE report_overrides (
+            id         INTEGER PRIMARY KEY,
+            report_id  INTEGER NOT NULL REFERENCES reports(id),
+            field      TEXT NOT NULL,
+            value_json TEXT NOT NULL,
+            created_by TEXT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(report_id, field)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE audit_events (
+            id          INTEGER PRIMARY KEY,
+            occurred_at TEXT NOT NULL,
+            actor       TEXT NULL,
+            action      TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id   INTEGER NULL,
+            report_id   INTEGER NULL REFERENCES reports(id),
+            batch_id    INTEGER NULL REFERENCES batches(id),
+            details_json TEXT NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX audit_events_report_idx ON audit_events(report_id, id)")
+    conn.execute("CREATE INDEX audit_events_batch_idx ON audit_events(batch_id, id)")
+    conn.execute(
+        """
+        CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON audit_events
+        BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END
+        """
+    )
+    conn.execute(
+        """
+        CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events
+        BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE jobs (
+            id           INTEGER PRIMARY KEY,
+            type         TEXT NOT NULL,
+            report_id    INTEGER NULL REFERENCES reports(id),
+            batch_id     INTEGER NULL REFERENCES batches(id),
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            status       TEXT NOT NULL DEFAULT 'queued'
+                CHECK (status IN ('queued','running','succeeded','failed','cancelled')),
+            attempts     INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 3,
+            run_after    TEXT NULL,
+            worker_id    TEXT NULL,
+            heartbeat_at TEXT NULL,
+            progress_json TEXT NULL,
+            error        TEXT NULL,
+            created_at   TEXT NOT NULL,
+            started_at   TEXT NULL,
+            finished_at  TEXT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX jobs_one_active_per_report ON jobs(report_id)
+        WHERE report_id IS NOT NULL AND status IN ('queued','running')
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX jobs_one_active_per_batch ON jobs(batch_id)
+        WHERE report_id IS NULL AND batch_id IS NOT NULL AND status IN ('queued','running')
+        """
+    )
+    conn.execute("CREATE INDEX jobs_status_run_after_idx ON jobs(status, run_after)")
+
+    # Backfill: name every column explicitly (legacy shapes vary).
+    cols = ", ".join(DATA_COLUMNS)
+    legacy_rows = conn.execute(
+        f"SELECT objectid, {cols} FROM property_reports ORDER BY objectid"
+    ).fetchall()
+    placeholders = ", ".join("?" for _ in DATA_COLUMNS)
+    for row in legacy_rows:
+        objectid = row[0]
+        data = tuple(row[1:])
+        generated_at = row[1 + DATA_COLUMNS.index("generated_at")]
+        cur = conn.execute(
+            "INSERT INTO reports (objectid, batch_id, profile, status, created_at, updated_at) "
+            "VALUES (?, NULL, NULL, 'ready', ?, ?)",
+            (objectid, generated_at, generated_at),
+        )
+        report_id = cur.lastrowid
+        conn.execute(
+            f"INSERT INTO report_versions (report_id, version, {cols}, "
+            f"source_attributes_json, storage_path, created_by, created_at) "
+            f"VALUES (?, 1, {placeholders}, NULL, NULL, NULL, ?)",
+            (report_id, *data, generated_at),
+        )
+        conn.execute(
+            "INSERT INTO audit_events (occurred_at, actor, action, entity_type, entity_id, "
+            "report_id, batch_id, details_json) "
+            "VALUES (?, 'system:migration', 'report.migrated', 'report', ?, ?, NULL, ?)",
+            (
+                _now(),
+                report_id,
+                report_id,
+                json.dumps({"legacy_table": "property_reports", "objectid": objectid}),
+            ),
+        )
+
+    conn.execute("ALTER TABLE property_reports RENAME TO property_reports_legacy")
+
+
+MIGRATIONS = [
+    (1, "baseline", _baseline),
+    (2, "report_versions", _report_versions),
+]
+
+
+def apply_migrations(conn):
+    """Apply pending migrations. conn must have isolation_level=None."""
+    for version, name, fn in list(MIGRATIONS):
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS schema_migrations ("
+                "version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"
+            )
+            applied = {r[0] for r in conn.execute("SELECT version FROM schema_migrations")}
+            known_max = max(v for v, _, _ in MIGRATIONS)
+            if applied and max(applied) > known_max:
+                raise RuntimeError(
+                    f"database schema version {max(applied)} is newer than "
+                    f"the code (highest known migration is {known_max})"
+                )
+            if version not in applied:
+                fn(conn)
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    (version, name, _now()),
+                )
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
