@@ -758,3 +758,220 @@ def get_report_summary(db_path, report_id):
         ).fetchone()
     finally:
         conn.close()
+
+
+# --- Background jobs (D4): the jobs table is the queue; a separate worker process polls it ----
+
+def _set_report_status(conn, report_id, batch_id, new, job_id, actor=None):
+    """Move a report to `new` inside an open transaction, with a status_changed event."""
+    old = conn.execute("SELECT status FROM reports WHERE id = ?", (report_id,)).fetchone()["status"]
+    conn.execute(
+        "UPDATE reports SET status = ?, updated_at = ? WHERE id = ?", (new, _now(), report_id)
+    )
+    _audit(conn, "report.status_changed", "report", report_id, report_id=report_id,
+           batch_id=batch_id, details={"from": old, "to": new, "job_id": job_id}, actor=actor)
+
+
+def _fetch_job(conn, job_id):
+    return conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+
+
+def _leased_job(conn, job_id, worker_id):
+    """The job row if this worker still holds the lease, else ConflictError."""
+    job = _fetch_job(conn, job_id)
+    if job is None or job["status"] != "running" or job["worker_id"] != worker_id:
+        raise ConflictError(f"Job {job_id} is no longer leased to worker {worker_id}.")
+    return job
+
+
+def get_job(db_path, job_id):
+    conn = get_connection(db_path)
+    try:
+        return _fetch_job(conn, job_id)
+    finally:
+        conn.close()
+
+
+def enqueue_regeneration(db_path, report_id, resync=False, actor=None):
+    """Queue a regenerate_report job and move the report to 'queued'. Returns the job row.
+
+    Raises NotFoundError, ConflictError (archived, or resync on a non-default profile) or
+    ActiveJobError (a queued/running job exists; `.job` is that row).
+    """
+    with _write_txn(db_path) as conn:
+        report = conn.execute(
+            "SELECT r.id AS id, r.batch_id AS batch_id, r.status AS status, "
+            "COALESCE(r.profile, b.profile, 'default') AS profile "
+            "FROM reports r LEFT JOIN batches b ON b.id = r.batch_id WHERE r.id = ?",
+            (report_id,),
+        ).fetchone()
+        if report is None:
+            raise NotFoundError(f"no report with id {report_id}")
+        if report["status"] == "archived":
+            raise ConflictError(f"Report {report_id} is archived.")
+        if resync and report["profile"] != "default":
+            raise ConflictError(
+                f"Re-sync is only supported for the default profile, not {report['profile']!r}."
+            )
+        active = conn.execute(
+            "SELECT * FROM jobs WHERE report_id = ? AND status IN ('queued','running')",
+            (report_id,),
+        ).fetchone()
+        if active is not None:
+            raise ActiveJobError(
+                f"Report {report_id} already has an active job ({active['id']}).", active
+            )
+        now = _now()
+        try:
+            cur = conn.execute(
+                "INSERT INTO jobs (type, report_id, batch_id, payload_json, status, created_at) "
+                "VALUES ('regenerate_report', ?, ?, ?, 'queued', ?)",
+                (report_id, report["batch_id"], json.dumps({"resync": bool(resync)}), now),
+            )
+        except sqlite3.IntegrityError:
+            active = conn.execute(
+                "SELECT * FROM jobs WHERE report_id = ? AND status IN ('queued','running')",
+                (report_id,),
+            ).fetchone()
+            raise ActiveJobError(f"Report {report_id} already has an active job.", active)
+        job_id = cur.lastrowid
+        _audit(conn, "job.enqueued", "job", job_id, report_id=report_id,
+               batch_id=report["batch_id"],
+               details={"job_id": job_id, "resync": bool(resync)}, actor=actor)
+        _set_report_status(conn, report_id, report["batch_id"], "queued", job_id, actor)
+        return _fetch_job(conn, job_id)
+
+
+def claim_next_job(db_path, worker_id, now=None):
+    """Atomically claim the oldest due queued job; returns its row or None."""
+    now = now or _now()
+    with _write_txn(db_path) as conn:
+        job = conn.execute(
+            "SELECT * FROM jobs WHERE status = 'queued' AND (run_after IS NULL OR run_after <= ?) "
+            "ORDER BY COALESCE(run_after, created_at), id LIMIT 1",
+            (now,),
+        ).fetchone()
+        if job is None:
+            return None
+        conn.execute(
+            "UPDATE jobs SET status = 'running', attempts = attempts + 1, worker_id = ?, "
+            "heartbeat_at = ?, started_at = COALESCE(started_at, ?) WHERE id = ?",
+            (worker_id, now, now, job["id"]),
+        )
+        if job["report_id"] is not None:
+            _set_report_status(conn, job["report_id"], job["batch_id"], "generating", job["id"],
+                               actor=worker_id)
+        return _fetch_job(conn, job["id"])
+
+
+def heartbeat_job(db_path, job_id, worker_id, progress=None):
+    """Refresh the lease (and progress when given). ConflictError if the lease was lost."""
+    with _write_txn(db_path) as conn:
+        _leased_job(conn, job_id, worker_id)
+        if progress is None:
+            conn.execute("UPDATE jobs SET heartbeat_at = ? WHERE id = ?", (_now(), job_id))
+        else:
+            conn.execute(
+                "UPDATE jobs SET heartbeat_at = ?, progress_json = ? WHERE id = ?",
+                (_now(), json.dumps(progress), job_id),
+            )
+
+
+def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_storage,
+                          notes, actor=None):
+    """Publish a regenerated version in one transaction. Returns the new version number.
+
+    `finalize_storage(version) -> storage_path` runs under the write lock (it moves the staged
+    files into place); if anything later fails the transaction rolls back and no row points
+    at the files. Overrides are not touched.
+    """
+    with _write_txn(db_path) as conn:
+        job = _leased_job(conn, job_id, worker_id)
+        next_version = conn.execute(
+            "SELECT COALESCE(MAX(version), 0) + 1 FROM report_versions WHERE report_id = ?",
+            (job["report_id"],),
+        ).fetchone()[0]
+        storage_path = finalize_storage(next_version)
+        report_id, version = _insert_version(
+            conn, objectid, data, storage_path, actor, extra_details={"job_id": job_id}
+        )
+        if report_id != job["report_id"] or version != next_version:
+            raise RuntimeError(f"Job {job_id} produced a version for the wrong report.")
+        # _insert_version already set the report 'ready'; record the transition.
+        _audit(conn, "report.status_changed", "report", report_id, report_id=report_id,
+               batch_id=job["batch_id"],
+               details={"from": "generating", "to": "ready", "job_id": job_id}, actor=actor)
+        overrides = [
+            r["field"] for r in conn.execute(
+                "SELECT field FROM report_overrides WHERE report_id = ? ORDER BY field",
+                (report_id,),
+            )
+        ]
+        prior = json.loads(job["progress_json"] or "{}")
+        total = prior.get("total") or 1
+        progress = {
+            "stage": "done", "completed": total, "total": total,
+            "result": {
+                "version": version, "storage_path": storage_path,
+                "notes": list(notes), "overrides": overrides,
+            },
+        }
+        conn.execute(
+            "UPDATE jobs SET status = 'succeeded', progress_json = ?, error = NULL, "
+            "finished_at = ?, heartbeat_at = ? WHERE id = ?",
+            (json.dumps(progress), _now(), _now(), job_id),
+        )
+        return version
+
+
+def _requeue_or_fail(conn, job, error, retry_at, actor=None):
+    """Retry (job back to queued) when allowed, else fail. Returns the new job status."""
+    retry = retry_at is not None and job["attempts"] < job["max_attempts"]
+    if retry:
+        conn.execute(
+            "UPDATE jobs SET status = 'queued', run_after = ?, worker_id = NULL, error = ? "
+            "WHERE id = ?",
+            (retry_at, error, job["id"]),
+        )
+        action, new_report_status = "job.retry_scheduled", "queued"
+        details = {"job_id": job["id"], "attempt": job["attempts"], "error": error,
+                   "run_after": retry_at}
+    else:
+        conn.execute(
+            "UPDATE jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
+            (error, _now(), job["id"]),
+        )
+        action, new_report_status = "job.failed", "failed"
+        details = {"job_id": job["id"], "attempt": job["attempts"], "error": error}
+    _audit(conn, action, "job", job["id"], report_id=job["report_id"],
+           batch_id=job["batch_id"], details=details, actor=actor)
+    if job["report_id"] is not None:
+        _set_report_status(conn, job["report_id"], job["batch_id"], new_report_status,
+                           job["id"], actor)
+    return "queued" if retry else "failed"
+
+
+def fail_job(db_path, job_id, worker_id, error, retry_at=None, actor=None):
+    """Record a failed attempt: schedule a retry at `retry_at` if attempts remain, else fail.
+
+    Returns the job's new status. ConflictError if the lease was lost.
+    """
+    with _write_txn(db_path) as conn:
+        job = _leased_job(conn, job_id, worker_id)
+        return _requeue_or_fail(conn, job, error, retry_at, actor)
+
+
+def sweep_stale_jobs(db_path, stale_before, now=None):
+    """Requeue (or fail, when out of attempts) running jobs whose heartbeat is older than
+    `stale_before`. Returns the swept job ids."""
+    now = now or _now()
+    swept = []
+    with _write_txn(db_path) as conn:
+        stale = conn.execute(
+            "SELECT * FROM jobs WHERE status = 'running' AND heartbeat_at < ? ORDER BY id",
+            (stale_before,),
+        ).fetchall()
+        for job in stale:
+            _requeue_or_fail(conn, job, "worker stopped responding", now)
+            swept.append(job["id"])
+    return swept
