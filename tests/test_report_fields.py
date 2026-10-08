@@ -1,0 +1,152 @@
+import dataclasses
+
+import pytest
+from marshmallow import ValidationError
+
+import report_fields
+from report_builder import ATTRIBUTE_LABELS
+
+EXPECTED_ORIGINS = {
+    "parcel_acres": "version",
+    "building_sqft": "version",
+    "in_wui_zone": "version",
+    "fire_station_name": "version",
+    "fire_station_distance_mi": "version",
+    "site_slope_building_deg": "version",
+    "site_slope_parcel_deg": "version",
+    "risk_rate": "attributes",
+    "score_z1": "attributes",
+    "score_z2": "attributes",
+    "score_z3": "attributes",
+    "score_str": "attributes",
+    "score_acc": "attributes",
+    "recommendations": "attributes",
+    "comments": "attributes",
+    "notes": "annotation",
+}
+
+VALID = {
+    "parcel_acres": 0.56,
+    "building_sqft": 2781.6,
+    "in_wui_zone": True,
+    "fire_station_name": "Station 1",
+    "fire_station_distance_mi": 3.2,
+    "site_slope_building_deg": 12.5,
+    "site_slope_parcel_deg": 30,
+    "risk_rate": "High",
+    "score_z1": 4,
+    "score_z2": 0,
+    "score_z3": 7,
+    "score_str": -2,
+    "score_acc": 3,
+    "recommendations": "Clear brush.",
+    "comments": "ok",
+    "notes": "internal",
+}
+
+
+def test_registry_has_exactly_the_documented_fields_and_origins():
+    assert {n: s.origin for n, s in report_fields.FIELDS.items()} == EXPECTED_ORIGINS
+    assert len(report_fields.FIELDS) == 16
+
+
+def test_specs_are_frozen_and_named_consistently():
+    for name, spec in report_fields.FIELDS.items():
+        assert spec.name == name
+        assert spec.kind in {"number", "integer", "boolean", "string", "text"}
+        assert spec.label
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            spec.label = "x"
+
+
+def test_attribute_labels_come_from_report_builder():
+    for name in ("risk_rate", "score_z1", "score_z2", "score_z3", "score_str", "score_acc", "comments"):
+        assert report_fields.FIELDS[name].label == ATTRIBUTE_LABELS[name]
+
+
+def test_score_tot_is_not_editable():
+    assert "score_tot" not in report_fields.FIELDS
+
+
+@pytest.mark.parametrize("name", list(EXPECTED_ORIGINS))
+def test_validate_accepts_valid_value(name):
+    assert report_fields.validate(name, VALID[name]) == VALID[name]
+
+
+@pytest.mark.parametrize("name,value", [
+    ("parcel_acres", -0.1),
+    ("building_sqft", -1),
+    ("fire_station_distance_mi", -0.5),
+    ("site_slope_building_deg", -1),
+    ("site_slope_building_deg", 90.5),
+    ("site_slope_parcel_deg", -0.1),
+    ("site_slope_parcel_deg", 91),
+    ("in_wui_zone", "yes"),
+    ("in_wui_zone", 1),
+    ("score_z1", 3.5),
+    ("score_z2", "3"),
+    ("score_str", 3.5),
+    ("score_acc", "3"),
+    ("parcel_acres", float("nan")),
+    ("building_sqft", float("inf")),
+    ("risk_rate", ""),
+    ("fire_station_name", ""),
+    ("fire_station_name", "x" * 201),
+    ("risk_rate", "x" * 51),
+    ("recommendations", "x" * 10001),
+    ("comments", "x" * 10001),
+    ("notes", "x" * 10001),
+])
+def test_validate_rejects_invalid_value(name, value):
+    with pytest.raises(ValidationError):
+        report_fields.validate(name, value)
+
+
+@pytest.mark.parametrize("name,value", [
+    ("parcel_acres", 0),
+    ("site_slope_building_deg", 0),
+    ("site_slope_parcel_deg", 90),
+    ("fire_station_name", "x" * 200),
+    ("risk_rate", "x" * 50),
+    ("recommendations", "x" * 10000),
+    ("score_str", -2),
+    ("score_z1", -100),
+    ("in_wui_zone", False),
+])
+def test_validate_accepts_boundaries(name, value):
+    assert report_fields.validate(name, value) == value
+
+
+def test_validate_unknown_name_raises():
+    with pytest.raises(ValidationError):
+        report_fields.validate("score_tot", 3)
+    with pytest.raises(ValidationError):
+        report_fields.validate("nope", 1)
+
+
+def test_source_value_version_origin_converts_wui_to_bool():
+    spec = report_fields.FIELDS["in_wui_zone"]
+    assert report_fields.source_value(spec, {"in_wui_zone": 1}, {}) is True
+    assert report_fields.source_value(spec, {"in_wui_zone": 0}, {}) is False
+    assert report_fields.source_value(spec, {"in_wui_zone": None}, {}) is None
+
+
+def test_source_value_version_origin_reads_column():
+    spec = report_fields.FIELDS["parcel_acres"]
+    assert report_fields.source_value(spec, {"parcel_acres": 0.56}, {"parcel_acres": 9}) == 0.56
+
+
+def test_source_value_attributes_origin():
+    spec = report_fields.FIELDS["risk_rate"]
+    assert report_fields.source_value(spec, {"parcel_acres": 1}, {"risk_rate": "Low"}) == "Low"
+    assert report_fields.source_value(spec, {}, {}) is None
+
+
+def test_source_value_annotation_is_none():
+    spec = report_fields.FIELDS["notes"]
+    assert report_fields.source_value(spec, {"notes": "x"}, {"notes": "y"}) is None
+
+
+def test_source_value_missing_version_or_attrs_is_none():
+    assert report_fields.source_value(report_fields.FIELDS["parcel_acres"], None, {}) is None
+    assert report_fields.source_value(report_fields.FIELDS["risk_rate"], {}, None) is None

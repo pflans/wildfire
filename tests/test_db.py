@@ -875,3 +875,223 @@ def test_list_audit_events_ordered_by_id_and_filtered(db_path):
     assert {e["batch_id"] for e in batch_events} == {batch_id}
     assert r1 in {e["report_id"] for e in batch_events}
     assert r2 not in {e["report_id"] for e in batch_events}
+
+
+# --- reports API helpers (issue #8) ----------------------------------------
+
+def _overrides(db_path, report_id):
+    return {o["field"]: json.loads(o["value_json"]) for o in db.list_overrides(db_path, report_id)}
+
+
+def _events(db_path, report_id, action):
+    return [e for e in db.list_audit_events(db_path, report_id=report_id) if e["action"] == action]
+
+
+def test_not_found_error_is_value_error():
+    assert issubclass(db.NotFoundError, ValueError)
+    assert issubclass(db.ConflictError, Exception)
+    assert not issubclass(db.ConflictError, ValueError)
+
+
+def test_existing_helpers_raise_not_found_error_for_missing_report(db_path):
+    with pytest.raises(db.NotFoundError):
+        db.set_report_status(db_path, 99, "ready")
+    with pytest.raises(db.NotFoundError):
+        db.set_override(db_path, 99, "notes", "x")
+    with pytest.raises(db.NotFoundError):
+        db.get_effective_profile(db_path, 99)
+
+
+def test_apply_overrides_sets_clears_and_audits(db_path):
+    report_id, _ = _save(db_path)
+    db.set_override(db_path, report_id, "notes", "old")
+
+    changed = db.apply_overrides(
+        db_path, report_id, {"parcel_acres": 1.5, "risk_rate": "High", "notes": None}, actor="me"
+    )
+
+    assert changed == ["notes", "parcel_acres", "risk_rate"]
+    assert _overrides(db_path, report_id) == {"parcel_acres": 1.5, "risk_rate": "High"}
+    sets = _events(db_path, report_id, "override.set")
+    assert [json.loads(e["details_json"])["field"] for e in sets[1:]] == ["parcel_acres", "risk_rate"]
+    assert json.loads(sets[1]["details_json"]) == {"field": "parcel_acres", "before": None, "after": 1.5}
+    assert all(e["actor"] == "me" for e in sets[1:])
+    cleared = _events(db_path, report_id, "override.cleared")
+    assert len(cleared) == 1
+    assert json.loads(cleared[0]["details_json"]) == {"field": "notes", "before": "old"}
+
+
+def test_apply_overrides_noops_write_nothing(db_path):
+    report_id, _ = _save(db_path)
+    db.apply_overrides(db_path, report_id, {"parcel_acres": 1.5})
+    before_events = len(db.list_audit_events(db_path, report_id=report_id))
+    before_updated = db.get_report_summary(db_path, report_id)["updated_at"]
+
+    changed = db.apply_overrides(db_path, report_id, {"parcel_acres": 1.5, "notes": None})
+    changed_empty = db.apply_overrides(db_path, report_id, {})
+
+    assert changed == [] and changed_empty == []
+    assert len(db.list_audit_events(db_path, report_id=report_id)) == before_events
+    assert db.get_report_summary(db_path, report_id)["updated_at"] == before_updated
+
+
+def test_apply_overrides_bumps_updated_at_only_when_changed(db_path):
+    report_id, _ = _save(db_path)
+    conn = db.get_connection(db_path)
+    conn.execute("UPDATE reports SET updated_at = '2000-01-01T00:00:00' WHERE id = ?", (report_id,))
+    conn.commit()
+    conn.close()
+
+    db.apply_overrides(db_path, report_id, {"notes": None})
+    assert db.get_report_summary(db_path, report_id)["updated_at"] == "2000-01-01T00:00:00"
+    db.apply_overrides(db_path, report_id, {"notes": "x"})
+    assert db.get_report_summary(db_path, report_id)["updated_at"] > "2000-01-01T00:00:00"
+
+
+def test_set_and_clear_override_do_not_bump_updated_at(db_path):
+    report_id, _ = _save(db_path)
+    conn = db.get_connection(db_path)
+    conn.execute("UPDATE reports SET updated_at = '2000-01-01T00:00:00' WHERE id = ?", (report_id,))
+    conn.commit()
+    conn.close()
+
+    db.set_override(db_path, report_id, "notes", "x")
+    db.clear_override(db_path, report_id, "notes")
+
+    assert db.get_report_summary(db_path, report_id)["updated_at"] == "2000-01-01T00:00:00"
+
+
+def test_apply_overrides_missing_and_archived(db_path):
+    with pytest.raises(db.NotFoundError):
+        db.apply_overrides(db_path, 99, {"notes": "x"})
+    report_id, _ = _save(db_path)
+    db.archive_report(db_path, report_id)
+    n_events = len(db.list_audit_events(db_path, report_id=report_id))
+
+    with pytest.raises(db.ConflictError):
+        db.apply_overrides(db_path, report_id, {"notes": "x"})
+
+    assert db.list_overrides(db_path, report_id) == []
+    assert len(db.list_audit_events(db_path, report_id=report_id)) == n_events
+
+
+def test_apply_overrides_is_atomic_when_exception_injected(db_path, monkeypatch):
+    report_id, _ = _save(db_path)
+    n_events = len(db.list_audit_events(db_path, report_id=report_id))
+    calls = {"n": 0}
+    original = db._set_override
+
+    def flaky(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("boom")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db, "_set_override", flaky)
+
+    with pytest.raises(RuntimeError):
+        db.apply_overrides(db_path, report_id, {"a_field": 1, "b_field": 2, "c_field": 3})
+
+    assert calls["n"] == 2
+    assert db.list_overrides(db_path, report_id) == []
+    assert len(db.list_audit_events(db_path, report_id=report_id)) == n_events
+
+
+def test_set_override_still_audits_same_value_and_clear_returns_false(db_path):
+    report_id, _ = _save(db_path)
+    db.set_override(db_path, report_id, "notes", "x")
+    db.set_override(db_path, report_id, "notes", "x")
+    assert len(_events(db_path, report_id, "override.set")) == 2
+    assert db.clear_override(db_path, report_id, "nothing") is False
+    assert _events(db_path, report_id, "override.cleared") == []
+
+
+def test_archive_report(db_path):
+    report_id, _ = _save(db_path)
+
+    assert db.archive_report(db_path, report_id, actor="a") is True
+
+    assert db.get_report_summary(db_path, report_id)["status"] == "archived"
+    events = _events(db_path, report_id, "report.archived")
+    assert len(events) == 1 and events[0]["actor"] == "a"
+    assert json.loads(events[0]["details_json"]) == {"from": "ready", "to": "archived"}
+    assert db.archive_report(db_path, report_id) is False
+    assert len(_events(db_path, report_id, "report.archived")) == 1
+
+
+@pytest.mark.parametrize("status", ["queued", "generating"])
+def test_archive_report_conflicts_while_in_flight(db_path, status):
+    report_id = db.create_report(db_path, 1)
+    db.set_report_status(db_path, report_id, status)
+
+    with pytest.raises(db.ConflictError):
+        db.archive_report(db_path, report_id)
+
+    assert db.get_report_summary(db_path, report_id)["status"] == status
+    assert _events(db_path, report_id, "report.archived") == []
+
+
+def test_archive_missing_report(db_path):
+    with pytest.raises(db.NotFoundError):
+        db.archive_report(db_path, 99)
+
+
+def test_restore_report_goes_to_ready_with_versions_else_draft(db_path):
+    with_version, _ = _save(db_path, objectid=1)
+    without = db.create_report(db_path, 2)
+    for rid in (with_version, without):
+        db.archive_report(db_path, rid)
+
+    assert db.restore_report(db_path, with_version) == "ready"
+    assert db.restore_report(db_path, without, actor="z") == "draft"
+
+    assert db.get_report_summary(db_path, without)["status"] == "draft"
+    ev = _events(db_path, without, "report.restored")
+    assert len(ev) == 1 and ev[0]["actor"] == "z"
+    assert json.loads(ev[0]["details_json"]) == {"from": "archived", "to": "draft"}
+
+
+def test_restore_errors(db_path):
+    report_id, _ = _save(db_path)
+    with pytest.raises(db.ConflictError):
+        db.restore_report(db_path, report_id)
+    with pytest.raises(db.NotFoundError):
+        db.restore_report(db_path, 99)
+
+
+def test_list_reports_page_defaults_exclude_archived_and_count(db_path):
+    a, _ = _save(db_path, objectid=1)
+    b, _ = _save(db_path, objectid=2)
+    db.archive_report(db_path, b)
+
+    rows, total = db.list_reports_page(db_path)
+    assert [r["id"] for r in rows] == [a] and total == 1
+    rows, total = db.list_reports_page(db_path, statuses=["archived"])
+    assert [r["id"] for r in rows] == [b] and total == 1
+    rows, total = db.list_reports_page(db_path, limit=1, offset=0, statuses=["ready", "archived"],
+                                       sort=(("id", False),))
+    assert [r["id"] for r in rows] == [a] and total == 2
+
+
+def test_get_report_summary_has_no_status_filter_and_missing_is_none(db_path):
+    rid, _ = _save(db_path)
+    db.archive_report(db_path, rid)
+    assert db.get_report_summary(db_path, rid)["id"] == rid
+    assert db.get_report_summary(db_path, 99) is None
+
+
+def test_list_versions_page_and_audit_page(db_path):
+    rid, _ = _save(db_path)
+    _save(db_path)
+    _save(db_path)
+
+    rows, total = db.list_versions_page(db_path, rid, descending=True, limit=2, offset=0)
+    assert [r["version"] for r in rows] == [3, 2] and total == 3
+    rows, _ = db.list_versions_page(db_path, rid, descending=False, limit=2, offset=2)
+    assert [r["version"] for r in rows] == [3]
+
+    rows, total = db.list_audit_events_page(db_path, rid, descending=False, limit=100, offset=0)
+    ids = [r["id"] for r in rows]
+    assert ids == sorted(ids) and total == 4  # report.created + 3 x version.created
+    rows, _ = db.list_audit_events_page(db_path, rid, descending=True, limit=100, offset=0)
+    assert [r["id"] for r in rows] == sorted(ids, reverse=True)
