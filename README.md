@@ -8,8 +8,11 @@ A basic Flask app that syncs records from an ArcGIS Online Feature Layer (popula
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+playwright install --with-deps chromium
 cp .env.example .env
 ```
+
+Headless Chromium (via Playwright) prints the report to PDF on the server, using the same template and print CSS as the page in the browser. "Download PDF" serves it from `/report.pdf`, and "Export Report" writes `report.pdf` next to the exported `index.html`. `--with-deps` installs Chromium's system libraries and fonts; it needs root (or run `playwright install chromium` and install those libraries yourself).
 
 Fill in `.env`:
 

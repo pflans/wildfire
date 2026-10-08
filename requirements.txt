@@ -6,3 +6,4 @@ pyproj
 numpy
 matplotlib
 Pillow
+playwright

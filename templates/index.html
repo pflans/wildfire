@@ -777,6 +777,8 @@
       background: #fff;
       border: 1pt solid var(--table-line);
       padding: 0.45rem 0.85rem;
+      line-height: normal;
+      text-decoration: none;
       cursor: pointer;
       transition: border-color 120ms ease, color 120ms ease;
     }
@@ -823,13 +825,13 @@
       {% if header %}
         <form method="post" action="{{ url_for('generate_report') }}"><button class="ghost-button" type="submit">Generate Report</button></form>
         <form method="post" action="{{ url_for('export_report') }}"><button class="ghost-button" type="submit">Export Report</button></form>
-        <button type="button" class="ghost-button" onclick="window.print()">Export to PDF</button>
+        <a class="ghost-button" href="{{ url_for('report_pdf') }}">Download PDF</a>
       {% endif %}
     </div>
   {% endif %}
   {% if is_export %}
     <div class="toolbar">
-      <button type="button" class="ghost-button" onclick="window.print()">Export to PDF</button>
+      <a class="ghost-button" href="report.pdf" download>Download PDF</a>
     </div>
   {% endif %}
 
