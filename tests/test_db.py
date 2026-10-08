@@ -1095,3 +1095,9 @@ def test_list_versions_page_and_audit_page(db_path):
     assert ids == sorted(ids) and total == 4  # report.created + 3 x version.created
     rows, _ = db.list_audit_events_page(db_path, rid, descending=True, limit=100, offset=0)
     assert [r["id"] for r in rows] == sorted(ids, reverse=True)
+
+
+def test_db_score_component_fields_match_report_builder():
+    import report_builder
+
+    assert tuple(db.SCORE_COMPONENT_FIELDS) == tuple(report_builder.SCORE_COMPONENT_FIELDS)

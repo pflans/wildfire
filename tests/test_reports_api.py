@@ -206,6 +206,15 @@ def test_archived_excluded_by_default_and_includable(client, path):
     assert sorted(ids(client.get("/api/v1/reports?status=ready,archived"))) == [keep, gone]
 
 
+def test_status_filter_ignores_spaces_around_commas(client, path):
+    keep = make(path, 1)
+    gone = make(path, 2)
+    client.delete(f"/api/v1/reports/{gone}")
+
+    resp = client.get("/api/v1/reports", query_string={"status": "ready, archived"})
+    assert sorted(ids(resp)) == [keep, gone]
+
+
 def test_bogus_status_is_422(client):
     err = error(client.get("/api/v1/reports?status=bogus"), 422, "validation_error")
     assert "status" in err["details"]["query"]

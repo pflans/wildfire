@@ -5,7 +5,10 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 import migrations
-from report_builder import SCORE_COMPONENT_FIELDS
+
+# Same as report_builder.SCORE_COMPONENT_FIELDS (a test keeps them equal). Copied, not imported,
+# so db.py does not pull in config and the API clients, which need every API key set.
+SCORE_COMPONENT_FIELDS = ("score_z1", "score_z2", "score_z3", "score_str", "score_acc")
 
 PROFILES = ("default", "eagle_cove")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")

@@ -30,6 +30,10 @@ def _db():
     return current_app.config["DATABASE"]
 
 
+def _split_statuses(raw):
+    return [s.strip() for s in raw.split(",")]
+
+
 def _not_found(report_id):
     abort(404, f"Report {report_id} not found.")
 
@@ -144,7 +148,7 @@ class ReportListArgsSchema(ListArgsSchema):
 
     @ma.validates("status")
     def _check_status(self, value, **kwargs):
-        bad = [s for s in value.split(",") if s not in db.STATUSES]
+        bad = [s for s in _split_statuses(value) if s not in db.STATUSES]
         if bad:
             raise ma.ValidationError(
                 f"Unknown status {', '.join(repr(s) for s in bad)}. Allowed: {', '.join(db.STATUSES)}."
@@ -277,7 +281,7 @@ def _conflict(exc):
 @blp.response(200, page_schema(ReportSummarySchema))
 def list_reports(args):
     sort = parse_sort(args["sort"], SORT_FIELDS, DEFAULT_SORT)
-    statuses = args["status"].split(",") if args.get("status") else None
+    statuses = _split_statuses(args["status"]) if args.get("status") else None
     rows, total = db.list_reports_page(
         _db(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
         risk_rate=args.get("risk_rate"), total_score_min=args.get("total_score_min"),
