@@ -81,3 +81,18 @@ Conventions every endpoint follows (`/api/v1/properties` is the reference exampl
 pip install -r requirements-dev.txt
 pytest
 ```
+
+## Fixture report (layout preview)
+
+`scripts/generate_fixture_report.py` builds a full report from fake data with no network access or API keys: a fake assessment, parcel, building, neighbors, fire station, fire perimeter, and locations of concern (treatment polygons and hazard markers, some with photos). It runs the real Generate Report and Export Report routes, so the HTML and PDF come from the production template and PDF code.
+
+```bash
+python scripts/generate_fixture_report.py export/fixture --pages
+```
+
+This writes `export/fixture/index.html`, `report.pdf`, and `pages/page-NN.png`. `--pages` needs `pymupdf` from `requirements-dev.txt`.
+
+The **Report preview** workflow (`.github/workflows/report-preview.yml`) builds the fixture on every PR and on every merge to `main`:
+
+- On a PR, it also builds the base branch, compares each page with `scripts/compare_report_pages.py`, and posts a comment with the PDF link, a contact sheet of every page, and before / after / diff images for changed pages. The comment updates on each push.
+- On `main`, it publishes the latest PDF and page images to `main/report-preview/` on the `pr-screenshots` branch, so there is always a current copy of the report layout.
