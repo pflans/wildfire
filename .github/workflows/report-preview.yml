@@ -1,0 +1,146 @@
+name: Report preview
+
+# Builds the fixture report (fake data, no API keys) to PDF on every PR and every
+# merge to main. PRs get a comment comparing each page against the base branch;
+# main keeps the latest PDF and page images in pr-screenshots/main/report-preview/.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: report-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      PREVIEW_DIR: ${{ github.event_name == 'pull_request' && format('pr-{0}/report-preview', github.event.pull_request.number) || 'main/report-preview' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Build report from this branch
+        run: python scripts/generate_fixture_report.py "$RUNNER_TEMP/head" --pages
+
+      - name: Build report from the base branch
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base-src" "${{ github.event.pull_request.base.sha }}"
+          cd "$RUNNER_TEMP/base-src"
+          if [ -f scripts/generate_fixture_report.py ]; then
+            pip install -r requirements-dev.txt
+            python scripts/generate_fixture_report.py "$RUNNER_TEMP/base" --pages
+          else
+            echo "Base branch has no fixture report yet; skipping the comparison."
+          fi
+
+      - name: Compare pages
+        run: |
+          before=()
+          if [ -d "$RUNNER_TEMP/base/pages" ]; then before=(--before "$RUNNER_TEMP/base/pages"); fi
+          python scripts/compare_report_pages.py "$RUNNER_TEMP/head/pages" "$RUNNER_TEMP/diff" "${before[@]}" \
+            > "$RUNNER_TEMP/page-table.md"
+          cat "$RUNNER_TEMP/page-table.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-preview
+          path: |
+            ${{ runner.temp }}/head/report.pdf
+            ${{ runner.temp }}/head/pages
+            ${{ runner.temp }}/diff
+          retention-days: 14
+
+      # Fork PRs get a read-only token, so they stop at the artifact.
+      - name: Publish to the pr-screenshots branch
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          SHOTS="$RUNNER_TEMP/pr-shots"
+          if git fetch origin pr-screenshots; then
+            git worktree add --detach "$SHOTS" origin/pr-screenshots
+          else
+            git worktree add --detach "$SHOTS"
+            git -C "$SHOTS" checkout -q --orphan pr-screenshots
+            git -C "$SHOTS" rm -rfq .
+          fi
+          rm -rf "$SHOTS/$PREVIEW_DIR"
+          mkdir -p "$SHOTS/$PREVIEW_DIR/diff"
+          cp "$RUNNER_TEMP/head/report.pdf" "$SHOTS/$PREVIEW_DIR/"
+          cp -r "$RUNNER_TEMP/head/pages" "$SHOTS/$PREVIEW_DIR/"
+          cp "$RUNNER_TEMP/diff/"*.png "$SHOTS/$PREVIEW_DIR/diff/"
+          if [ -d "$RUNNER_TEMP/base/pages" ]; then cp -r "$RUNNER_TEMP/base/pages" "$SHOTS/$PREVIEW_DIR/base-pages"; fi
+          git -C "$SHOTS" add -A
+          git -C "$SHOTS" commit -q -m "report preview for ${PREVIEW_DIR%/report-preview} at ${GITHUB_SHA::7}" || exit 0
+          # Other PRs publish to the same branch; rebase onto theirs and retry.
+          for attempt in 1 2 3 4 5; do
+            git -C "$SHOTS" push origin HEAD:pr-screenshots && exit 0
+            git -C "$SHOTS" fetch origin pr-screenshots && git -C "$SHOTS" rebase origin/pr-screenshots
+            sleep $((attempt * 3))
+          done
+          exit 1
+
+      - name: Comment on the PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python - <<'EOF' > "$RUNNER_TEMP/comment.md"
+          import os, re
+          base_url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/pr-screenshots/{os.environ['PREVIEW_DIR']}"
+          table = open(os.path.join(os.environ["RUNNER_TEMP"], "page-table.md")).read().strip()
+          lines = [
+              "<!-- report-preview -->",
+              f"## Report preview ({os.environ['GITHUB_SHA'][:7]})",
+              "",
+              f"Fixture report with fake data. [Download PDF]({base_url}/report.pdf?raw=true)",
+              "",
+              f"![All pages]({base_url}/diff/contact.png?raw=true)",
+              "",
+          ]
+          if not table:
+              lines.append("No comparison: the base branch has no fixture report yet.")
+          else:
+              changed = [int(page) for page, status in re.findall(r"^\| (\d+) \| (\w+) \|", table, re.M) if status == "changed"]
+              lines += ["### Pages compared with the base branch", "", table, ""]
+              if not changed:
+                  lines.append("No pages changed.")
+              for page in changed[:6]:
+                  name = f"page-{page:02}.png"
+                  lines += [
+                      f"#### Page {page}", "",
+                      "| Before | After | Changed pixels |", "| --- | --- | --- |",
+                      f"| ![]({base_url}/base-pages/{name}?raw=true) | ![]({base_url}/pages/{name}?raw=true) "
+                      f"| ![]({base_url}/diff/{name}?raw=true) |", "",
+                  ]
+              if len(changed) > 6:
+                  lines.append(f"{len(changed) - 6} more changed pages are in the workflow artifact.")
+          print("\n".join(lines))
+          EOF
+          comment_id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- report-preview -->")) | .id' | head -n1)
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md"
+          fi
