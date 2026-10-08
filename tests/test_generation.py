@@ -279,7 +279,9 @@ def test_resync_zero_features_fails_after_one_attempt(client, path, root, rid, f
     run(path, root)
     j = job(path, jid)
     assert j["status"] == "failed" and j["attempts"] == 1
-    assert j["error"] == "resync: ArcGIS returned no feature for objectid 1."
+    assert j["error"] == (
+        "resync: ArcGIS did not return exactly one feature with OBJECTID=1 "
+        "(got 0 feature(s), 0 matching).")
     assert report_status(path, rid) == "failed"
     assert len(versions(path, rid)) == 1
     assert staging_dirs(root) == []
@@ -295,6 +297,21 @@ def test_resync_runtime_error_is_permanent(client, path, root, rid, fakes):
     body = client.get(f"/api/v1/jobs/{jid}").get_json()
     assert "Traceback" not in json.dumps(body)
 
+
+
+def test_resync_rejects_feature_that_is_not_the_requested_property(client, path, root, rid, fakes):
+    # Layer keyed on FID: the OBJECTID where-clause can return some other property.
+    fakes.arcgis_client.fetch_all_features.return_value = {
+        "objectIdFieldName": "FID",
+        "features": [{"attributes": {"FID": 999, "OBJECTID": 1, "risk_rate": "Extreme"},
+                      "geometry": {"x": -111.5, "y": 40.6}}]}
+    jid = enqueue(client, rid, resync=True)
+    run(path, root)
+    j = job(path, jid)
+    assert j["status"] == "failed" and j["attempts"] == 1
+    assert "exactly one feature with FID=1" in j["error"]
+    assert len(versions(path, rid)) == 1
+    assert db.list_features(path, objectid=999) == []
 
 # --- permanent errors ------------------------------------------------------------------------
 

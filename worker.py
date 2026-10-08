@@ -29,8 +29,12 @@ HANDLERS = generation.HANDLERS
 MAX_ERROR_LEN = 1000
 
 
-class JobTimeout(Exception):
-    """The job exceeded its wall-clock limit."""
+class JobTimeout(BaseException):
+    """The job exceeded its wall-clock limit.
+
+    A BaseException so the `except Exception` blocks in report generation, which turn
+    failed lookups into notes, cannot swallow it.
+    """
 
 
 def is_transient(exc):
@@ -64,7 +68,7 @@ def _deadline(timeout_s):
         raise JobTimeout(f"timed out after {timeout_s}s")
 
     previous = signal.signal(signal.SIGALRM, on_alarm)
-    signal.setitimer(signal.ITIMER_REAL, timeout_s)
+    signal.setitimer(signal.ITIMER_REAL, timeout_s, 1.0)  # re-fire every 1s until disarmed
     try:
         yield
     finally:
@@ -145,7 +149,7 @@ def run_once(db_path, storage_root, worker_id, *, timeout_s, retry_base_s, heart
                 handler(job, ctx)
         except db.ConflictError:
             log.warning("job %s: lease lost; discarding its work", job_id)
-        except Exception as exc:
+        except (Exception, JobTimeout) as exc:
             log.exception("job %s failed at %s", job_id, state["stage"])
             retry_at = None
             if is_transient(exc):

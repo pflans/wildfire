@@ -46,8 +46,13 @@ def _resync(objectid, ctx):
     result = arcgis_client.fetch_all_features(
         token, config.ARCGIS_FEATURE_LAYER_URL, max_records=1, where=f"OBJECTID={int(objectid)}"
     )
-    if not result["features"]:
-        raise GenerationError(f"ArcGIS returned no feature for objectid {objectid}.")
+    id_field = result["objectIdFieldName"]
+    matches = [f for f in result["features"] if f["attributes"].get(id_field) == int(objectid)]
+    if len(result["features"]) != 1 or len(matches) != 1:
+        raise GenerationError(
+            f"ArcGIS did not return exactly one feature with {id_field}={objectid} "
+            f"(got {len(result['features'])} feature(s), {len(matches)} matching)."
+        )
     synced_at = datetime.now(timezone.utc).isoformat()
     db.upsert_features(ctx.db_path, result["objectIdFieldName"], result["features"], synced_at)
 

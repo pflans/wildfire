@@ -286,3 +286,21 @@ def test_main_sweeps_stale_jobs(path, root, rid, monkeypatch):
     worker.main(["--once"])
     j = db.get_job(path, jid)
     assert j["attempts"] == 2 and j["status"] == "failed" and j["error"].endswith(": stop")
+
+
+def test_timeout_inside_real_generation_fails_job_instead_of_becoming_a_note(
+        path, root, rid, fakes, monkeypatch):
+    # report_builder turns a failed Street View lookup into a note via `except Exception`;
+    # the timeout must not be swallowed there.
+    fakes.streetview.fetch_streetview_image.side_effect = lambda *a, **k: time.sleep(5)
+    jid = db.enqueue_regeneration(path, rid)["id"]
+    sql(path, "UPDATE jobs SET max_attempts = 1 WHERE id = ?", (jid,))
+    t0 = time.monotonic()
+    worker.run_once(path, root, "w1", timeout_s=0.2, retry_base_s=0, heartbeat_s=60)
+    assert time.monotonic() - t0 < 2
+    j = db.get_job(path, jid)
+    assert j["status"] == "failed" and "timed out after 0.2s" in j["error"]
+    assert report_status(path, rid) == "failed"
+    assert len(versions(path, rid)) == 1
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0
+    assert staging_dirs(root) == []
