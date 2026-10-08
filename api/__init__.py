@@ -2,11 +2,11 @@
 from flask import Flask, request
 from flask_smorest import Api as SmorestApi
 
-from api import errors, health, properties
+from api import errors, health, properties, reports
 
 API_PREFIX = "/api/v1"
 API_PATH_PREFIX = "/api/"
-BLUEPRINTS = (health.blp, properties.blp)
+BLUEPRINTS = (health.blp, properties.blp, reports.blp)
 
 DEFAULT_CONFIG = {
     "API_TITLE": "Wildfire Report Management API",
@@ -48,6 +48,8 @@ class Api(SmorestApi):
 def init_app(app: Flask) -> Api:
     for key, value in DEFAULT_CONFIG.items():
         app.config.setdefault(key, value)
+    # Keep JSON objects in definition order (e.g. report `fields` in registry display order).
+    app.json.sort_keys = False
     api = Api(app)
     for blp in BLUEPRINTS:
         api.register_blueprint(blp)

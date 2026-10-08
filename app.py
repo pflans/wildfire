@@ -382,7 +382,8 @@ def create_app(test_config=None):
     app.add_url_rule("/report.pdf", view_func=report_pdf)
 
     # Report files (maps, photos) under STORAGE_DIR. Unauthenticated until #12.
-    app.add_url_rule("/files/<path:path>", endpoint="files", view_func=storage.serve_file)
+    app.add_url_rule("/files/<path:path>", endpoint="files", view_func=storage.serve_file,
+                     merge_slashes=False)
 
     api.init_app(app)
     return app
