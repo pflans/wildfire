@@ -72,6 +72,8 @@ jobs:
       # Fork PRs get a read-only token, so they stop at the artifact.
       - name: Publish to the pr-screenshots branch
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898299+github-actions[bot]@users.noreply.github.com"
@@ -90,7 +92,7 @@ jobs:
           cp "$RUNNER_TEMP/diff/"*.png "$SHOTS/$PREVIEW_DIR/diff/"
           if [ -d "$RUNNER_TEMP/base/pages" ]; then cp -r "$RUNNER_TEMP/base/pages" "$SHOTS/$PREVIEW_DIR/base-pages"; fi
           git -C "$SHOTS" add -A
-          git -C "$SHOTS" commit -q -m "report preview for ${PREVIEW_DIR%/report-preview} at ${GITHUB_SHA::7}" || exit 0
+          git -C "$SHOTS" commit -q -m "report preview for ${PREVIEW_DIR%/report-preview} at ${HEAD_SHA::7}" || exit 0
           # Other PRs publish to the same branch; rebase onto theirs and retry.
           for attempt in 1 2 3 4 5; do
             git -C "$SHOTS" push origin HEAD:pr-screenshots && exit 0
@@ -104,6 +106,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python - <<'EOF' > "$RUNNER_TEMP/comment.md"
           import os, re
@@ -111,7 +114,7 @@ jobs:
           table = open(os.path.join(os.environ["RUNNER_TEMP"], "page-table.md")).read().strip()
           lines = [
               "<!-- report-preview -->",
-              f"## Report preview ({os.environ['GITHUB_SHA'][:7]})",
+              f"## Report preview ({os.environ['HEAD_SHA'][:7]})",
               "",
               f"Fixture report with fake data. [Download PDF]({base_url}/report.pdf?raw=true)",
               "",
