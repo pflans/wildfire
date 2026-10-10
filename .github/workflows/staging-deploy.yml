@@ -1,0 +1,46 @@
+name: Staging deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: staging-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: |
+          docker build \
+            --build-arg GIT_SHA=${{ github.sha }} \
+            --build-arg DEPLOY_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+            -t wildfire-staging:latest .
+
+      - name: Replace running container
+        run: |
+          docker rm -f wildfire-staging || true
+          docker run -d \
+            --name wildfire-staging \
+            --env-file /opt/wildfire-staging/.env \
+            -p 5051:5050 \
+            --restart unless-stopped \
+            wildfire-staging:latest
+          docker image prune -f
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 10); do
+            if curl -sf http://localhost:5051/info > /dev/null; then
+              echo "staging is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "staging did not come up; container logs:"
+          docker logs wildfire-staging
+          exit 1
