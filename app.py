@@ -179,6 +179,14 @@ def _build_page_context():
     }
 
 
+def info():
+    body = (
+        f"deployed commit: {os.environ.get('GIT_SHA', 'unknown')}\n"
+        f"deployed at: {os.environ.get('DEPLOY_TIME', 'unknown')}\n"
+    )
+    return body, 200, {"Content-Type": "text/plain"}
+
+
 def index():
     return render_template(
         "index.html",
@@ -376,6 +384,7 @@ def create_app(test_config=None):
 
     # Legacy single-property page. Endpoint names match the view names, so url_for('sync') etc. still work.
     app.add_url_rule("/", view_func=index)
+    app.add_url_rule("/info", view_func=info)
     app.add_url_rule("/sync", view_func=sync, methods=["POST"])
     app.add_url_rule("/generate-report", view_func=generate_report, methods=["POST"])
     app.add_url_rule("/export-report", view_func=export_report, methods=["POST"])

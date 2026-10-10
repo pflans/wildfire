@@ -307,6 +307,29 @@ def test_sync_failure_flashes_error_message(mock_get_token, client):
     assert b"bad credentials" in resp.data
 
 
+def test_info_route_reports_commit_and_deploy_time(client, monkeypatch):
+    monkeypatch.setenv("GIT_SHA", "abc123")
+    monkeypatch.setenv("DEPLOY_TIME", "2026-10-10T12:00:00Z")
+
+    resp = client.get("/info")
+
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "deployed commit: abc123" in body
+    assert "deployed at: 2026-10-10T12:00:00Z" in body
+
+
+def test_info_route_defaults_to_unknown(client, monkeypatch):
+    monkeypatch.delenv("GIT_SHA", raising=False)
+    monkeypatch.delenv("DEPLOY_TIME", raising=False)
+
+    resp = client.get("/info")
+
+    body = resp.get_data(as_text=True)
+    assert "deployed commit: unknown" in body
+    assert "deployed at: unknown" in body
+
+
 @patch("app.arcgis_public")
 @patch("app.streetview")
 @patch("app.elevation")
