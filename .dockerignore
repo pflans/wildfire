@@ -1,0 +1,15 @@
+venv/
+.git/
+.github/
+wildfire.db
+storage/
+data/*.geojson
+docs/
+tests/
+.claude/
+.superpowers/
+__pycache__/
+.pytest_cache/
+*.pyc
+.flaskenv
+.env
