@@ -384,11 +384,11 @@ def create_app(test_config=None):
 
     # Legacy single-property page. Endpoint names match the view names, so url_for('sync') etc. still work.
     app.add_url_rule("/", view_func=index)
-    app.add_url_rule("/info", view_func=info)
     app.add_url_rule("/sync", view_func=sync, methods=["POST"])
     app.add_url_rule("/generate-report", view_func=generate_report, methods=["POST"])
     app.add_url_rule("/export-report", view_func=export_report, methods=["POST"])
     app.add_url_rule("/report.pdf", view_func=report_pdf)
+    app.add_url_rule("/info", view_func=info)
 
     # Report files (maps, photos) under STORAGE_DIR. Unauthenticated until #12.
     app.add_url_rule("/files/<path:path>", endpoint="files", view_func=storage.serve_file,

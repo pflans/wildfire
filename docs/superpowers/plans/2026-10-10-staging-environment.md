@@ -22,7 +22,7 @@
 
 ## Manual Prerequisite (not a task — do this yourself on the server, any time before or after this plan merges)
 
-Create `/opt/wildfire-staging/.env` on the Proxmox/Portainer host with real values for: `ARCGIS_CLIENT_ID`, `ARCGIS_CLIENT_SECRET`, `ARCGIS_FEATURE_LAYER_URL`, `FLASK_SECRET_KEY`, `AZURE_MAPS_KEY`, `GOOGLE_MAPS_KEY`, `GPXZ_API_KEY`. This requires access to the physical host and cannot be done from this repo/session.
+Create `/opt/wildfire-staging/.env` on the Proxmox/Portainer host with real values for: `ARCGIS_CLIENT_ID`, `ARCGIS_CLIENT_SECRET`, `ARCGIS_FEATURE_LAYER_URL`, `FLASK_SECRET_KEY`, `AZURE_MAPS_KEY`, `GOOGLE_MAPS_KEY`, `GPXZ_API_KEY`. This requires access to the physical host and cannot be done from this repo/session. Note that, unlike the other six keys, `FLASK_SECRET_KEY` has a code-level default (`config.py`) and won't cause a visible startup error if accidentally omitted — double-check it's actually set to a real random value, not left on the default.
 
 ---
 
@@ -312,3 +312,5 @@ Once this plan is merged to `main` and the Manual Prerequisite (`/opt/wildfire-s
 2. Load `http://<server-ip>:5051/` — the app renders.
 3. Load `http://<server-ip>:5051/info` — commit SHA matches `main`'s latest commit, timestamp is recent.
 4. Push a commit with a deliberate build-breaking error, confirm the Action run goes red, and `/info` still shows the *previous* (good) commit rather than erroring.
+5. Known limitation: `/generate-report` will likely 500 on a fresh deploy because `config.PARCELS_GEOJSON_PATH` is untracked in git and therefore not present in the built image — this is a separate, pre-existing limitation, not a sign the deploy pipeline is broken.
+6. Exercise the PDF export path (the most install-time-expensive part of the image, via Playwright/Chromium): generate a report on staging and hit `/report.pdf` or `/export-report` for it, confirming it returns a real PDF rather than erroring.

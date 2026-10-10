@@ -17,8 +17,15 @@ access on the host without `sudo`.
 
 Staging does not need durable data: persistence of `wildfire.db` /
 `storage/` across deploys is explicitly not required. Each deploy starts
-fresh; whoever wants data in staging triggers `/sync` manually afterward
-the same way they would on a fresh local checkout.
+fresh; whoever wants data in staging triggers `/sync` manually afterward,
+the same way they would on a fresh local checkout. Note that `/sync`
+only populates ArcGIS feature records into `wildfire.db` — it does not
+produce the parcels GeoJSON file that `/generate-report` depends on
+(`config.PARCELS_GEOJSON_PATH`, which defaults to a path that is
+untracked in git and therefore absent from both a fresh checkout and the
+built image). As a result, `/generate-report` will fail on a fresh
+staging deploy for a reason unrelated to the deploy pipeline itself;
+supplying that file to staging is out of scope for this plan.
 
 ## Decisions
 

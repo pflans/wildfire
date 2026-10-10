@@ -4,8 +4,11 @@ venv/
 wildfire.db
 storage/
 data/*.geojson
+!data/building_footprints_extract.geojson
+!data/building_footprints_eagle_cove.geojson
 docs/
 tests/
+example_reports/
 .claude/
 .superpowers/
 __pycache__/
