@@ -425,4 +425,4 @@ def test_worker_and_generation_do_not_import_app(mod):
 
 def test_no_new_migration(path):
     assert sql(path, "SELECT version FROM schema_migrations ORDER BY version") and \
-        [r[0] for r in sql(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2]
+        [r[0] for r in sql(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2, 3]

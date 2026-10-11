@@ -255,9 +255,28 @@ def _report_versions(conn):
     conn.execute("ALTER TABLE property_reports RENAME TO property_reports_legacy")
 
 
+def _users(conn):
+    conn.execute(
+        """
+        CREATE TABLE users (
+            id            INTEGER PRIMARY KEY,
+            username      TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role          TEXT NOT NULL CHECK (role IN ('viewer','editor','admin')),
+            disabled      INTEGER NOT NULL DEFAULT 0,
+            session_epoch INTEGER NOT NULL DEFAULT 0,
+            created_at    TEXT NOT NULL,
+            updated_at    TEXT NOT NULL,
+            last_login_at TEXT NULL
+        )
+        """
+    )
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
+    (3, "users", _users),
 ]
 
 

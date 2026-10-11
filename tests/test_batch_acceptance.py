@@ -119,4 +119,4 @@ def test_full_eagle_cove_flow_through_api_and_worker(
 # --- compatibility ---------------------------------------------------------------------------------
 
 def test_schema_migrations_has_exactly_versions_1_and_2(path):
-    assert [r[0] for r in sql(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2]
+    assert [r[0] for r in sql(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2, 3]

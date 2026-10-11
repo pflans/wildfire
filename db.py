@@ -10,6 +10,13 @@ import migrations
 # so db.py does not pull in config and the API clients, which need every API key set.
 SCORE_COMPONENT_FIELDS = ("score_z1", "score_z2", "score_z3", "score_str", "score_acc")
 
+# Audit actors for work not done by a signed-in user.
+SYSTEM_WORKER = "system:worker"
+SYSTEM_CLI = "system:cli"
+SYSTEM_BOOTSTRAP = "system:bootstrap"
+
+ROLES = ("viewer", "editor", "admin")
+
 PROFILES = ("default", "eagle_cove")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
 JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary")
@@ -1037,7 +1044,7 @@ def claim_next_job(db_path, worker_id, now=None):
         )
         if job["report_id"] is not None:
             _set_report_status(conn, job["report_id"], job["batch_id"], "generating", job["id"],
-                               actor=worker_id)
+                               actor=SYSTEM_WORKER)
         return _fetch_job(conn, job["id"])
 
 
@@ -1138,7 +1145,7 @@ def fail_job(db_path, job_id, worker_id, error, retry_at=None, actor=None):
         return _requeue_or_fail(conn, job, error, retry_at, actor)
 
 
-def sweep_stale_jobs(db_path, stale_before, now=None):
+def sweep_stale_jobs(db_path, stale_before, now=None, actor=SYSTEM_WORKER):
     """Requeue (or fail, when out of attempts) running jobs whose heartbeat is older than
     `stale_before`. Returns the swept job ids."""
     now = now or _now()
@@ -1149,9 +1156,111 @@ def sweep_stale_jobs(db_path, stale_before, now=None):
             (stale_before,),
         ).fetchall()
         for job in stale:
-            _requeue_or_fail(conn, job, "worker stopped responding", now)
+            _requeue_or_fail(conn, job, "worker stopped responding", now, actor)
             swept.append(job["id"])
     return swept
+
+
+# --- Users (#12) ----------------------------------------------------------------------------------
+# db.py takes password hashes, never passwords, and never puts a hash in an audit event.
+
+def _user_row(conn, username):
+    return conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+
+
+def _require_user(conn, username):
+    user = _user_row(conn, username)
+    if user is None:
+        raise LookupError(f"User {username!r} not found.")
+    return user
+
+
+def _check_role(role):
+    if role not in ROLES:
+        raise ValueError(f"unknown role {role!r}; expected one of {ROLES}")
+
+
+def create_user(db_path, username, password_hash, role, actor=None):
+    _check_role(role)
+    now = _now()
+    with _write_txn(db_path) as conn:
+        try:
+            cur = conn.execute(
+                "INSERT INTO users (username, password_hash, role, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (username, password_hash, role, now, now),
+            )
+        except sqlite3.IntegrityError:
+            raise ConflictError(f"User {username!r} already exists.") from None
+        user_id = cur.lastrowid
+        _audit(conn, "user.created", "user", user_id,
+               details={"username": username, "role": role}, actor=actor)
+    return user_id
+
+
+def get_user(db_path, user_id):
+    conn = get_connection(db_path)
+    try:
+        return conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    finally:
+        conn.close()
+
+
+def get_user_by_username(db_path, username):
+    conn = get_connection(db_path)
+    try:
+        return _user_row(conn, username)
+    finally:
+        conn.close()
+
+
+def list_users(db_path):
+    conn = get_connection(db_path)
+    try:
+        return conn.execute("SELECT * FROM users ORDER BY username").fetchall()
+    finally:
+        conn.close()
+
+
+def set_user_role(db_path, username, role, actor=None):
+    _check_role(role)
+    with _write_txn(db_path) as conn:
+        user = _require_user(conn, username)
+        conn.execute("UPDATE users SET role = ?, updated_at = ? WHERE id = ?",
+                     (role, _now(), user["id"]))
+        _audit(conn, "user.role_changed", "user", user["id"],
+               details={"username": username, "from": user["role"], "to": role}, actor=actor)
+
+
+def set_user_password(db_path, username, password_hash, actor=None):
+    """Bumps session_epoch, which signs the user out everywhere."""
+    with _write_txn(db_path) as conn:
+        user = _require_user(conn, username)
+        conn.execute(
+            "UPDATE users SET password_hash = ?, session_epoch = session_epoch + 1, "
+            "updated_at = ? WHERE id = ?",
+            (password_hash, _now(), user["id"]),
+        )
+        _audit(conn, "user.password_changed", "user", user["id"],
+               details={"username": username}, actor=actor)
+
+
+def set_user_disabled(db_path, username, disabled, actor=None):
+    """Bumps session_epoch, which signs the user out everywhere."""
+    with _write_txn(db_path) as conn:
+        user = _require_user(conn, username)
+        conn.execute(
+            "UPDATE users SET disabled = ?, session_epoch = session_epoch + 1, "
+            "updated_at = ? WHERE id = ?",
+            (1 if disabled else 0, _now(), user["id"]),
+        )
+        _audit(conn, "user.disabled" if disabled else "user.enabled", "user", user["id"],
+               details={"username": username}, actor=actor)
+
+
+def record_login(db_path, user_id):
+    with _write_txn(db_path) as conn:
+        conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (_now(), user_id))
 
 
 # --- Batches (#10): creation, batch-level jobs, import, progress, summary rows ------------------
@@ -1329,7 +1438,7 @@ def complete_batch_job(db_path, job_id, worker_id, result, finalize_storage=None
         )
         if job["type"] == "batch_summary":
             _audit(conn, "batch.summary_generated", "batch", job["batch_id"],
-                   batch_id=job["batch_id"], details={"job_id": job_id}, actor=worker_id)
+                   batch_id=job["batch_id"], details={"job_id": job_id}, actor=SYSTEM_WORKER)
 
 
 def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field, synced_at,
@@ -1410,7 +1519,7 @@ def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field
         _audit(conn, "batch.synced", "batch", batch_id, batch_id=batch_id,
                details={"job_id": job_id, "created": created, "updated": updated,
                         "conflicts": len(conflicts), "missing": len(missing),
-                        "skipped": len(skipped)}, actor=actor or worker_id)
+                        "skipped": len(skipped)}, actor=actor or SYSTEM_WORKER)
         return result
 
 

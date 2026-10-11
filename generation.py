@@ -43,7 +43,7 @@ class JobContext:
     storage_root: str
     staging: str
     progress: Callable[[str, int, int], None]
-    actor: str = "system:worker"
+    actor: str = db.SYSTEM_WORKER
 
 
 def _resync(objectid, ctx):

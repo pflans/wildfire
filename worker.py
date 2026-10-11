@@ -126,7 +126,8 @@ def run_once(db_path, storage_root, worker_id, *, timeout_s, retry_base_s, heart
     try:
         handler = HANDLERS.get(job["type"])
         if handler is None:
-            db.fail_job(db_path, job_id, worker_id, f"unknown job type {job['type']}")
+            db.fail_job(db_path, job_id, worker_id, f"unknown job type {job['type']}",
+                        actor=db.SYSTEM_WORKER)
             return job_id
         if job["report_id"] is None:
             staging = storage.batch_staging_dir(
@@ -162,7 +163,7 @@ def run_once(db_path, storage_root, worker_id, *, timeout_s, retry_base_s, heart
                 ).isoformat()
             try:
                 db.fail_job(db_path, job_id, worker_id, _format_error(state["stage"], exc),
-                            retry_at=retry_at)
+                            retry_at=retry_at, actor=db.SYSTEM_WORKER)
             except db.ConflictError:
                 log.warning("job %s: lease lost before the failure was recorded", job_id)
     finally:
