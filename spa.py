@@ -46,6 +46,7 @@ def register(app):
     app.config.setdefault("FRONTEND_DIST", DEFAULT_DIST_DIR)
     for name in CLIENT_ROUTES:
         app.add_url_rule(f"/{name}", endpoint=f"spa_{name}", view_func=index)
+        app.add_url_rule(f"/{name}/", endpoint=f"spa_{name}_slash", view_func=index)
         app.add_url_rule(f"/{name}/<path:path>", endpoint=f"spa_{name}_path", view_func=index)
     app.add_url_rule("/assets/<path:path>", endpoint="spa_asset", view_func=asset)
     for filename in ROOT_FILES:

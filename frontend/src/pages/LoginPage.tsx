@@ -4,7 +4,8 @@ import { Link, useSearchParams } from "react-router";
 export function LoginPage() {
   const [params] = useSearchParams();
   const next = params.get("next");
-  const back = next?.startsWith("/") && !next.startsWith("//") ? next : "/reports";
+  // Only paths inside the app; "//host" and "/\host" would leave it.
+  const back = next && /^\/(?![/\\])/.test(next) ? next : "/reports";
   return (
     <main className="login">
       <section className="card">

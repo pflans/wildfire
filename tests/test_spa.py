@@ -32,7 +32,7 @@ def client(tmp_path, dist):
 
 
 @pytest.mark.parametrize("path", [
-    "/reports", "/reports/12", "/reports/12/history", "/batches", "/batches/3", "/jobs", "/login",
+    "/reports", "/reports/", "/reports/12", "/reports/12/history", "/batches", "/batches/3", "/jobs", "/login",
 ])
 def test_client_routes_serve_index_html(client, path):
     resp = client.get(path)

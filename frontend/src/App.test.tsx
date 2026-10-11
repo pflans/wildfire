@@ -102,11 +102,14 @@ describe("auth", () => {
     );
   });
 
-  it("ignores a next parameter that leaves the app", () => {
-    renderApp("/login?next=//evil.example.com");
-    expect(screen.getByRole("link", { name: "Back to the app" })).toHaveAttribute(
-      "href",
-      "/reports",
-    );
-  });
+  it.each(["//evil.example.com", "/\\evil.example.com", "https://evil.example.com"])(
+    "ignores a next parameter that leaves the app: %s",
+    (next) => {
+      renderApp(`/login?${new URLSearchParams({ next })}`);
+      expect(screen.getByRole("link", { name: "Back to the app" })).toHaveAttribute(
+        "href",
+        "/reports",
+      );
+    },
+  );
 });
