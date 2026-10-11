@@ -10,7 +10,7 @@ import report_fields
 import storage
 from api.blueprint import Blueprint
 from api.errors import abort
-from api.jobs import JobSchema, job_body
+from api.jobs import BulkEnqueueSchema, JobSchema, job_body
 from api.pagination import ListArgsSchema, offset, page_envelope, page_schema, parse_sort
 
 blp = Blueprint(
@@ -201,6 +201,17 @@ class RegenerateSchema(ma.Schema):
         load_default=False,
         metadata={"description": "Re-fetch the property's ArcGIS attributes first "
                                  "(default profile only)"},
+    )
+
+
+class RegenerateReportsSchema(ma.Schema):
+    report_ids = ma.fields.List(
+        ma.fields.Integer(), required=True, validate=ma.validate.Length(min=1, max=1000),
+        metadata={"description": "Reports to regenerate, from any batches (max 1000)"},
+    )
+    resync = StrictBoolean(
+        load_default=False,
+        metadata={"description": "Re-fetch ArcGIS attributes first (default-profile reports only)"},
     )
 
 
@@ -417,6 +428,22 @@ def list_report_audit_events(args, report_id):
         item["details"] = json.loads(r["details_json"]) if r["details_json"] else None
         items.append(item)
     return page_envelope(items, args, total)
+
+
+@blp.route("/regenerate", methods=["POST"])
+@blp.doc(
+    operationId="regenerateReports",
+    description="Queue one regeneration job per selected report in a single transaction. "
+                "Reports that cannot be queued (active job, archived, unknown, ...) are listed "
+                "under skipped, so repeating the call is safe.",
+)
+@blp.arguments(RegenerateReportsSchema, location="json")
+@blp.response(202, BulkEnqueueSchema)
+def regenerate_reports(body):
+    outcome = db.enqueue_bulk_regeneration(
+        _db(), body["report_ids"], resync=body["resync"], actor=_actor()
+    )
+    return outcome, 202
 
 
 @blp.route("/<int:report_id>/regenerate", methods=["POST"])
