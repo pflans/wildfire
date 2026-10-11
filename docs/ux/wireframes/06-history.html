@@ -9,90 +9,89 @@
 </style>
 </head>
 <body>
+<header class="topbar">
+  <div class="product"><span class="mark"><span></span><span></span><span></span></span><span class="name"><b>Wildfire</b> Reports</span></div>
+  <div class="scope"><span class="k">Batch</span><span class="v">Eagle Cove 2026 <span class="i i-drop"></span></span></div>
+  <div class="search"><span class="i i-search"></span>Search address, ParcelID or BuildingID</div>
+  <button class="iconbtn" aria-label="Help"><span class="i i-help"></span></button>
+  <span class="avatar">PM</span>
+</header>
 <div class="shell">
-  <nav class="sidenav">
-    <div class="brand"><span class="logo"></span>Wildfire Reports</div>
-    <a class="active" href="01-reports-list.html">Reports <span class="muted small">55</span></a>
-    <a href="05-batch-progress.html">Batches</a>
-    <a href="05-batch-progress.html#jobs">Jobs</a>
+  <nav class="rail">
+    <a class="active" href="01-reports-list.html"><span class="pill"><span class="i i-report"></span></span>Reports</a>
+    <a href="05-batch-progress.html"><span class="pill"><span class="i i-layers"></span></span>Batches</a>
+    <a href="05-batch-progress.html#jobs"><span class="pill"><span class="i i-list"></span><span class="count">1</span></span>Jobs</a>
   </nav>
-
-  <div class="main">
-    <header class="topbar">
-      <input class="input search" placeholder="Search address, ParcelID or BuildingID  ( / )">
-      <span class="spacer"></span>
-      <span class="avatar">PM</span>
-    </header>
-
+  <main class="main">
     <div class="page">
+      <div class="crumbs"><a href="01-reports-list.html">Reports</a><span class="i xs i-right"></span><a href="02-report-detail.html">9828 N SummitView Dr</a></div>
       <div class="page-header">
-        <div>
-          <div class="crumbs"><a href="01-reports-list.html">Reports</a> / <a href="02-report-detail.html">9828 N SummitView Dr</a></div>
-          <div class="row"><h1>History</h1><span class="badge ready">Ready</span><span class="badge stale">Stale</span></div>
-        </div>
+        <h1>9828 N SummitView Dr</h1>
+        <span class="badge stale">Stale</span>
+        <span class="spacer"></span>
       </div>
 
       <div class="tabs">
         <a href="02-report-detail.html">Preview</a>
-        <a href="03-report-editor.html">Edit fields</a>
+        <a href="03-report-editor.html">Edit fields <span class="tag override">2</span></a>
         <a class="active" href="#">History</a>
       </div>
 
       <div class="hist">
-        <div class="card">
-          <div class="card-head"><h3>Timeline</h3><span class="spacer"></span>
-            <select class="input" style="width: 140px"><option>All events</option><option>Versions</option><option>Edits</option><option>Jobs</option><option>Exports</option></select></div>
-          <div class="card-body small">
+        <section class="card">
+          <div class="card-head"><h2>Activity</h2><span class="spacer"></span>
+            <select class="input" style="width: 140px; height: 36px"><option>All events</option><option>Versions</option><option>Edits</option><option>Jobs</option><option>Exports</option></select></div>
+          <div class="card-body">
             <ul class="timeline">
-              <li><span class="dot" style="background:#c99a2e"></span><b>Source data changed in ArcGIS</b><div>risk_rate, z2_ladder_fuel</div><div class="when">Oct 10, 3:58 PM · detected by sync</div></li>
-              <li><span class="dot"></span>Exported PDF (v3)<div class="when">Oct 10, 11:02 AM · A. Lee</div></li>
-              <li><span class="dot override"></span>Zone 2 score: 9 → 6<div class="when">Oct 10, 10:15 AM · P. Murray</div></li>
-              <li><span class="dot ok"></span><b>Version 3 generated</b> <span class="badge plain">sync first</span><div class="when">Oct 10, 9:03 AM · P. Murray · job #839</div></li>
-              <li><span class="dot bad"></span>Generation failed: GPXZ timeout (3 attempts)<div class="when">Oct 8, 4:44 PM · job #702 · <button class="linkbtn">details</button></div></li>
-              <li><span class="dot override"></span>Building size: reset to source<div class="when">Oct 7, 2:10 PM · A. Lee</div></li>
-              <li><span class="dot ok"></span><b>Version 2 generated</b><div class="when">Oct 6, 11:20 AM · A. Lee · job #655</div></li>
-              <li><span class="dot ok"></span><b>Version 1 generated</b><div class="when">Sep 30, 1:15 PM · batch Eagle Cove 2026</div></li>
-              <li><span class="dot"></span>Report created<div class="when">Sep 30, 1:01 PM · P. Murray</div></li>
+              <li><span class="ev warn"><span class="i i-warning"></span></span><div><div class="what">Source data changed in ArcGIS</div><div class="when">risk_rate, z2_ladder_fuel · Oct 10, 3:58 PM · sync</div></div></li>
+              <li><span class="ev"><span class="i i-download"></span></span><div><div class="what">Exported PDF of version 3</div><div class="when">Oct 10, 11:02 AM · A. Lee</div></div></li>
+              <li><span class="ev override"><span class="i i-edit"></span></span><div><div class="what">Zone 2 score changed from 9 to 6</div><div class="when">Oct 10, 10:15 AM · P. Murray</div></div></li>
+              <li><span class="ev ok"><span class="i i-check"></span></span><div><div class="what"><b style="font-weight:500">Version 3 generated</b> · synced first</div><div class="when">Oct 10, 9:03 AM · P. Murray · job #839</div></div></li>
+              <li><span class="ev bad"><span class="i i-error"></span></span><div><div class="what">Generation failed: GPXZ timeout, 3 attempts</div><div class="when">Oct 8, 4:44 PM · job #702 · <a href="#">Details</a></div></div></li>
+              <li><span class="ev override"><span class="i i-edit"></span></span><div><div class="what">Building size reset to source</div><div class="when">Oct 7, 2:10 PM · A. Lee</div></div></li>
+              <li><span class="ev ok"><span class="i i-check"></span></span><div><div class="what"><b style="font-weight:500">Version 2 generated</b></div><div class="when">Oct 6, 11:20 AM · A. Lee · job #655</div></div></li>
+              <li><span class="ev ok"><span class="i i-check"></span></span><div><div class="what"><b style="font-weight:500">Version 1 generated</b></div><div class="when">Sep 30, 1:15 PM · batch Eagle Cove 2026</div></div></li>
+              <li><span class="ev"><span class="i i-add"></span></span><div><div class="what">Report created</div><div class="when">Sep 30, 1:01 PM · P. Murray</div></div></li>
             </ul>
           </div>
-        </div>
+        </section>
 
         <div class="stack">
-          <div class="card">
-            <div class="card-head"><h3>Versions</h3><span class="spacer"></span><span class="small muted">Pick two to compare</span></div>
+          <section class="card">
+            <div class="card-head"><h2>Versions</h2><span class="spacer"></span><span class="small muted" style="padding-right: var(--s3)">Select two to compare</span></div>
             <table class="tbl">
-              <thead><tr><th></th><th>Version</th><th>Generated</th><th>By</th><th class="num">Score</th><th></th></tr></thead>
+              <thead><tr><th style="width:48px"></th><th>Version</th><th>Generated</th><th>By</th><th class="num">Total score</th><th></th></tr></thead>
               <tbody>
-                <tr class="selected"><td><input type="checkbox" checked></td><td><b>v3</b> <span class="badge plain">current</span></td><td>Oct 10, 9:03 AM</td><td>P. Murray</td><td class="num">22</td><td><button class="btn sm ghost">View</button><button class="btn sm ghost">PDF</button></td></tr>
-                <tr><td><input type="checkbox"></td><td>v2</td><td>Oct 6, 11:20 AM</td><td>A. Lee</td><td class="num">25</td><td><button class="btn sm ghost">View</button><button class="btn sm ghost">PDF</button></td></tr>
-                <tr class="selected"><td><input type="checkbox" checked></td><td>v1</td><td>Sep 30, 1:15 PM</td><td>batch</td><td class="num">31</td><td><button class="btn sm ghost">View</button><button class="btn sm ghost">PDF</button></td></tr>
+                <tr class="selected"><td><input type="checkbox" checked></td><td>3 <span class="tag blue">Current</span></td><td>Oct 10, 9:03 AM</td><td>P. Murray</td><td class="num">22</td><td class="actions"><button class="btn text sm">View</button><button class="btn text sm">PDF</button></td></tr>
+                <tr><td><input type="checkbox"></td><td>2</td><td>Oct 6, 11:20 AM</td><td>A. Lee</td><td class="num">25</td><td class="actions"><button class="btn text sm">View</button><button class="btn text sm">PDF</button></td></tr>
+                <tr class="selected"><td><input type="checkbox" checked></td><td>1</td><td>Sep 30, 1:15 PM</td><td>Batch</td><td class="num">31</td><td class="actions"><button class="btn text sm">View</button><button class="btn text sm">PDF</button></td></tr>
               </tbody>
             </table>
-          </div>
+          </section>
 
-          <div class="card">
-            <div class="card-head"><h3>Compare v1 → v3</h3><span class="spacer"></span><label class="check"><input type="checkbox" checked> Changed fields only</label></div>
+          <section class="card">
+            <div class="card-head"><h2>Compare version 1 and version 3</h2><span class="spacer"></span><div class="toggle" style="margin-right: var(--s3)"><a class="on" href="#">Changed fields</a><a href="#">All fields</a></div></div>
             <table class="tbl diff">
-              <thead><tr><th>Field</th><th>v1 (Sep 30)</th><th>v3 (Oct 10)</th><th>Why</th></tr></thead>
+              <thead><tr><th>Field</th><th class="num">Version 1 · Sep 30</th><th class="num">Version 3 · Oct 10</th><th>Reason</th></tr></thead>
               <tbody>
-                <tr><td><b>Total score</b></td><td class="old num">31</td><td class="new num">22</td><td class="small muted">derived</td></tr>
-                <tr><td>Overall rating</td><td class="old">Moderate</td><td class="new">Low</td><td class="small muted">source data</td></tr>
-                <tr><td>Zone 2</td><td class="old num">9</td><td class="new num">6</td><td><span class="badge override plain">edit</span></td></tr>
-                <tr><td>Zone 3</td><td class="old num">6</td><td class="new num">3</td><td class="small muted">source data</td></tr>
-                <tr><td>Building size (sq ft)</td><td class="old num">3,980</td><td class="new num">3,120</td><td><span class="badge override plain">edit</span></td></tr>
-                <tr><td>Street View image</td><td class="old">photo</td><td class="new">parcel thumbnail</td><td class="small muted">lookup failed softly</td></tr>
+                <tr><td>Total score</td><td class="old num">31</td><td class="new num">22<span class="delta down">−9</span></td><td class="muted">Derived</td></tr>
+                <tr><td>Overall rating</td><td class="old num">Moderate</td><td class="new num">Low</td><td class="muted">Source data</td></tr>
+                <tr><td>Zone 2</td><td class="old num">9</td><td class="new num">6<span class="delta down">−3</span></td><td><span class="tag override">Edit</span></td></tr>
+                <tr><td>Zone 3</td><td class="old num">6</td><td class="new num">3<span class="delta down">−3</span></td><td class="muted">Source data</td></tr>
+                <tr><td>Building size (sq ft)</td><td class="old num">3,980</td><td class="new num">3,120</td><td><span class="tag override">Edit</span></td></tr>
+                <tr><td>Street View image</td><td class="old num">Photo</td><td class="new num">Parcel thumbnail</td><td class="muted">Lookup failed softly</td></tr>
               </tbody>
             </table>
-          </div>
+          </section>
 
           <div class="wf-note">
-            <b>Notes.</b> Every audit event the API records (report, version, override, job, export, archive/restore) appears in the timeline, with who and when. "Who" shows "batch" or "system" when there is no user.
-            The diff compares effective values (source + edits) field by field and labels the reason for each change. Scores are always shown, even when the "changed only" box is ticked, if the total changed.
+            <b>Notes.</b> Every audit event the API records (report, version, override, job, export, archive and restore) appears in the activity list with who and when; "Batch" or "System" when there is no user.
+            The comparison uses effective values (source plus edits) and gives the reason for each change. A lower score is lower risk, so score drops are green.
           </div>
         </div>
       </div>
     </div>
-  </div>
+  </main>
 </div>
 </body>
 </html>

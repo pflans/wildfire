@@ -2,98 +2,102 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Wireframe 5: Batch progress (#18, #10)</title>
+<title>Wireframe 5: Batch progress and jobs (#18, #10)</title>
 <link rel="stylesheet" href="wireframe.css">
+<style>
+  .legend { display: flex; gap: var(--s5); font-size: var(--fs-sm); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+</style>
 </head>
 <body>
+<header class="topbar">
+  <div class="product"><span class="mark"><span></span><span></span><span></span></span><span class="name"><b>Wildfire</b> Reports</span></div>
+  <div class="scope"><span class="k">Batch</span><span class="v">Eagle Cove 2026 <span class="i i-drop"></span></span></div>
+  <div class="search"><span class="i i-search"></span>Search address, ParcelID or BuildingID</div>
+  <button class="iconbtn" aria-label="Help"><span class="i i-help"></span></button>
+  <span class="avatar">PM</span>
+</header>
 <div class="shell">
-  <nav class="sidenav">
-    <div class="brand"><span class="logo"></span>Wildfire Reports</div>
-    <a href="01-reports-list.html">Reports <span class="muted small">55</span></a>
-    <a class="active" href="05-batch-progress.html">Batches</a>
-    <a href="#jobs">Jobs <span class="badge generating plain">12</span></a>
+  <nav class="rail">
+    <a href="01-reports-list.html"><span class="pill"><span class="i i-report"></span></span>Reports</a>
+    <a class="active" href="05-batch-progress.html"><span class="pill"><span class="i i-layers"></span></span>Batches</a>
+    <a href="05-batch-progress.html#jobs"><span class="pill"><span class="i i-list"></span><span class="count">1</span></span>Jobs</a>
   </nav>
-
-  <div class="main">
-    <header class="topbar">
-      <input class="input search" placeholder="Search address, ParcelID or BuildingID  ( / )">
-      <span class="spacer"></span>
-      <span class="avatar">PM</span>
-    </header>
-
+  <main class="main">
     <div class="page">
+      <div class="crumbs"><a href="#">Batches</a><span class="i xs i-right"></span><span>Eagle Cove 2026</span></div>
       <div class="page-header">
-        <div>
-          <div class="crumbs"><a href="#">Batches</a> / Eagle Cove 2026</div>
-          <div class="row"><h1>Regenerating Eagle Cove 2026</h1><span class="badge generating">Running</span></div>
-          <div class="small muted" style="margin-top: var(--s1)">Started Oct 11, 10:02 AM by P. Murray · sync first</div>
-        </div>
+        <h1>Eagle Cove 2026</h1>
+        <span class="badge generating">Regenerating</span>
         <span class="spacer"></span>
         <button class="btn">Cancel remaining</button>
         <button class="btn primary" disabled>Download batch zip</button>
       </div>
 
-      <div class="card" style="margin-bottom: var(--s5)"><div class="card-body stack">
-        <div class="row"><b style="font-size: var(--fs-lg)">43 of 55 done</b><span class="spacer"></span><span class="small muted">about 9 min left</span></div>
-        <div class="progress" style="height: 14px">
-          <span class="ok" style="width: 74.5%"></span><span class="bad" style="width: 3.6%"></span><span class="run" style="width: 1.8%"></span><span class="q" style="width: 20%"></span>
+      <section class="card" style="margin-bottom: var(--s5)">
+        <div class="scorecards">
+          <div class="scorecard"><div class="k">Done</div><div class="n">43 <span class="muted" style="font-size: var(--fs-lg)">/ 55</span></div><div class="d">about 9 min left</div></div>
+          <div class="scorecard"><div class="k"><span class="i i-check" style="color:var(--ok)"></span>Succeeded</div><div class="n">41</div></div>
+          <div class="scorecard on"><div class="k"><span class="i i-error" style="color:var(--bad)"></span>Failed</div><div class="n">2</div></div>
+          <div class="scorecard"><div class="k"><span class="i i-sync" style="color:var(--info)"></span>Running</div><div class="n">1</div></div>
+          <div class="scorecard"><div class="k"><span class="i i-schedule" style="color:var(--ink-soft)"></span>Queued</div><div class="n">11</div></div>
         </div>
-        <div class="row small">
-          <span><span class="badge ready">41 succeeded</span></span>
-          <span><span class="badge failed">2 failed</span></span>
-          <span><span class="badge generating">1 running</span></span>
-          <span><span class="badge queued">11 queued</span></span>
+        <div style="padding: var(--s4) var(--s5) var(--s5)">
+          <div class="progress lg">
+            <span class="ok" style="width: 74.5%"></span><span class="bad" style="width: 3.6%"></span><span class="run" style="width: 1.8%"></span>
+          </div>
+          <div class="row small muted" style="margin-top: var(--s3)">
+            <div class="legend"><span><i style="background:var(--ok)"></i>Succeeded</span><span><i style="background:var(--bad)"></i>Failed</span><span><i style="background:var(--primary)"></i>Running</span><span><i style="background:var(--line-soft)"></i>Queued</span></div>
+            <span class="spacer"></span>
+            Started Oct 11, 10:02 AM by P. Murray · sync from ArcGIS first
+          </div>
         </div>
-      </div></div>
+      </section>
 
-      <div class="alert bad" style="margin-bottom: var(--s4)"><b>✕</b>
-        <div class="body"><b>2 reports failed.</b> The rest of the batch keeps running. Retry them now or after the batch finishes.</div>
-        <button class="btn sm primary">Retry 2 failed</button>
-      </div>
-
-      <div class="tabs"><a class="active" href="#">Failed (2)</a><a href="#">Running (1)</a><a href="#">Queued (11)</a><a href="#">Succeeded (41)</a><a href="#">All (55)</a></div>
-
-      <div class="card">
-        <table class="tbl">
-          <thead><tr><th>Address</th><th>Job</th><th>Attempts</th><th>Error</th><th>Finished</th><th></th></tr></thead>
-          <tbody>
-            <tr class="failed"><td><a href="02-report-detail.html"><b>9850 N SummitView Dr</b></a></td><td class="mono">#812</td><td>3 / 3</td><td class="err">Street View: HTTP 429 quota exceeded</td><td>10:31 AM</td><td><button class="btn sm">Retry</button></td></tr>
-            <tr class="failed"><td><a href="#"><b>2558 W DeerHollow Rd</b></a></td><td class="mono">#790</td><td>1 / 3</td><td class="err">ArcGIS: feature 1187 not found (not retried: permanent)</td><td>10:12 AM</td><td><button class="btn sm">Retry</button></td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 style="margin: var(--s6) 0 var(--s3)">Batch finished</h2>
-      <div class="card"><div class="card-body">
-        <div class="row">
-          <span class="badge ready">Done</span>
-          <span><b>53 of 55 succeeded</b>, 2 failed · 28 min</span>
+      <section class="card">
+        <div class="toolbar">
+          <span class="chip on"><span class="i i-error"></span>Failed <span class="i i-close"></span></span>
+          <span class="small muted">The rest of the batch keeps running. Retry now or after it finishes.</span>
           <span class="spacer"></span>
-          <button class="btn">Retry 2 failed</button>
-          <button class="btn">Generate summary sheet</button>
-          <button class="btn primary">Download batch zip</button>
+          <button class="btn sm">Retry 2 failed</button>
         </div>
-      </div></div>
-
-      <h2 id="jobs" style="margin: var(--s6) 0 var(--s3)">Jobs (global view)</h2>
-      <div class="card">
         <table class="tbl">
-          <thead><tr><th>Job</th><th>Type</th><th>Target</th><th>Status</th><th>Started</th><th>By</th></tr></thead>
+          <thead><tr><th>Address</th><th>Job</th><th class="num">Attempts</th><th>Error</th><th class="sorted">Finished</th><th></th></tr></thead>
           <tbody>
-            <tr><td class="mono">#841</td><td>Batch regenerate</td><td>Eagle Cove 2026 (55)</td><td><span class="badge generating">Running</span> 43/55</td><td>10:02 AM</td><td>P. Murray</td></tr>
-            <tr><td class="mono">#840</td><td>Summary sheet</td><td>Summit Park pilot</td><td><span class="badge ready">Succeeded</span></td><td>9:51 AM</td><td>A. Lee</td></tr>
-            <tr><td class="mono">#839</td><td>Regenerate</td><td>9828 N SummitView Dr</td><td><span class="badge ready">Succeeded</span></td><td>9:02 AM</td><td>P. Murray</td></tr>
+            <tr><td><a class="addr" href="02-report-detail.html">9850 N SummitView Dr</a></td><td class="mono">#812</td><td class="num">3 of 3</td><td><span class="badge failed sm">Street View: HTTP 429 quota exceeded</span></td><td>10:31 AM</td><td class="actions"><button class="btn text sm">Retry</button></td></tr>
+            <tr><td><a class="addr" href="#">2558 W DeerHollow Rd</a></td><td class="mono">#790</td><td class="num">1 of 3</td><td><span class="badge failed sm">ArcGIS: feature 1187 not found</span><span class="sub">Not retried automatically: permanent error</span></td><td>10:12 AM</td><td class="actions"><button class="btn text sm">Retry</button></td></tr>
           </tbody>
         </table>
+      </section>
+
+      <h2 style="margin: var(--s6) 0 var(--s3)">When the batch finishes</h2>
+      <div class="banner" style="align-items: center">
+        <span class="i i-check" style="color: var(--ok)"></span>
+        <div class="body"><b>53 of 55 succeeded</b>, 2 failed · 28 min</div>
+        <button class="btn text">Retry 2 failed</button>
+        <button class="btn">Generate summary sheet</button>
+        <button class="btn primary">Download batch zip</button>
       </div>
+
+      <h2 id="jobs" style="margin: var(--s6) 0 var(--s3)">Jobs</h2>
+      <section class="card">
+        <table class="tbl">
+          <thead><tr><th>Job</th><th>Type</th><th>Target</th><th>Status</th><th class="sorted">Started</th><th>By</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">#841</td><td>Batch regenerate</td><td>Eagle Cove 2026 (55 reports)</td><td><span class="badge generating">Running</span><span class="sub">43 of 55 done</span></td><td>Oct 11, 10:02 AM</td><td>P. Murray</td></tr>
+            <tr><td class="mono">#840</td><td>Summary sheet</td><td>Summit Park pilot</td><td><span class="badge succeeded">Succeeded</span></td><td>Oct 11, 9:51 AM</td><td>A. Lee</td></tr>
+            <tr><td class="mono">#839</td><td>Regenerate</td><td>9828 N SummitView Dr</td><td><span class="badge succeeded">Succeeded</span></td><td>Oct 10, 9:02 AM</td><td>P. Murray</td></tr>
+          </tbody>
+        </table>
+      </section>
 
       <div class="wf-note" style="margin-top: var(--s5)">
-        <b>Notes.</b> Counts come from one status aggregate per batch (architecture D4/#10), polled every 2–5 s. Failed rows are the default tab while there are failures.
-        A batch never stops on a single failure. "Retry failed" requeues only the failed reports. Closing the page does not stop the batch; the Jobs nav badge shows active jobs from anywhere in the app.
-        When the batch finishes, a toast appears on whatever page the user is on: "Eagle Cove 2026: 53 ready, 2 failed. View".
+        <b>Notes.</b> Counts come from one status aggregate per batch (architecture D4, #10), polled every 2 to 5 s. The scorecards filter the table; "Failed" is selected by default while there are failures.
+        A batch never stops on one failure. "Retry failed" requeues only the failed reports. Closing the page does not stop the batch; the Jobs badge in the rail counts active jobs.
       </div>
     </div>
-  </div>
+  </main>
 </div>
 </body>
 </html>

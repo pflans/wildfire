@@ -24,7 +24,7 @@ The wireframes are static HTML in [`wireframes/`](wireframes/). Open them in a b
 | 5 | Batch progress and jobs | [`05-batch-progress.html`](wireframes/05-batch-progress.html) | #18, #10 |
 | 6 | History and version diff | [`06-history.html`](wireframes/06-history.html) | #19 |
 
-Yellow dashed boxes in the wireframes are annotations, not part of the product.
+Grey dashed boxes in the wireframes are annotations, not part of the product.
 
 ## Users
 
@@ -35,8 +35,8 @@ Yellow dashed boxes in the wireframes are annotations, not part of the product.
 ## Navigation
 
 ```
-Sidebar: Reports | Batches | Jobs (badge: active jobs)
-         └─ quick links to each batch
+Top bar:  product name | batch picker (scopes every page; "All batches" option) | search
+Nav rail: Reports | Batches | Jobs (count: active jobs)
 
 Reports list ──> Report detail ──┬─ Preview (default tab)
                                  ├─ Edit fields
@@ -64,15 +64,15 @@ URLs (client routes, so they can be shared and bookmarked):
 ```mermaid
 flowchart LR
   A[Reports list] -->|type address, ParcelID or BuildingID| B[Filtered list]
-  A -->|click a stat card: Failed / Stale / ...| B
-  A -->|pick a batch in the sidebar| B
+  A -->|click a scorecard: Failed / Stale / ...| B
+  A -->|pick a batch in the top-bar batch picker| B
   B -->|click address| C[Report detail]
-  C -->|← / → in breadcrumb| C2[Next report in the same filter]
+  C -->|prev / next arrows in breadcrumb| C2[Next report in the same filter]
 ```
 
 - Search matches address, ParcelID, and BuildingID. Press `/` to focus it.
-- The summary counts (ready, failed, stale, queued or generating) are also filters.
-- The detail page keeps the list filter, so the user can step through "all failed" or "all stale" with ← and → and never return to the list.
+- The scorecards at the top (all, ready, failed, stale, in progress) are also filters, as in Google Analytics. Below them, a chart of generations per day and a risk-rating breakdown; clicking a bar filters the table.
+- The detail page keeps the list filter, so the user can step through "all failed" or "all stale" with the previous and next arrows and never return to the list.
 
 ### 2. Review a report
 
@@ -98,7 +98,7 @@ flowchart LR
   B --> C{Valid?}
   C -->|no| B
   C -->|yes| D{Save or Save and regenerate}
-  D -->|Save| E[Toast: needs regenerating. Regenerate now?]
+  D -->|Save| E[Snackbar: Saved. Regenerate?]
   D -->|Save and regenerate| F[Job starts, back to Preview with progress]
   A -->|leave with unsaved changes| G[Confirm discard]
 ```
@@ -121,7 +121,7 @@ flowchart LR
 ```
 
 - "Sync source data first" is ticked by default when the report is stale.
-- The user can leave the page. The Jobs badge in the sidebar shows active jobs, and a toast reports completion.
+- The user can leave the page. The Jobs count in the nav rail shows active jobs, and a snackbar reports completion.
 - A failed generation never replaces the last good version (architecture D5).
 
 ### 5. Run a batch
@@ -158,19 +158,20 @@ flowchart LR
 | Loading | Skeleton rows in tables and cards; the preview desk shows a grey page. No spinners over the whole page. |
 | Empty | Reports list with no reports: one card, "Sync from ArcGIS" as the primary action. Filter with no results: "No reports match" and "Clear filters". |
 | Error loading | Inline alert in place of the content, with "Try again". The rest of the page stays usable. |
-| Archived report | Grey dashed "Archived" badge, read-only, "Restore" as the only primary action. Hidden from the list unless "Show archived" is on. |
+| Archived report | "Archived" status with a grey icon, read-only, "Restore" as the only primary action. Hidden from the list unless "Show archived" is on. |
 | No permission (#12) | Action buttons are hidden, not disabled. |
 
 ## Gaps to raise with the API work
 
 These wireframes show data the API does not provide yet. Each needs a decision or a follow-up issue:
 
-1. **Stale flag.** No field says that the ArcGIS record changed after the last generation. Needed for the "Stale" badge, stat card, filter, and banner (#15, #16, #19). Suggest a `source_changed_at` on the report, set by sync, and `stale = source_changed_at > generated_at`.
-2. **Status counts.** The stat cards need counts per status (and stale) for the current filter. Suggest a `GET /api/v1/reports/counts` that takes the same filters as the list.
+1. **Stale flag.** No field says that the ArcGIS record changed after the last generation. Needed for the "Stale" status, scorecard, filter, and banner (#15, #16, #19). Suggest a `source_changed_at` on the report, set by sync, and `stale = source_changed_at > generated_at`.
+2. **Status counts.** The scorecards need counts per status (and stale) for the current filter. Suggest a `GET /api/v1/reports/counts` that takes the same filters as the list. The same endpoint can return counts per risk rating for the breakdown chart.
 3. **Export audit events.** The audit log has no `export.*` event yet; #19 wants exports in the timeline. #11 should add one.
 4. **Batches list and progress.** No batch list or batch progress endpoint yet; #10 is in progress.
 5. **Active job on a report.** The list and detail need the report's current job (id, status, stage) to show progress and the error without a second request per row. Suggest embedding `active_job` and `last_failed_job` in the report summary.
 6. **"Has overrides" filter.** The list returns `override_count` but cannot filter on it. Suggest a `has_overrides` boolean argument. (Search is covered: the list already takes `q`.)
+7. **Generations per day.** The dashboard chart needs generated and failed counts per day for a date range. Suggest `GET /api/v1/reports/activity?from=&to=&batch_id=`, built from versions and failed jobs.
 
 ## Questions for stakeholder review
 
@@ -179,6 +180,7 @@ These wireframes show data the API does not provide yet. Each needs a decision o
 3. Do reviewers need to comment on a report (for example, "check Zone 2 score"), or are internal notes enough for now?
 4. Is the risk rating scale Low, Moderate, High, Extreme? The tags assume these four values from the source data.
 5. Is an HTML zip export still needed, or only PDF?
+6. Is a lower total score always lower risk? The version comparison colours score drops green on that assumption.
 
 ## Approval
 

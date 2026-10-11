@@ -5,123 +5,112 @@
 <title>Wireframe 3: Report editor (#17)</title>
 <link rel="stylesheet" href="wireframe.css">
 <style>
-  .editor { display: grid; grid-template-columns: 1fr 340px; gap: var(--s5); align-items: start; }
-  .group h2 { font-size: var(--fs-md); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); padding-bottom: var(--s2); border-bottom: 2px solid var(--brand); }
+  .editor { display: grid; grid-template-columns: 1fr 320px; gap: var(--s5); align-items: start; }
 </style>
 </head>
 <body>
+<header class="topbar">
+  <div class="product"><span class="mark"><span></span><span></span><span></span></span><span class="name"><b>Wildfire</b> Reports</span></div>
+  <div class="scope"><span class="k">Batch</span><span class="v">Eagle Cove 2026 <span class="i i-drop"></span></span></div>
+  <div class="search"><span class="i i-search"></span>Search address, ParcelID or BuildingID</div>
+  <button class="iconbtn" aria-label="Help"><span class="i i-help"></span></button>
+  <span class="avatar">PM</span>
+</header>
 <div class="shell">
-  <nav class="sidenav">
-    <div class="brand"><span class="logo"></span>Wildfire Reports</div>
-    <a class="active" href="01-reports-list.html">Reports <span class="muted small">55</span></a>
-    <a href="05-batch-progress.html">Batches</a>
-    <a href="05-batch-progress.html#jobs">Jobs</a>
+  <nav class="rail">
+    <a class="active" href="01-reports-list.html"><span class="pill"><span class="i i-report"></span></span>Reports</a>
+    <a href="05-batch-progress.html"><span class="pill"><span class="i i-layers"></span></span>Batches</a>
+    <a href="05-batch-progress.html#jobs"><span class="pill"><span class="i i-list"></span><span class="count">1</span></span>Jobs</a>
   </nav>
-
-  <div class="main">
-    <header class="topbar">
-      <input class="input search" placeholder="Search address, ParcelID or BuildingID  ( / )">
-      <span class="spacer"></span>
-      <span class="avatar">PM</span>
-    </header>
-
+  <main class="main">
     <div class="page">
+      <div class="crumbs"><a href="01-reports-list.html">Reports</a><span class="i xs i-right"></span><a href="02-report-detail.html">9828 N SummitView Dr</a></div>
       <div class="page-header">
-        <div>
-          <div class="crumbs"><a href="01-reports-list.html">Reports</a> / <a href="02-report-detail.html">9828 N SummitView Dr</a></div>
-          <div class="row"><h1>Edit fields</h1><span class="badge override plain">3 overridden</span><span class="badge stale plain">Unsaved changes</span></div>
-        </div>
+        <h1>9828 N SummitView Dr</h1>
+        <span class="badge stale">Stale</span>
+        <span class="spacer"></span>
       </div>
 
       <div class="tabs">
         <a href="02-report-detail.html">Preview</a>
-        <a class="active" href="#">Edit fields</a>
+        <a class="active" href="#">Edit fields <span class="tag override">3</span></a>
         <a href="06-history.html">History</a>
       </div>
 
       <div class="editor">
-        <div class="card"><div class="card-body stack">
-          <div class="row small muted">
-            <span class="badge override plain">Edited</span> value replaces the source data and is kept when the report is regenerated.
+        <section class="card">
+          <div class="card-head">
+            <h2>Report fields</h2>
             <span class="spacer"></span>
-            <label class="check"><input type="checkbox"> Show only edited fields</label>
+            <div class="toggle"><a class="on" href="#">All fields</a><a href="#">Edited only (3)</a></div>
           </div>
 
-          <section class="group">
-            <h2>Scores</h2>
-            <div class="field-row">
-              <div><label class="lbl" for="rr">Overall Ignition Vulnerability Rating</label><div class="source">From ArcGIS</div></div>
-              <select id="rr" class="input"><option>Low</option></select>
-            </div>
-            <div class="field-row"><div><label class="lbl">Zone 1</label><div class="source">From ArcGIS</div></div><input class="input" value="4"></div>
-            <div class="field-row overridden">
-              <div><label class="lbl">Zone 2 <span class="badge override plain">Edited</span></label>
-                <div class="source">Source value: <s>9</s> · edited by P. Murray, Oct 10 · <button class="linkbtn">Reset to source</button></div></div>
-              <input class="input" value="6">
-            </div>
-            <div class="field-row overridden">
-              <div><label class="lbl">Structural Hardening and Ember Resistance <span class="badge override plain">Edited · unsaved</span></label>
-                <div class="source">Source value: <s>5</s> · <button class="linkbtn">Reset to source</button></div></div>
-              <div><input class="input invalid" value="5.5"><div class="field-error">Enter a whole number.</div></div>
-            </div>
-            <div class="field-row"><div><label class="lbl">Total</label><div class="source">Sum of the scores above. Not editable.</div></div><input class="input" value="22" disabled></div>
-          </section>
+          <div class="group-head">Scores</div>
+          <div class="field-row">
+            <div><label class="lbl" for="rr">Overall Ignition Vulnerability Rating</label><div class="source">From ArcGIS</div></div>
+            <select id="rr" class="input"><option>Low</option></select>
+          </div>
+          <div class="field-row"><div><label class="lbl">Zone 1</label><div class="source">From ArcGIS</div></div><input class="input" value="4"></div>
+          <div class="field-row overridden">
+            <div><label class="lbl">Zone 2 <span class="tag override">Edited</span></label>
+              <div class="source">Source value <s>9</s> · edited by P. Murray on Oct 10</div>
+              <button class="btn text sm" style="margin: 4px 0 -6px -8px">Reset to source</button></div>
+            <input class="input" value="6">
+          </div>
+          <div class="field-row overridden">
+            <div><label class="lbl">Structural Hardening and Ember Resistance <span class="tag override">Edited</span> <span class="tag warn">Unsaved</span></label>
+              <div class="source">Source value <s>5</s></div>
+              <button class="btn text sm" style="margin: 4px 0 -6px -8px">Reset to source</button></div>
+            <div><input class="input invalid" value="5.5"><div class="field-error"><span class="i i-error xs"></span>Enter a whole number</div></div>
+          </div>
+          <div class="field-row"><div><label class="lbl">Total</label><div class="source">Sum of the scores above</div></div><input class="input" value="22" disabled></div>
 
-          <section class="group">
-            <h2>Property</h2>
-            <div class="field-row"><div><label class="lbl">Parcel size (acres)</label><div class="source">Computed from parcel data</div></div><input class="input" value="0.42"></div>
-            <div class="field-row overridden">
-              <div><label class="lbl">Building size (sq ft) <span class="badge override plain">Edited</span></label>
-                <div class="source">Source value: <s>3,980</s> (footprint includes garage) · <button class="linkbtn">Reset to source</button></div></div>
-              <input class="input" value="3,120">
-            </div>
-            <div class="field-row"><div><label class="lbl">In WUI zone</label><div class="source">From WUI layer</div></div><select class="input"><option>Yes</option></select></div>
-            <div class="field-row"><div><label class="lbl">Nearest fire station</label><div class="source">From fire station lookup</div></div><input class="input" value="Park City Fire Station 33"></div>
-            <div class="field-row"><div><label class="lbl">Slope at building (°)</label><div class="source">From elevation data · 0–90</div></div><input class="input" value="8.4"></div>
-          </section>
+          <div class="group-head">Property</div>
+          <div class="field-row"><div><label class="lbl">Parcel size (acres)</label><div class="source">Computed from parcel data</div></div><input class="input" value="0.42"></div>
+          <div class="field-row overridden">
+            <div><label class="lbl">Building size (sq ft) <span class="tag override">Edited</span></label>
+              <div class="source">Source value <s>3,980</s> · footprint includes the garage</div>
+              <button class="btn text sm" style="margin: 4px 0 -6px -8px">Reset to source</button></div>
+            <input class="input" value="3,120">
+          </div>
+          <div class="field-row"><div><label class="lbl">In WUI zone</label><div class="source">From WUI layer</div></div><select class="input"><option>Yes</option></select></div>
+          <div class="field-row"><div><label class="lbl">Nearest fire station</label><div class="source">From fire station lookup</div></div><input class="input" value="Park City Fire Station 33"></div>
+          <div class="field-row"><div><label class="lbl">Slope at building (°)</label><div class="source">From elevation data</div></div><div><input class="input" value="8.4"><div class="field-help">0 to 90</div></div></div>
 
-          <section class="group">
-            <h2>Narrative</h2>
-            <div class="field-row" style="grid-template-columns: 1fr">
-              <div><label class="lbl">Assessor recommendations</label><div class="source">From ArcGIS · shown in the report</div></div>
-              <textarea class="input">Remove bark mulch within 5 ft of the foundation. Relocate firewood pile at least 30 ft from the house.</textarea>
-            </div>
-            <div class="field-row" style="grid-template-columns: 1fr">
-              <div><label class="lbl">Internal notes</label><div class="source">Not shown in the report</div></div>
-              <textarea class="input" placeholder="Notes for the team"></textarea>
-            </div>
-          </section>
-        </div></div>
+          <div class="group-head">Narrative</div>
+          <div class="field-row full">
+            <div><label class="lbl">Assessor recommendations</label><div class="source">From ArcGIS · shown in the report</div></div>
+            <textarea class="input">Remove bark mulch within 5 ft of the foundation. Relocate firewood pile at least 30 ft from the house.</textarea>
+          </div>
+          <div class="field-row full" style="padding-bottom: var(--s5)">
+            <div><label class="lbl">Internal notes</label><div class="source">Not shown in the report</div></div>
+            <textarea class="input" placeholder="Notes for the team"></textarea>
+          </div>
+        </section>
 
         <aside class="stack">
-          <div class="card">
-            <div class="card-head"><h3>Preview impact</h3></div>
-            <div class="card-body small stack">
-              <p style="margin:0">Edits change the report only after it is regenerated. The current preview (v3) still shows the old values.</p>
-              <div class="preview-desk" style="padding: var(--s3)"><div class="preview-page" style="padding: var(--s3); gap: 6px"><div class="ph" style="height:30%">map</div><div class="ph-line"></div><div class="ph-line" style="width:80%"></div><div class="ph" style="flex:1">scores</div></div></div>
-            </div>
-          </div>
+          <div class="banner info"><span class="i i-info"></span><div class="body" style="font-size: var(--fs-sm)">Edits show in the report after it is regenerated. Edited values replace the source data and are kept on every regeneration.</div></div>
           <div class="wf-note">
-            <b>Rules.</b> Fields and labels come from the API's field registry (<span class="mono">report_fields.FIELDS</span>), so the form is generated, not hand-built. Input type follows <span class="mono">kind</span>: number, integer, boolean (select), string, text.
-            Validation runs on blur and again on save; server errors map to the field.
-            Leaving with unsaved edits: browser prompt plus in-app dialog ("Discard 1 unsaved change?").
+            <b>Rules.</b> Fields, labels, and validation come from the API's field registry (<span class="mono">report_fields.FIELDS</span>), so the form is generated. Input type follows <span class="mono">kind</span>: number, integer, boolean (select), string, text.
+            Validation runs on blur and on save; server errors map to the field. Leaving with unsaved edits asks "Discard 1 unsaved change?".
           </div>
-          <div class="small muted">After saving (toast, bottom right):</div>
-          <div class="toast" style="position: static">Saved 2 changes. Regenerate to show them in the report. <a href="#">Regenerate now</a></div>
+          <div>
+            <div class="small muted" style="margin-bottom: var(--s2)">After saving (snackbar, bottom left):</div>
+            <div class="snackbar">Saved. Regenerate to update the report. <button class="btn text sm">Regenerate</button></div>
+          </div>
         </aside>
       </div>
     </div>
 
     <!-- position: sticky in the product; static here so full-page screenshots show it once -->
     <div class="stickybar" style="position: static">
-      <span class="small"><b>1 unsaved change</b> · 1 error</span>
+      <span class="small"><b style="font-weight:500">1 unsaved change</b> · 1 error</span>
       <span class="spacer"></span>
-      <button class="btn">Cancel</button>
+      <button class="btn text">Cancel</button>
       <button class="btn">Save</button>
       <button class="btn primary">Save and regenerate</button>
     </div>
-  </div>
+  </main>
 </div>
-
 </body>
 </html>

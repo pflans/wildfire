@@ -4,74 +4,97 @@
 <meta charset="utf-8">
 <title>Wireframe 1: Reports list and dashboard (#15)</title>
 <link rel="stylesheet" href="wireframe.css">
+<style>
+  .overview-body { display: grid; grid-template-columns: 2fr 1fr; }
+  .overview-body > div { padding: var(--s4) var(--s5) var(--s5); }
+  .overview-body > div + div { border-left: 1px solid var(--line-soft); }
+  .hbar { display: grid; grid-template-columns: 80px 1fr 28px; align-items: center; gap: var(--s3); font-size: var(--fs-sm); height: 32px; }
+  .hbar .track { height: 16px; }
+  .hbar .fill { height: 16px; background: var(--chart-1); border-radius: 0 4px 4px 0; }
+  .hbar .v { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
 </head>
 <body>
+<header class="topbar">
+  <div class="product"><span class="mark"><span></span><span></span><span></span></span><span class="name"><b>Wildfire</b> Reports</span></div>
+  <div class="scope"><span class="k">Batch</span><span class="v">Eagle Cove 2026 <span class="i i-drop"></span></span></div>
+  <div class="search"><span class="i i-search"></span>Search address, ParcelID or BuildingID</div>
+  <button class="iconbtn" aria-label="Help"><span class="i i-help"></span></button>
+  <span class="avatar">PM</span>
+</header>
 <div class="shell">
-  <nav class="sidenav">
-    <div class="brand"><span class="logo"></span>Wildfire Reports</div>
-    <a class="active" href="01-reports-list.html">Reports <span class="muted small">55</span></a>
-    <a href="05-batch-progress.html">Batches</a>
-    <a href="05-batch-progress.html#jobs">Jobs <span class="badge generating plain">3</span></a>
-    <div class="section">Batches</div>
-    <a href="#">Eagle Cove 2026 <span class="muted small">55</span></a>
-    <a href="#">Summit Park pilot <span class="muted small">4</span></a>
+  <nav class="rail">
+    <a class="active" href="01-reports-list.html"><span class="pill"><span class="i i-report"></span></span>Reports</a>
+    <a href="05-batch-progress.html"><span class="pill"><span class="i i-layers"></span></span>Batches</a>
+    <a href="05-batch-progress.html#jobs"><span class="pill"><span class="i i-list"></span><span class="count">1</span></span>Jobs</a>
   </nav>
-
-  <div class="main">
-    <header class="topbar">
-      <input class="input search" placeholder="Search address, ParcelID or BuildingID  ( / )">
-      <span class="spacer"></span>
-      <span class="small muted">Last sync from ArcGIS: Oct 10, 4:12 PM</span>
-      <span class="avatar">PM</span>
-    </header>
-
+  <main class="main">
     <div class="page">
       <div class="page-header">
-        <div>
-          <div class="crumbs">Batch: Eagle Cove 2026 · profile <b>eagle_cove</b></div>
-          <h1>Reports</h1>
+        <h1>Reports</h1>
+        <span class="spacer"></span>
+        <span class="small muted">Last sync from ArcGIS: Oct 10, 4:12 PM</span>
+        <button class="btn"><span class="i i-sync sm"></span>Sync from ArcGIS</button>
+        <button class="btn primary">Regenerate batch</button>
+      </div>
+
+      <section class="card" style="margin-bottom: var(--s5)">
+        <div class="scorecards">
+          <div class="scorecard"><div class="k">All reports</div><div class="n">55</div><div class="d">in Eagle Cove 2026</div></div>
+          <div class="scorecard"><div class="k"><span class="i i-check" style="color:var(--ok)"></span>Ready</div><div class="n">47</div><div class="d">85% of batch</div></div>
+          <div class="scorecard on"><div class="k"><span class="i i-error" style="color:var(--bad)"></span>Failed</div><div class="n">3</div><div class="d">last job failed</div></div>
+          <div class="scorecard"><div class="k"><span class="i i-warning" style="color:var(--warn)"></span>Stale</div><div class="n">4</div><div class="d">source changed since generated</div></div>
+          <div class="scorecard"><div class="k"><span class="i i-sync" style="color:var(--info)"></span>In progress</div><div class="n">1</div><div class="d">queued or generating</div></div>
         </div>
-        <span class="spacer"></span>
-        <button class="btn">Sync from ArcGIS</button>
-        <button class="btn">Download summary sheet</button>
-        <button class="btn primary">Regenerate batch…</button>
-      </div>
+        <div class="overview-body">
+          <div>
+            <div class="row" style="margin-bottom: var(--s2)">
+              <h3>Report generations per day</h3>
+              <span class="spacer"></span>
+              <span class="daterange"><span class="k">Last 30 days</span> Sep 11 – Oct 10, 2026 <span class="i i-drop"></span></span>
+              <button class="iconbtn" aria-label="Chart options: table view, download CSV"><span class="i i-more"></span></button>
+            </div>
+            <div style="position: relative">
+              <svg class="chart" viewBox="0 0 760 220" role="img" aria-label="Report generations per day, Sep 11 to Oct 10, 2026. Peak 55 on Sep 30 (batch run)."><line class="grid" x1="36" x2="752" y1="192" y2="192"/><text class="axis" x="28" y="196" text-anchor="end">0</text><line class="grid" x1="36" x2="752" y1="132" y2="132"/><text class="axis" x="28" y="136" text-anchor="end">20</text><line class="grid" x1="36" x2="752" y1="72" y2="72"/><text class="axis" x="28" y="76" text-anchor="end">40</text><line class="grid" x1="36" x2="752" y1="12" y2="12"/><text class="axis" x="28" y="16" text-anchor="end">60</text><text class="axis" x="47.9" y="212" text-anchor="middle">Sep 11</text><path class="bar" d="M112.4 192V190.0Q112.4 186.0 116.4 186.0H122.7Q126.7 186.0 126.7 190.0V192Z"/><path class="bar" d="M207.8 192V192.0Q207.8 189.0 210.8 189.0H219.2Q222.2 189.0 222.2 192.0V192Z"/><text class="axis" x="215.0" y="212" text-anchor="middle">Sep 18</text><path class="bar" d="M351.0 192V187.0Q351.0 183.0 355.0 183.0H361.4Q365.4 183.0 365.4 187.0V192Z"/><text class="axis" x="382.1" y="212" text-anchor="middle">Sep 25</text><path class="bar" d="M494.2 192V31.0Q494.2 27.0 498.2 27.0H504.6Q508.6 27.0 508.6 31.0V192Z"/><path class="bar" d="M518.1 192V184.0Q518.1 180.0 522.1 180.0H528.4Q532.4 180.0 532.4 184.0V192Z"/><text class="axis" x="549.1" y="212" text-anchor="middle">Oct 2</text><path class="bar" d="M565.8 192V192.0Q565.8 189.0 568.8 189.0H577.2Q580.2 189.0 580.2 192.0V192Z"/><path class="bar" d="M637.4 192V178.0Q637.4 174.0 641.4 174.0H647.8Q651.8 174.0 651.8 178.0V192Z"/><path class="bar" d="M661.3 192V169.0Q661.3 165.0 665.3 165.0H671.6Q675.6 165.0 675.6 169.0V192Z"/><path class="bar" d="M685.2 192V190.0Q685.2 186.0 689.2 186.0H695.5Q699.5 186.0 699.5 190.0V192Z"/><path class="bar" d="M709.0 192V160.0Q709.0 156.0 713.0 156.0H719.4Q723.4 156.0 723.4 160.0V192Z"/><text class="axis" x="716.2" y="212" text-anchor="middle">Oct 9</text><path class="bar" d="M732.9 192V175.0Q732.9 171.0 736.9 171.0H743.2Q747.2 171.0 747.2 175.0V192Z"/><text class="val" x="501.4" y="21" text-anchor="middle">55</text></svg>
+              <div class="tooltip" style="left: 94.2%; top: 70.9%; transform: translate(-100%, -110%)"><div class="muted">Oct 9, 2026</div><b>12 generated</b><div>3 failed</div></div>
+            </div>
+          </div>
+          <div>
+            <h3 style="margin-bottom: var(--s3)">Risk rating</h3>
+            <div class="hbar"><span>Low</span><span class="track"><span class="fill" style="display:block;width:85%"></span></span><span class="v">17</span></div>
+            <div class="hbar"><span>Moderate</span><span class="track"><span class="fill" style="display:block;width:100%"></span></span><span class="v">20</span></div>
+            <div class="hbar"><span>High</span><span class="track"><span class="fill" style="display:block;width:55%"></span></span><span class="v">11</span></div>
+            <div class="hbar"><span>Extreme</span><span class="track"><span class="fill" style="display:block;width:20%"></span></span><span class="v">4</span></div>
+            <div class="hbar muted"><span>Not rated</span><span class="track"><span class="fill" style="display:block;width:15%;background:var(--line)"></span></span><span class="v">3</span></div>
+            <div class="small muted" style="margin-top: var(--s2)">Click a bar to filter the table.</div>
+          </div>
+        </div>
+      </section>
 
-      <!-- Summary counts double as quick filters -->
-      <div class="stats">
-        <div class="stat"><div class="n">55</div><div class="k">All reports</div></div>
-        <div class="stat ok"><div class="n">47</div><div class="k">Ready</div></div>
-        <div class="stat bad on"><div class="n">3</div><div class="k">Failed</div></div>
-        <div class="stat warn"><div class="n">4</div><div class="k">Stale (source changed)</div></div>
-        <div class="stat info"><div class="n">1</div><div class="k">Queued / generating</div></div>
-      </div>
-
-      <div class="row wrap" style="margin-bottom: var(--s4)">
-        <span class="chip on">Status: Failed ✕</span>
-        <span class="chip">Batch: Eagle Cove 2026 ▾</span>
-        <span class="chip">Risk rating ▾</span>
-        <span class="chip">Score range ▾</span>
-        <span class="chip">Has overrides</span>
-        <span class="chip">Show archived</span>
-        <button class="linkbtn">Clear filters</button>
-        <span class="spacer"></span>
-        <span class="small muted">Filters and sort are kept in the URL, so a filtered view can be shared.</span>
-      </div>
-
-      <div class="card">
-        <div class="bulkbar">
-          <b>2 selected</b>
-          <button class="btn sm">Regenerate…</button>
-          <button class="btn sm">Export zip</button>
-          <button class="btn sm">Move to batch…</button>
-          <button class="btn sm">Archive</button>
+      <section class="card">
+        <div class="toolbar">
+          <span class="chip on"><span class="i i-error"></span>Status: Failed <span class="i i-close"></span></span>
+          <span class="chip">Risk rating <span class="i i-drop"></span></span>
+          <span class="chip">Score <span class="i i-drop"></span></span>
+          <span class="chip">Has edits</span>
+          <span class="chip">Show archived</span>
+          <span class="chip add"><span class="i i-add"></span>Add filter</span>
           <span class="spacer"></span>
-          <button class="btn sm ghost" style="border:0">Select all 3 matching</button>
+          <button class="btn text sm"><span class="i i-download sm"></span>Export</button>
+        </div>
+        <div class="selbar">
+          2 selected
+          <span class="spacer"></span>
+          <button class="btn sm"><span class="i i-sync sm"></span>Regenerate</button>
+          <button class="btn sm"><span class="i i-download sm"></span>Export zip</button>
+          <button class="btn sm"><span class="i i-layers sm"></span>Move to batch</button>
+          <button class="btn sm"><span class="i i-archive sm"></span>Archive</button>
+          <button class="iconbtn" aria-label="Clear selection"><span class="i i-close"></span></button>
         </div>
         <table class="tbl">
           <thead>
             <tr>
-              <th style="width:28px"><input type="checkbox" checked></th>
+              <th style="width:48px"><input type="checkbox" checked></th>
               <th>Address</th>
               <th>ParcelID</th>
               <th>BuildingID</th>
@@ -83,68 +106,68 @@
             </tr>
           </thead>
           <tbody>
-            <tr class="selected failed">
+            <tr class="totals"><td></td><td>3 reports</td><td></td><td></td><td></td><td class="num">avg 60</td><td></td><td></td><td></td></tr>
+            <tr class="selected">
               <td><input type="checkbox" checked></td>
-              <td><a href="02-report-detail.html"><b>9850 N SummitView Dr</b></a></td>
+              <td><a class="addr" href="02-report-detail.html">9850 N SummitView Dr</a></td>
               <td class="mono">SS-104-A</td><td class="mono">B-0412</td>
               <td><span class="risk high">High</span></td>
               <td class="num">71</td>
-              <td><span class="badge failed">Failed</span><div class="err">Street View: quota exceeded (transient). 3 of 3 attempts used.</div></td>
-              <td>Oct 9, 2:41 PM <span class="muted small">v2</span></td>
-              <td><button class="btn sm">Retry</button></td>
+              <td><span class="badge failed">Failed</span><span class="err">Street View: quota exceeded. 3 of 3 attempts used.</span></td>
+              <td>Oct 9, 2:41 PM<span class="sub">v2</span></td>
+              <td class="actions"><button class="btn text sm">Retry</button></td>
             </tr>
-            <tr class="selected failed">
+            <tr class="selected">
               <td><input type="checkbox" checked></td>
-              <td><a href="#"><b>2558 W DeerHollow Rd</b></a></td>
+              <td><a class="addr" href="#">2558 W DeerHollow Rd</a></td>
               <td class="mono">DH-22</td><td class="mono">B-0098</td>
               <td><span class="risk mod">Moderate</span></td>
               <td class="num">48</td>
-              <td><span class="badge failed">Failed</span><div class="err">ArcGIS: feature 1187 not found. Check the source record.</div></td>
-              <td>Oct 9, 2:40 PM <span class="muted small">v1</span></td>
-              <td><button class="btn sm">Retry</button></td>
+              <td><span class="badge failed">Failed</span><span class="err">ArcGIS: feature 1187 not found. Check the source record.</span></td>
+              <td>Oct 9, 2:40 PM<span class="sub">v1</span></td>
+              <td class="actions"><button class="btn text sm">Retry</button></td>
             </tr>
-            <tr class="failed">
+            <tr>
               <td><input type="checkbox"></td>
-              <td><a href="#"><b>9840 N SummitView Dr</b></a></td>
-              <td class="mono">SS-103</td><td class="mono">—</td>
-              <td><span class="muted">—</span></td>
-              <td class="num muted">—</td>
-              <td><span class="badge failed">Failed</span><div class="err">No building footprint found for parcel.</div></td>
-              <td><span class="muted">Never</span></td>
-              <td><button class="btn sm">Retry</button></td>
+              <td><a class="addr" href="#">9840 N SummitView Dr</a></td>
+              <td class="mono">SS-103</td><td class="muted">–</td>
+              <td class="muted">Not rated</td>
+              <td class="num muted">–</td>
+              <td><span class="badge failed">Failed</span><span class="err">No building footprint found for parcel.</span></td>
+              <td class="muted">Never</td>
+              <td class="actions"><button class="btn text sm">Retry</button></td>
             </tr>
           </tbody>
         </table>
         <div class="pager">
-          Showing 1–3 of 3 <span class="spacer"></span>
-          Rows per page <select class="input" style="width:72px"><option>50</option></select>
-          <button class="btn sm" disabled>‹ Prev</button><button class="btn sm" disabled>Next ›</button>
+          Rows per page <select><option>50</option></select>
+          <span>1–3 of 3</span>
+          <button class="iconbtn" disabled aria-label="Previous page"><span class="i i-left"></span></button>
+          <button class="iconbtn" disabled aria-label="Next page"><span class="i i-right"></span></button>
         </div>
-      </div>
+      </section>
 
-      <h2 style="margin: var(--s6) 0 var(--s3)">Unfiltered state (same table, other row types)</h2>
-      <div class="card">
+      <h2 style="margin: var(--s6) 0 var(--s3)">Same table, other row states</h2>
+      <section class="card">
         <table class="tbl">
-          <thead><tr><th style="width:28px"><input type="checkbox"></th><th>Address</th><th>ParcelID</th><th>BuildingID</th><th>Risk rating</th><th class="num">Score</th><th>Status</th><th class="sorted">Last generated</th><th></th></tr></thead>
+          <thead><tr><th style="width:48px"><input type="checkbox"></th><th>Address</th><th>ParcelID</th><th>BuildingID</th><th>Risk rating</th><th class="num">Score</th><th>Status</th><th class="sorted">Last generated</th><th></th></tr></thead>
           <tbody>
-            <tr><td><input type="checkbox"></td><td><a href="#"><b>9828 N SummitView Dr</b></a> <span class="badge override plain" title="2 fields overridden">2 edits</span></td><td class="mono">SS-102</td><td class="mono">B-0410</td><td><span class="risk low">Low</span></td><td class="num">22</td><td><span class="badge ready">Ready</span></td><td>Oct 10, 9:03 AM <span class="muted small">v3</span></td><td><button class="btn sm ghost">⋯</button></td></tr>
-            <tr><td><input type="checkbox"></td><td><a href="#"><b>9812 N SummitView Dr</b></a></td><td class="mono">SS-101</td><td class="mono">B-0409</td><td><span class="risk mod">Moderate</span></td><td class="num">51</td><td><span class="badge ready">Ready</span> <span class="badge stale">Stale</span></td><td>Sep 30, 1:15 PM <span class="muted small">v1</span></td><td><button class="btn sm">Regenerate</button></td></tr>
-            <tr><td><input type="checkbox"></td><td><a href="#"><b>2604 W DeerHollow Rd</b></a></td><td class="mono">DH-23</td><td class="mono">B-0099</td><td><span class="risk extreme">Extreme</span></td><td class="num">88</td><td><span class="badge generating">Generating</span> <span class="small muted">step 3 of 4</span></td><td>Oct 8, 4:00 PM <span class="muted small">v1</span></td><td></td></tr>
-            <tr><td><input type="checkbox"></td><td><a href="#"><b>2610 W DeerHollow Rd</b></a></td><td class="mono">DH-24</td><td class="mono">B-0100</td><td><span class="muted">—</span></td><td class="num muted">—</td><td><span class="badge">Draft</span></td><td><span class="muted">Never</span></td><td><button class="btn sm">Generate</button></td></tr>
+            <tr><td><input type="checkbox"></td><td><a class="addr" href="02-report-detail.html">9828 N SummitView Dr</a> <span class="tag override" title="2 fields edited">2 edits</span></td><td class="mono">SS-102</td><td class="mono">B-0410</td><td><span class="risk low">Low</span></td><td class="num">22</td><td><span class="badge ready">Ready</span></td><td>Oct 10, 9:03 AM<span class="sub">v3</span></td><td class="actions"><button class="iconbtn" aria-label="More"><span class="i i-more"></span></button></td></tr>
+            <tr><td><input type="checkbox"></td><td><a class="addr" href="#">9812 N SummitView Dr</a></td><td class="mono">SS-101</td><td class="mono">B-0409</td><td><span class="risk mod">Moderate</span></td><td class="num">51</td><td><span class="badge stale">Stale</span><span class="sub">Ready · source changed Oct 10</span></td><td>Sep 30, 1:15 PM<span class="sub">v1</span></td><td class="actions"><button class="btn text sm">Regenerate</button></td></tr>
+            <tr><td><input type="checkbox"></td><td><a class="addr" href="#">2604 W DeerHollow Rd</a></td><td class="mono">DH-23</td><td class="mono">B-0099</td><td><span class="risk extreme">Extreme</span></td><td class="num">88</td><td><span class="badge generating">Generating</span><span class="sub">Step 3 of 4 · compute</span></td><td>Oct 8, 4:00 PM<span class="sub">v1</span></td><td></td></tr>
+            <tr><td><input type="checkbox"></td><td><a class="addr" href="#">2610 W DeerHollow Rd</a></td><td class="mono">DH-24</td><td class="mono">B-0100</td><td class="muted">Not rated</td><td class="num muted">–</td><td><span class="badge draft">Draft</span></td><td class="muted">Never</td><td class="actions"><button class="btn text sm">Generate</button></td></tr>
           </tbody>
         </table>
-      </div>
+      </section>
 
       <div class="wf-note" style="margin-top: var(--s5)">
-        <b>Notes.</b>
-        Stat cards are filters (click "Failed" = the view above). Failed rows show the job's last error inline, so no click is needed to triage.
-        "Stale" is a second badge next to the status, not a status: the report is ready, but its ArcGIS record changed after the last generation.
-        Bulk select persists across pages; "Select all N matching" acts on the whole filter. Default sort: last generated, newest first; failed rows are not pinned.
-        Hundreds of rows: server-side paging (50 per page), debounced search, no client-side filtering.
-        Empty state (no reports yet): one card with "Sync from ArcGIS" as the primary action.
+        <b>Notes.</b> Scorecards are filters: the selected one ("Failed") drives the table. The batch picker in the top bar scopes the whole page; "All batches" is an option.
+        Failed rows show the job's last error under the status, so triage needs no click. "Stale" replaces "Ready" in the status column and keeps "Ready" as the sub-line.
+        The chart is a single series with a hover tooltip (shown on Oct 9); a table view of the same data is under the chart's overflow menu. The date range applies to the chart only.
+        Selection persists across pages, and the selection bar offers "Select all N matching". Server-side paging (50 per page), debounced search. Empty state: one card with "Sync from ArcGIS".
       </div>
     </div>
-  </div>
+  </main>
 </div>
 </body>
 </html>
