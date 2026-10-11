@@ -12,6 +12,7 @@ method to PUBLIC, DENIED, or the minimum role:
 """
 import logging
 import re
+import sys
 from datetime import timedelta
 from urllib.parse import quote, urlsplit
 
@@ -196,7 +197,7 @@ def _db_path():
 
 def _read_password(password_stdin):
     if password_stdin:
-        password = click.get_text_stream("stdin").readline().rstrip("\r\n")
+        password = sys.stdin.readline().rstrip("\r\n")
     else:
         password = click.prompt("Password", hide_input=True, confirmation_prompt=True)
     if len(password) < MIN_PASSWORD_LENGTH:
