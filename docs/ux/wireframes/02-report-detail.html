@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wireframe 2: Report detail and preview (#16)</title>
+<link rel="stylesheet" href="wireframe.css">
+<style>
+  .detail { display: grid; grid-template-columns: 1fr 320px; gap: var(--s5); align-items: start; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="sidenav">
+    <div class="brand"><span class="logo"></span>Wildfire Reports</div>
+    <a class="active" href="01-reports-list.html">Reports <span class="muted small">55</span></a>
+    <a href="05-batch-progress.html">Batches</a>
+    <a href="05-batch-progress.html#jobs">Jobs</a>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <input class="input search" placeholder="Search address, ParcelID or BuildingID  ( / )">
+      <span class="spacer"></span>
+      <span class="avatar">PM</span>
+    </header>
+
+    <div class="page">
+      <div class="page-header">
+        <div>
+          <div class="crumbs"><a href="01-reports-list.html">Reports</a> / Eagle Cove 2026 / ← 12 of 55 →</div>
+          <div class="row">
+            <h1>9828 N SummitView Dr</h1>
+            <span class="badge ready">Ready</span>
+            <span class="badge stale">Stale</span>
+          </div>
+        </div>
+        <span class="spacer"></span>
+        <a class="btn" href="03-report-editor.html">Edit</a>
+        <button class="btn primary">Regenerate…</button>
+        <button class="btn">Export ▾</button>
+        <button class="btn ghost">⋯</button>
+      </div>
+
+      <div class="alert warn" style="margin-bottom: var(--s4)">
+        <b>⚠</b>
+        <div class="body"><b>Source data changed.</b> The ArcGIS record was updated on Oct 10, 3:58 PM, after this version was generated. Regenerate to include the new data. Your 2 edits are kept.</div>
+        <button class="btn sm">Regenerate</button>
+      </div>
+
+      <div class="tabs">
+        <a class="active" href="#">Preview</a>
+        <a href="03-report-editor.html">Edit fields <span class="badge override plain">2</span></a>
+        <a href="06-history.html">History</a>
+      </div>
+
+      <div class="detail">
+        <div>
+          <div class="row" style="margin-bottom: var(--s3)">
+            <span class="small">Showing</span>
+            <select class="input" style="width: 260px"><option>v3 · current · Oct 10, 9:03 AM</option><option>v2 · Oct 6, 11:20 AM</option><option>v1 · Sep 30, 1:15 PM</option></select>
+            <span class="spacer"></span>
+            <button class="btn sm">Open in new tab ↗</button>
+            <button class="btn sm">Fit width</button>
+          </div>
+          <div class="preview-desk">
+            <div class="preview-page">
+              <div class="row"><div class="ph" style="width:46px;height:46px;border-radius:50%">logo</div><div style="flex:1"><div class="ph-line" style="width:60%;height:14px"></div><div class="ph-line" style="width:40%;margin-top:6px"></div></div></div>
+              <div class="ph" style="height: 34%">Parcel map with building outline</div>
+              <div class="row"><div class="ph" style="flex:1;height:110px">Street View</div><div style="flex:1" class="stack"><div class="ph-line"></div><div class="ph-line" style="width:80%"></div><div class="ph-line" style="width:90%"></div><div class="ph-line" style="width:70%"></div></div></div>
+              <div class="ph-line"></div><div class="ph-line" style="width:85%"></div><div class="ph-line" style="width:92%"></div>
+              <div class="ph" style="flex:1">Score table · zones · recommendations</div>
+            </div>
+          </div>
+          <div class="wf-note" style="margin-top: var(--s3)">
+            <b>Preview = iframe</b> of the server-rendered preview route (architecture D1/D6), so it is the same HTML as the export. The app does not restyle the report. Older versions load their own frozen files. While the report is generating, the iframe keeps the last ready version and a banner shows progress.
+          </div>
+        </div>
+
+        <aside class="stack">
+          <div class="card">
+            <div class="card-head"><h3>Details</h3></div>
+            <div class="card-body">
+              <dl class="meta">
+                <dt>Status</dt><dd><span class="badge ready">Ready</span></dd>
+                <dt>Version</dt><dd>v3 of 3 (current)</dd>
+                <dt>Generated</dt><dd>Oct 10, 9:03 AM by P. Murray</dd>
+                <dt>Source synced</dt><dd>Oct 10, 8:59 AM</dd>
+                <dt>Source changed</dt><dd style="color:var(--warn)"><b>Oct 10, 3:58 PM</b></dd>
+                <dt>Batch</dt><dd><a href="#">Eagle Cove 2026</a></dd>
+                <dt>Profile</dt><dd>eagle_cove</dd>
+                <dt>ParcelID</dt><dd class="mono">SS-102</dd>
+                <dt>BuildingID</dt><dd class="mono">B-0410</dd>
+              </dl>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Scores</h3><span class="spacer"></span><span class="risk low">Low</span></div>
+            <div class="card-body">
+              <dl class="meta">
+                <dt>Zone 1</dt><dd>4</dd>
+                <dt>Zone 2</dt><dd>6 <span class="badge override plain">edited</span></dd>
+                <dt>Zone 3</dt><dd>3</dd>
+                <dt>Structure</dt><dd>5</dd>
+                <dt>Site and access</dt><dd>4</dd>
+                <dt><b>Total</b></dt><dd><b>22</b></dd>
+              </dl>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Generation notes</h3></div>
+            <div class="card-body small">
+              <div class="alert info"><div class="body">Street View image unavailable; parcel thumbnail used instead.</div></div>
+              <p class="muted" style="margin-bottom:0">Lookups that failed softly. The report was still generated.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Recent activity</h3><span class="spacer"></span><a class="small" href="06-history.html">All</a></div>
+            <div class="card-body small">
+              <ul class="timeline">
+                <li><span class="dot override"></span>Zone 2 score set to 6<div class="when">Oct 10, 10:15 AM · P. Murray</div></li>
+                <li><span class="dot ok"></span>Version 3 generated<div class="when">Oct 10, 9:03 AM · P. Murray</div></li>
+              </ul>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="wf-note" style="margin-top: var(--s5)">
+        <b>Export ▾</b>: PDF (default), HTML zip. Always exports the version shown in the selector.
+        <b>⋯</b>: Archive (confirm dialog; reversible from the archived filter), Copy link.
+        ← / → in the breadcrumb step through the current list filter, so a reviewer can work down the failed or stale list without going back.
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

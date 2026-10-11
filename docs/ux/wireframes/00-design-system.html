@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design system: report management app (#13)</title>
+<link rel="stylesheet" href="wireframe.css">
+<style>
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s4); }
+  .sw { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); font-size: var(--fs-xs); }
+  .sw .c { height: 56px; }
+  .sw .t { padding: var(--s2); }
+  section { margin-bottom: var(--s6); }
+  section > h2 { margin-bottom: var(--s3); padding-bottom: var(--s2); border-bottom: 2px solid var(--brand); }
+  .type-row { display: grid; grid-template-columns: 200px 1fr; gap: var(--s4); align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="page" style="max-width: 1100px; margin: 0 auto">
+  <div class="page-header"><div><div class="crumbs">Issue #13 · tokens in wireframe.css</div><h1 style="font-size: var(--fs-2xl)">Design system</h1></div></div>
+
+  <section>
+    <h2>Colour</h2>
+    <div class="grid">
+      <div class="sw"><div class="c" style="background:var(--brand)"></div><div class="t"><b>--brand</b> #c75d20<br>Active nav, tab underline, section rules. The report's orange rule.</div></div>
+      <div class="sw"><div class="c" style="background:var(--brand-fill)"></div><div class="t"><b>--brand-fill</b> #bb561d<br>Primary button fill. White text passes 4.5:1.</div></div>
+      <div class="sw"><div class="c" style="background:var(--brand-strong)"></div><div class="t"><b>--brand-strong</b> #9e4615<br>Hover, links, brand text on white.</div></div>
+      <div class="sw"><div class="c" style="background:var(--brand-tint)"></div><div class="t"><b>--brand-tint</b> #fbeee6<br>Selected rows, active nav, active chip.</div></div>
+      <div class="sw"><div class="c" style="background:var(--ink)"></div><div class="t"><b>--ink</b> #1a1a1a<br>Body text, bulk-action bar.</div></div>
+      <div class="sw"><div class="c" style="background:var(--ok)"></div><div class="t"><b>--ok</b> #2f6b2f / bg #e5f0e5<br>Ready, succeeded, low risk.</div></div>
+      <div class="sw"><div class="c" style="background:var(--bad)"></div><div class="t"><b>--bad</b> #a1271b / bg #f9e3e0<br>Failed, errors, high risk.</div></div>
+      <div class="sw"><div class="c" style="background:#c99a2e"></div><div class="t"><b>--warn</b> #7a5a0c / bg #fbf1d6<br>Stale, unsaved, moderate risk.</div></div>
+      <div class="sw"><div class="c" style="background:var(--info)"></div><div class="t"><b>--info</b> #1f5592 / bg #e3edf8<br>Queued, generating, info notes.</div></div>
+      <div class="sw"><div class="c" style="background:var(--override)"></div><div class="t"><b>--override</b> #6a3fa0 / bg #f0e9f8<br>Fields edited by a user. Used only for this.</div></div>
+      <div class="sw"><div class="c" style="background:var(--surface-alt)"></div><div class="t"><b>--surface-alt</b> #f6f5f3<br>Page background behind cards.</div></div>
+      <div class="sw"><div class="c" style="background:var(--desk)"></div><div class="t"><b>--desk</b> #e4e4e4<br>Behind the report preview (same as the report page).</div></div>
+      <div class="sw"><div class="c" style="background:var(--line)"></div><div class="t"><b>--line</b> #d9d9d9 · <b>--line-strong</b> #a5a5a5<br>Borders, table rules.</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Typography</h2>
+    <div class="type-row"><span class="small muted">Page title · Montserrat 600 · 22</span><h1>Eagle Cove 2026</h1></div>
+    <div class="type-row"><span class="small muted">Section · Montserrat 600 · 18</span><h2>Generation notes</h2></div>
+    <div class="type-row"><span class="small muted">Card title · Montserrat 600 · 15</span><h3>Details</h3></div>
+    <div class="type-row"><span class="small muted">Body · Nunito Sans 400 · 15</span><span>Regenerate to include the new data. Your edits are kept.</span></div>
+    <div class="type-row"><span class="small muted">Table / form · Nunito Sans · 13</span><span class="small">9850 N SummitView Dr · 71 · Oct 9, 2:41 PM</span></div>
+    <div class="type-row"><span class="small muted">IDs · monospace · 13</span><span class="mono">SS-104-A · B-0412 · job #812</span></div>
+    <div class="type-row"><span class="small muted">Stat · Montserrat 600 · 28</span><span style="font: 600 var(--fs-2xl) var(--display-font)">47</span></div>
+  </section>
+
+  <section>
+    <h2>Status badges</h2>
+    <div class="row wrap">
+      <span class="badge">Draft</span>
+      <span class="badge queued">Queued</span>
+      <span class="badge generating">Generating</span>
+      <span class="badge ready">Ready</span>
+      <span class="badge failed">Failed</span>
+      <span class="badge archived">Archived</span>
+      <span class="badge stale">Stale</span>
+      <span class="badge override plain">2 edits</span>
+    </div>
+    <p class="small muted">One badge per report status (<span class="mono">db.STATUSES</span>). "Stale" and "edits" are extra flags shown beside the status. Badges always carry a word, never colour alone.</p>
+    <div class="row wrap" style="margin-top: var(--s3)">
+      <span class="risk low">Low</span><span class="risk mod">Moderate</span><span class="risk high">High</span><span class="risk extreme">Extreme</span>
+      <span class="small muted">Risk rating tags. Square corners, so they do not read as a status.</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Buttons and inputs</h2>
+    <div class="row wrap">
+      <button class="btn primary">Regenerate</button>
+      <button class="btn">Export</button>
+      <button class="btn danger">Archive</button>
+      <button class="btn ghost">⋯</button>
+      <button class="btn sm">Retry</button>
+      <button class="btn primary" disabled>Disabled</button>
+      <button class="linkbtn">Reset to source</button>
+    </div>
+    <p class="small muted">One primary button per view. Destructive actions are outlined red and always confirm.</p>
+    <div class="grid" style="grid-template-columns: repeat(3, 1fr); margin-top: var(--s3)">
+      <div><label class="lbl">Text</label><input class="input" value="Park City Fire Station 33"></div>
+      <div><label class="lbl">Invalid</label><input class="input invalid" value="5.5"><div class="field-error">Enter a whole number.</div></div>
+      <div><label class="lbl">Select</label><select class="input"><option>Yes</option></select></div>
+    </div>
+    <div class="row wrap" style="margin-top: var(--s3)">
+      <span class="chip on">Status: Failed ✕</span><span class="chip">Batch ▾</span><span class="chip">Has overrides</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Feedback</h2>
+    <div class="stack">
+      <div class="alert bad"><b>✕</b><div class="body"><b>Generation failed after 3 attempts.</b> Street View: HTTP 429 quota exceeded.</div><button class="btn sm primary">Retry</button></div>
+      <div class="alert warn"><b>⚠</b><div class="body"><b>Source data changed.</b> Regenerate to include the new data.</div></div>
+      <div class="alert info"><div class="body">Street View image unavailable; parcel thumbnail used instead.</div></div>
+      <div class="progress" style="height:12px"><span class="ok" style="width:60%"></span><span class="bad" style="width:5%"></span><span class="run" style="width:5%"></span><span class="q" style="width:30%"></span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Data display</h2>
+    <div class="grid" style="grid-template-columns: repeat(3, 1fr)">
+      <div class="stat ok"><div class="n">47</div><div class="k">Ready</div></div>
+      <div class="stat bad"><div class="n">3</div><div class="k">Failed</div></div>
+      <div class="stat warn"><div class="n">4</div><div class="k">Stale</div></div>
+    </div>
+    <div class="card" style="margin-top: var(--s4)">
+      <table class="tbl">
+        <thead><tr><th>Address</th><th>Risk rating</th><th class="num">Score</th><th>Status</th><th class="sorted">Last generated</th></tr></thead>
+        <tbody>
+          <tr><td><b>9828 N SummitView Dr</b></td><td><span class="risk low">Low</span></td><td class="num">22</td><td><span class="badge ready">Ready</span></td><td>Oct 10, 9:03 AM</td></tr>
+          <tr class="failed"><td><b>9850 N SummitView Dr</b></td><td><span class="risk high">High</span></td><td class="num">71</td><td><span class="badge failed">Failed</span></td><td>Oct 9, 2:41 PM</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+</body>
+</html>

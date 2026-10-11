@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wireframe 4: Regenerate dialog and single-report progress (#18)</title>
+<link rel="stylesheet" href="wireframe.css">
+<style>
+  .states { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s4); }
+  .scrim { position: static; padding: var(--s6) 0; border-radius: var(--radius); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-header"><div><div class="crumbs">Wireframe 4 · #18</div><h1>Regenerate: dialog and progress states</h1></div></div>
+
+  <div class="scrim">
+    <div class="modal">
+      <div class="card-head"><h2>Regenerate 2 reports?</h2></div>
+      <div class="card-body">
+        <p class="small" style="margin:0">9850 N SummitView Dr, 2558 W DeerHollow Rd</p>
+        <label class="check"><input type="checkbox" checked><span><b>Sync source data from ArcGIS first</b><br><span class="muted">Recommended: 1 report is stale. Uses the latest field data.</span></span></label>
+        <p class="small" style="margin:0"><span class="badge override plain">3 edits</span> are kept and applied on top of the new data. To use source values instead, reset them in the editor first.</p>
+        <div class="alert info"><div class="body">This calls paid map and imagery services. About 1 minute per report. You can leave this page; progress continues and shows in <b>Jobs</b>.</div></div>
+      </div>
+      <div class="modal-foot"><button class="btn">Cancel</button><button class="btn primary">Regenerate 2 reports</button></div>
+    </div>
+  </div>
+
+  <h2 style="margin: var(--s6) 0 var(--s3)">Progress on the report detail page</h2>
+  <div class="states">
+    <div class="card"><div class="card-body stack">
+      <div class="row"><span class="badge queued">Queued</span><span class="small muted">2nd in line</span></div>
+      <div class="progress"><span class="q" style="width:100%"></span></div>
+      <div class="small muted">Waiting for the worker. <button class="linkbtn">Cancel</button></div>
+    </div></div>
+    <div class="card"><div class="card-body stack">
+      <div class="row"><span class="badge generating">Generating</span><span class="small muted">step 3 of 4 · 0:41</span></div>
+      <div class="progress"><span class="run" style="width:50%"></span></div>
+      <div class="small">Computing the report: maps, imagery, slope…</div>
+    </div></div>
+    <div class="card"><div class="card-body stack">
+      <div class="row"><span class="badge ready">Ready</span><span class="small muted">v4 · 1:12</span></div>
+      <div class="progress"><span class="ok" style="width:100%"></span></div>
+      <div class="small">Version 4 generated. <a href="02-report-detail.html">View preview</a> · 1 note</div>
+    </div></div>
+  </div>
+
+  <div class="states" style="margin-top: var(--s4)">
+    <div class="card" style="grid-column: span 2"><div class="card-body stack">
+      <div class="alert bad"><b>✕</b>
+        <div class="body"><b>Generation failed after 3 attempts.</b><br>Street View: HTTP 429 quota exceeded. The previous version (v3) is unchanged and still exported.<br><span class="small muted">Job #812 · Oct 9, 2:41 PM</span></div>
+        <div class="row"><button class="btn sm">Details</button><button class="btn sm primary">Retry</button></div>
+      </div>
+    </div></div>
+    <div class="card"><div class="card-body stack">
+      <div class="row"><span class="badge queued">Retrying</span><span class="small muted">attempt 2 of 3</span></div>
+      <div class="small">Transient error (timeout). Next attempt in 30 s.</div>
+    </div></div>
+  </div>
+
+  <div class="wf-note" style="margin-top: var(--s5)">
+    <b>Notes.</b> The UI polls <span class="mono">GET /api/v1/jobs/{id}</span> every 2 s while a job is active (SSE optional, architecture D4), and backs off to 10 s when the tab is hidden.
+    Progress shows the job stage (<i>resync, locate, compute, save</i>) as "step N of M".
+    Status words match the API: job <i>queued / running / succeeded / failed / cancelled</i> map to badges Queued / Generating / Ready / Failed / Cancelled.
+    A report already queued or generating cannot be queued again (one active job per report); the Regenerate button is disabled with the tooltip "Already generating".
+    Errors show the API message verbatim plus a plain hint when the error is known (quota, not found, no footprint).
+  </div>
+</div>
+</body>
+</html>
