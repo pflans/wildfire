@@ -449,3 +449,72 @@ describe("top bar", () => {
     expect(router.state.location.search).toBe("?status=failed&batch=3");
   });
 });
+
+describe("selection lifetime, paging edges, and the select-all cap", () => {
+  function pagedApi(total: number) {
+    return mockApi((call) => {
+      if (call.path !== "/api/v1/reports") return COUNTS;
+      const pageNo = Number(call.query.get("page") ?? 1);
+      const perPage = Number(call.query.get("per_page") ?? 50);
+      const start = (pageNo - 1) * perPage;
+      const rows = Array.from({ length: Math.max(0, Math.min(perPage, total - start)) }, (_, i) =>
+        report(start + i + 1),
+      );
+      return page(rows, total, pageNo, perPage);
+    });
+  }
+
+  it("keeps the selection across sort and page-size changes", async () => {
+    pagedApi(120);
+    renderApp("/reports");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select 1 Aspen Rd" }));
+    await user.click(
+      within(screen.getByRole("columnheader", { name: "Score" })).getByRole("button"),
+    );
+    await user.selectOptions(screen.getByLabelText("Rows per page"), "25");
+    await screen.findByRole("link", { name: "1 Aspen Rd" });
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+  });
+
+  it("clears the selection when the archived filter changes", async () => {
+    pagedApi(10);
+    const { router } = renderApp("/reports");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select 1 Aspen Rd" }));
+    await user.click(filters().getByRole("button", { name: /Show archived/ }));
+    expect(router.state.location.search).toContain("archived=1");
+    await waitFor(() => expect(screen.queryByText("1 selected")).toBeNull());
+  });
+
+  it("goes back a page with Previous and disables it on the first page", async () => {
+    pagedApi(120);
+    const { router } = renderApp("/reports?page=2");
+    const user = userEvent.setup();
+    await screen.findByRole("link", { name: "51 Aspen Rd" });
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(router.state.location.search).toBe("");
+    await screen.findByRole("link", { name: "1 Aspen Rd" });
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
+  it("jumps to the last page when the page is past the end", async () => {
+    pagedApi(120);
+    const { router } = renderApp("/reports?page=9");
+    await waitFor(() => expect(router.state.location.search).toBe("?page=3"));
+  });
+
+  it("allows select-all at exactly 1000 and fetches 10 pages of 100", async () => {
+    const calls = pagedApi(1000);
+    renderApp("/reports");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select 1 Aspen Rd" }));
+    const button = screen.getByRole("button", { name: /Select all 1,000 matching/ });
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(await screen.findByText("1,000 selected")).toBeInTheDocument();
+    const idCalls = listCalls(calls).filter((c) => c.query.get("sort") === "id");
+    expect(idCalls).toHaveLength(10);
+    expect(idCalls.every((c) => c.query.get("per_page") === "100")).toBe(true);
+  });
+});
