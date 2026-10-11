@@ -1,13 +1,21 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { setUnauthorizedHandler } from "../api/client";
-import { AuthContext, LOGIN_PATH, loginUrl } from "./context";
+import { api, setUnauthorizedHandler } from "../api/client";
+import { AuthContext, LOGIN_PATH, loginUrl, type User } from "./context";
 
-/** Sends the user to the login page, keeping where they were, when the API answers 401. */
+function isUser(value: unknown): value is User {
+  return typeof (value as User | null)?.username === "string";
+}
+
+/**
+ * Loads the signed-in user (GET /auth/me) and sends the user to the login page, keeping where
+ * they were, when the API answers 401.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const here = location.pathname + location.search;
+  const [user, setUser] = useState<User | null>(null);
 
   useEffect(
     () =>
@@ -17,5 +25,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [navigate, location.pathname, here],
   );
 
-  return <AuthContext value={{ user: null }}>{children}</AuthContext>;
+  useEffect(() => {
+    let cancelled = false;
+    api.GET("/api/v1/auth/me").then(
+      ({ data }) => {
+        if (!cancelled && isUser(data)) setUser(data);
+      },
+      () => {}, // Unreachable API: the pages that call it report that themselves.
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return <AuthContext value={{ user, setUser }}>{children}</AuthContext>;
 }

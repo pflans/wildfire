@@ -96,20 +96,49 @@ describe("auth", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
     expect(router.state.location.search).toBe("?next=%2Freports%3Fq%3Delm");
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to the app" })).toHaveAttribute(
-      "href",
-      "/reports?q=elm",
+  });
+
+  it("signs in and goes to the next page", async () => {
+    const fetch = mockFetch(() => jsonResponse({ id: 1, username: "alice", role: "editor" }));
+    const { router } = renderApp(`/login?${new URLSearchParams({ next: "/batches" })}`);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Username"), "alice");
+    await user.type(screen.getByLabelText("Password"), "a long password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/batches"));
+    const login = fetch.mock.calls
+      .map(([request]) => request as Request)
+      .find((request) => request.url.endsWith("/api/v1/auth/login"));
+    expect(login?.method).toBe("POST");
+    expect(await login?.clone().json()).toEqual({ username: "alice", password: "a long password" });
+  });
+
+  it("shows an error for bad credentials and stays on the page", async () => {
+    mockFetch(() =>
+      jsonResponse(
+        { error: { code: "invalid_credentials", message: "Incorrect username or password." } },
+        401,
+      ),
     );
+    const { router } = renderApp("/login");
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Username"), "alice");
+    await user.type(screen.getByLabelText("Password"), "wrong");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect username or password.");
+    expect(router.state.location.pathname).toBe("/login");
   });
 
   it.each(["//evil.example.com", "/\\evil.example.com", "https://evil.example.com"])(
-    "ignores a next parameter that leaves the app: %s",
-    (next) => {
-      renderApp(`/login?${new URLSearchParams({ next })}`);
-      expect(screen.getByRole("link", { name: "Back to the app" })).toHaveAttribute(
-        "href",
-        "/reports",
-      );
+    "falls back to /reports when next leaves the app: %s",
+    async (next) => {
+      mockFetch(() => jsonResponse({ id: 1, username: "alice", role: "editor" }));
+      const { router } = renderApp(`/login?${new URLSearchParams({ next })}`);
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText("Username"), "alice");
+      await user.type(screen.getByLabelText("Password"), "a long password");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/reports"));
     },
   );
 });

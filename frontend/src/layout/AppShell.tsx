@@ -86,8 +86,8 @@ export function AppShell() {
           <span className="i i-help"></span>
         </a>
         {user && (
-          <span className="avatar" title={user.name}>
-            {initials(user.name)}
+          <span className="avatar" title={user.username}>
+            {initials(user.username)}
           </span>
         )}
       </header>
