@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ApiError, api, unwrap } from "../api/client";
-import { safeNext } from "../auth/context";
+import { isClientPath, safeNext } from "../auth/context";
 import { useAuth } from "../auth/useAuth";
 
 function errorMessage(error: unknown): string {
@@ -29,7 +29,10 @@ export function LoginPage() {
     try {
       const user = unwrap(await api.POST("/api/v1/auth/login", { body: { username, password } }));
       setUser(user);
-      navigate(safeNext(params.get("next")), { replace: true });
+      const next = safeNext(params.get("next"));
+      // Legacy pages such as "/" are served by Flask, not the client router.
+      if (isClientPath(next)) navigate(next, { replace: true });
+      else window.location.replace(next);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);

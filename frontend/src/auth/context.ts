@@ -18,6 +18,14 @@ export function loginUrl(next: string): string {
   return `${LOGIN_PATH}?${new URLSearchParams({ next })}`;
 }
 
+// Top-level paths the client router shows. Keep in step with routes.tsx and spa.py CLIENT_ROUTES.
+const CLIENT_PATHS = ["reports", "batches", "jobs", "login"];
+
+/** False for server pages ("/", "/report.pdf"), which need a full page load. */
+export function isClientPath(path: string): boolean {
+  return CLIENT_PATHS.includes(path.split(/[/?#]/)[1] ?? "");
+}
+
 /** Only paths inside the app; "//host" and "/\host" would leave it. */
 export function safeNext(next: string | null): string {
   return next && /^\/(?![/\\])/.test(next) ? next : "/reports";

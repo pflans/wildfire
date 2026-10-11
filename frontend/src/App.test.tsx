@@ -129,6 +129,26 @@ describe("auth", () => {
     expect(router.state.location.pathname).toBe("/login");
   });
 
+  it.each(["/", "/report.pdf", "/?ok=1"])(
+    "loads server page %s with a full page load after sign-in",
+    async (next) => {
+      mockFetch(() => jsonResponse({ id: 1, username: "alice", role: "editor" }));
+      const replace = vi.fn();
+      vi.stubGlobal("location", { ...window.location, replace });
+      try {
+        const { router } = renderApp(`/login?${new URLSearchParams({ next })}`);
+        const user = userEvent.setup();
+        await user.type(screen.getByLabelText("Username"), "alice");
+        await user.type(screen.getByLabelText("Password"), "a long password");
+        await user.click(screen.getByRole("button", { name: "Sign in" }));
+        await waitFor(() => expect(replace).toHaveBeenCalledWith(next));
+        expect(router.state.location.pathname).toBe("/login");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it.each(["//evil.example.com", "/\\evil.example.com", "https://evil.example.com"])(
     "falls back to /reports when next leaves the app: %s",
     async (next) => {
