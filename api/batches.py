@@ -1,9 +1,14 @@
 """Batches: create from objectids, a /reports filter or a source layer; bulk regenerate,
-progress, retry failures, source re-sync and the summary sheet."""
+progress, retry failures, source re-sync, the summary sheet and export."""
+import tempfile
+
 import marshmallow as ma
 from flask import current_app
 
 import db
+import report_export
+import storage
+from api import downloads
 from api.blueprint import Blueprint
 from api.errors import abort
 from api.jobs import BulkEnqueueSchema, JobSchema, job_body
@@ -358,3 +363,50 @@ def get_batch_progress(batch_id):
     "Not an eagle_cove batch, or a batch job is active (details.job_id)"))
 def generate_batch_summary(batch_id):
     return _enqueue_batch_job(batch_id, "batch_summary", {})
+
+
+@blp.route("/<int:batch_id>/summary", methods=["GET"])
+@blp.doc(
+    operationId="downloadBatchSummary",
+    description="Download the latest generated summary sheet as HTML, or as a PDF printed "
+                "from it. Generate one first with generateBatchSummary.",
+    responses=downloads.file_responses("The summary sheet", "html", "pdf"),
+)
+@blp.arguments(downloads.FormatArgsSchema, location="query")
+@blp.alt_response(404, response="NOT_FOUND", description="Unknown batch, or no summary sheet yet")
+@blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="The PDF renderer failed")
+def download_batch_summary(args, batch_id):
+    try:
+        html_path = report_export.summary_path(_db(), storage.root(), batch_id)
+    except db.NotFoundError:
+        _not_found(batch_id)
+    if html_path is None:
+        abort(404, f"Batch {batch_id} has no summary sheet yet; generate one first.")
+    if args["format"] == "pdf":
+        data = downloads.pdf_or_503(report_export.summary_pdf, html_path)
+        return downloads.send(data, "pdf", f"batch-{batch_id}-summary.pdf")
+    return downloads.send(html_path, "html", f"batch-{batch_id}-summary.html")
+
+
+@blp.route("/<int:batch_id>/export", methods=["GET"])
+@blp.doc(
+    operationId="exportBatch",
+    description="Download every non-archived report in the batch as one zip: "
+                "batch-<id>/<folder>/index.html plus images/ per report (its current version; "
+                "the folder is the BuildingID for Eagle Cove batches, else report-<id>), "
+                "batch-<id>/summary.html when a summary sheet exists, and "
+                "batch-<id>/manifest.json listing the included reports and the skipped ones "
+                "(reason no_version or no_files). HTML only.",
+    responses=downloads.file_responses("The batch zip", "zip"),
+)
+@blp.alt_response(404, response="NOT_FOUND")
+def export_batch(batch_id):
+    # A batch is about 55 reports of a few MB each: spool the zip to disk, not memory.
+    fileobj = tempfile.TemporaryFile()
+    try:
+        report_export.batch_zip(_db(), storage.root(), batch_id, fileobj)
+    except db.NotFoundError:
+        fileobj.close()
+        _not_found(batch_id)
+    fileobj.seek(0)
+    return downloads.send(fileobj, "zip", f"batch-{batch_id}.zip")
