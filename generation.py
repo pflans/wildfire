@@ -1,9 +1,13 @@
 """Job handlers run by the worker (worker.py). Flask-free; never imports `app`.
 
 regenerate_report re-computes a report's data and images into a staging directory and
-publishes them as the next version. The parcel/building lookup is copied from
-app.generate_report (the legacy route stays untouched; a follow-up should retire it).
-Saved overrides are keyed on the report and are never read or changed here.
+publishes them as the next version. The default-source parcel/building lookup is copied from
+app.generate_report (the legacy route stays untouched; a follow-up should retire it); the
+Eagle Cove lookup is copied from scripts/generate_eagle_cove_reports.py. Saved overrides are
+keyed on the report and are never read or changed here.
+
+sync_batch_source imports the Eagle Cove HA layer into a batch (features stored under negated
+objectids, see db.source_of); batch_summary lives in summary_sheet.
 """
 import json
 import os
@@ -22,6 +26,7 @@ import mapping
 import report_builder
 import storage
 import streetview
+import summary_sheet
 
 
 class GenerationError(Exception):
@@ -57,7 +62,7 @@ def _resync(objectid, ctx):
     db.upsert_features(ctx.db_path, result["objectIdFieldName"], result["features"], synced_at)
 
 
-def _locate(objectid, ctx):
+def _locate_default(objectid, ctx):
     """Returns (lat, lon, parcel, building, notes). Copied from app.generate_report."""
     rows = db.list_features(ctx.db_path, objectid=objectid)
     if not rows:
@@ -91,6 +96,49 @@ def _locate(objectid, ctx):
     if building is None:
         notes.append("no building footprint found")
     return lat, lon, parcel, building, notes
+
+
+def _locate_eagle_cove(objectid, ctx):
+    """Returns (lat, lon, parcel, building, notes). Copied from
+    scripts/generate_eagle_cove_reports.generate_all: ParcelID match, then point-in-polygon;
+    the footprint nearest the point within the parcel (no footprint-service call)."""
+    rows = db.list_features(ctx.db_path, objectid=objectid)
+    if not rows:
+        raise GenerationError(
+            f"No synced Eagle Cove feature for objectid {objectid}; "
+            "run POST /batches/{id}/sync."
+        )
+    lat, lon = rows[0]["lat"], rows[0]["lon"]
+    if lat is None or lon is None:
+        raise GenerationError(f"Eagle Cove feature {objectid} has no point geometry.")
+    attrs = json.loads(rows[0]["attributes"])
+    notes = []
+
+    parcel_id = attrs.get("ParcelID")
+    parcel = None
+    if parcel_id is not None:  # a missing ParcelID must not match parcels with a null PARCEL_ID
+        parcel = geometry.find_feature_by_property(
+            config.PARCELS_GEOJSON_PATH, "PARCEL_ID", parcel_id
+        )
+    if parcel is None:
+        parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
+        notes.append("parcel: point-in-polygon fallback")
+    if parcel is None:
+        raise GenerationError(f"Could not find a parcel for ParcelID={parcel_id!r}.")
+
+    building = geometry.find_nearest_feature_within(
+        parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
+    )
+    if building is None:
+        notes.append("no building footprint found")
+    return lat, lon, parcel, building, notes
+
+
+def _locate(objectid, ctx):
+    """Dispatch on the property's source namespace (negative objectids are Eagle Cove)."""
+    if db.source_of(objectid) == db.EAGLE_COVE_SOURCE:
+        return _locate_eagle_cove(objectid, ctx)
+    return _locate_default(objectid, ctx)
 
 
 def regenerate_report(job, ctx):
@@ -161,4 +209,32 @@ def regenerate_report(job, ctx):
     )
 
 
-HANDLERS = {"regenerate_report": regenerate_report}
+def sync_batch_source(job, ctx):
+    """Handler for 'sync_batch_source' jobs: import the Eagle Cove HA layer into the batch."""
+    payload = json.loads(job["payload_json"] or "{}")
+    if payload.get("source") != db.EAGLE_COVE_SOURCE:
+        raise GenerationError(f"Unsupported batch source {payload.get('source')!r}.")
+
+    ctx.progress("fetch", 0, 2)
+    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
+        raise GenerationError("WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+    token = arcgis_client.get_access_token(
+        config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
+    )
+    result = arcgis_client.fetch_all_features(
+        token, config.EAGLE_COVE_HA_LAYER_URL, where=payload.get("where") or "1=1"
+    )
+    id_field = result.get("objectIdFieldName") or "OBJECTID"
+
+    ctx.progress("import", 1, 2)
+    return db.complete_batch_sync(
+        ctx.db_path, job["id"], job["worker_id"], job["batch_id"], result["features"], id_field,
+        datetime.now(timezone.utc).isoformat(), actor=ctx.actor,
+    )
+
+
+HANDLERS = {
+    "regenerate_report": regenerate_report,
+    "sync_batch_source": sync_batch_source,
+    "batch_summary": summary_sheet.batch_summary,
+}

@@ -1,0 +1,222 @@
+"""The 'batch_summary' job: the Eagle Cove summary sheet for a batch. Flask-free; never imports `app`.
+
+The row, related-count, sort and imagery logic is copied from
+scripts/generate_eagle_cove_summary.py (the script stays untouched; a follow-up should retire
+it once per-report export lands). Differences from the script: rows come from the batch's
+committed report data (latest version snapshot, else the synced feature; overrides are not
+applied) instead of a live layer fetch, and the HTML is rendered with a plain Jinja
+environment over the same template.
+"""
+import base64
+import logging
+import os
+import time
+from collections import Counter
+
+import jinja2
+import requests
+
+import arcgis_client
+import arcgis_public
+import config
+import db
+import geometry
+import report_builder
+import storage
+from arcgis_public import ImageryFetchError
+
+log = logging.getLogger("summary_sheet")
+
+FOOTPRINT_PAD_M = 5
+THUMBNAIL_SIZE = 150
+IMAGERY_RETRY_ATTEMPTS = 2
+IMAGERY_RETRY_DELAY_S = 1.0
+
+TEMPLATE_NAME = "eagle_cove_summary.html"
+_TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
+# Same autoescape rule as Flask's environment for .html templates; the template uses no Flask
+# globals (url_for, request, ...).
+_env = jinja2.Environment(
+    loader=jinja2.FileSystemLoader(_TEMPLATES_DIR),
+    autoescape=jinja2.select_autoescape(["html"]),
+)
+
+
+def _generation_error(message):
+    # generation imports this module for its HANDLERS table, so import it lazily here.
+    import generation
+    return generation.GenerationError(message)
+
+
+def _is_transient_imagery_error(exc):
+    """Only network-level failures and 5xx responses are worth retrying."""
+    if isinstance(exc, (requests.ConnectionError, requests.Timeout)):
+        return True
+    if isinstance(exc, ImageryFetchError):
+        return exc.status_code is not None and exc.status_code >= 500
+    return False
+
+
+def _fetch_world_imagery_with_retry(bbox):
+    """The World Imagery export endpoint occasionally returns a transient 500 for a request
+    that succeeds moments later on retry. Retry a couple of times on transient errors."""
+    for attempt in range(IMAGERY_RETRY_ATTEMPTS + 1):
+        try:
+            return arcgis_public.fetch_world_imagery_crop(
+                config.WORLD_IMAGERY_LAYER_URL, bbox, size=THUMBNAIL_SIZE
+            )
+        except Exception as exc:
+            if attempt == IMAGERY_RETRY_ATTEMPTS or not _is_transient_imagery_error(exc):
+                raise
+            time.sleep(IMAGERY_RETRY_DELAY_S)
+
+
+def _building_id_sort_key(building_id):
+    """Sort BuildingIDs like '2-1', '2-23', '1-13' numerically by (phase, unit). Anything that
+    doesn't match the phase-unit pattern sorts after everything that does."""
+    parts = (building_id or "").split("-", 1)
+    try:
+        return (0, int(parts[0]), int(parts[1]))
+    except (ValueError, IndexError):
+        return (1, 0, building_id or "")
+
+
+def _fetch_related_counts(token):
+    """Count the features in each of config.EAGLE_COVE_RELATED_LAYERS per BuildingID.
+    Returns {label: Counter of BuildingID -> count}. A layer whose query fails maps to None
+    instead, so the sheet can show it as unavailable rather than as zero."""
+    counts = {}
+    for label, layer_url in config.EAGLE_COVE_RELATED_LAYERS:
+        try:
+            features = arcgis_client.fetch_all_features(token, layer_url, where="1=1")["features"]
+        except Exception as exc:
+            log.warning("%s: related layer query failed: %s", label, exc)
+            counts[label] = None
+            continue
+        counts[label] = Counter(
+            building_id
+            for building_id in (
+                ((feature.get("attributes") or {}).get("BuildingID") or "").strip()
+                for feature in features
+            )
+            if building_id
+        )
+    return counts
+
+
+def _point(lat, lon):
+    """(lat, lon), or None when either is missing."""
+    if lat is None or lon is None:
+        return None
+    return lat, lon
+
+
+def _build_row(attrs, lat, lon):
+    attrs = attrs or {}
+    ut_add_pt_id = attrs.get("UTAddPtID") or ""
+    address = ut_add_pt_id.split("|", 1)[1].strip() if "|" in ut_add_pt_id else ut_add_pt_id.strip()
+
+    row = {
+        "address": address,
+        "building_id": attrs.get("BuildingID"),
+        "parcel_id": attrs.get("ParcelID"),
+        "status": attrs.get("Status"),
+        "assessor": attrs.get("assessor"),
+        "assess_date": report_builder._format_value("assess_date", attrs.get("assess_date")),
+        "risk_rate": attrs.get("risk_rate"),
+        "thumbnail_data_uri": None,
+        "thumbnail_note": None,
+    }
+
+    # Every property must appear as a row, always: `row` is fully built above, so wrapping the
+    # rest in one try guarantees this function never raises.
+    try:
+        # Only the point-in-polygon and nearest-building steps need the point, so a null
+        # geometry must not stop the ParcelID match from producing a thumbnail.
+        point = _point(lat, lon)
+        parcel_id = (attrs.get("ParcelID") or "").strip()
+
+        parcel = None
+        if parcel_id:
+            parcel = geometry.find_feature_by_property(
+                config.PARCELS_GEOJSON_PATH, "PARCEL_ID", parcel_id
+            )
+        if parcel is None and point is not None:
+            parcel = geometry.find_containing_feature(*point, config.PARCELS_GEOJSON_PATH)
+        if parcel is None:
+            row["thumbnail_note"] = "No parcel found"
+            return row
+
+        building = None
+        if point is not None:
+            building = geometry.find_nearest_feature_within(
+                parcel["geometry"], *point, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
+            )
+
+        if building is not None:
+            bbox = geometry.bbox_with_padding(building["geometry"], pad_m=FOOTPRINT_PAD_M)
+        else:
+            # No footprint for this building in the extracted dataset (a source-data gap) or no
+            # point to pick one with: fall back to an aerial crop of the parcel itself.
+            bbox = geometry.bbox_with_padding(parcel["geometry"], pad_m=FOOTPRINT_PAD_M)
+
+        image_bytes = _fetch_world_imagery_with_retry(bbox)
+        row["thumbnail_data_uri"] = (
+            "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
+        )
+    except Exception as exc:
+        row["thumbnail_note"] = "Imagery unavailable"
+        log.warning("BuildingID %s: footprint/imagery resolution failed: %s",
+                    row["building_id"], exc)
+
+    return row
+
+
+def batch_summary(job, ctx):
+    """Handler for 'batch_summary' jobs. Returns the job's result dict."""
+    batch_id = job["batch_id"]
+
+    ctx.progress("related", 0, 1)
+    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
+        raise _generation_error("WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+    token = arcgis_client.get_access_token(
+        config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
+    )
+    related_counts = _fetch_related_counts(token)
+
+    source_rows = db.list_batch_summary_rows(ctx.db_path, batch_id)
+    total = len(source_rows)
+    rows = []
+    ctx.progress("rows", 0, total)
+    for i, source in enumerate(source_rows, 1):
+        row = _build_row(source["attrs"], source["lat"], source["lon"])
+        building_id = (row["building_id"] or "").strip()
+        row["related_counts"] = [
+            None if layer_counts is None else layer_counts[building_id]
+            for layer_counts in related_counts.values()
+        ]
+        rows.append(row)
+        ctx.progress("rows", i, total)
+
+    rows.sort(key=lambda r: _building_id_sort_key(r["building_id"]))
+
+    ctx.progress("render", total, total)
+    html = _env.get_template(TEMPLATE_NAME).render(rows=rows, related_labels=list(related_counts))
+    with open(os.path.join(ctx.staging, "summary.html"), "w", encoding="utf-8") as f:
+        f.write(html)
+
+    relpath = storage.summary_relpath(batch_id, job["id"])
+    result = {
+        "file": "summary.html",
+        "url": storage.asset_url(relpath, "summary.html"),
+        "rows": total,
+        "pending": sum(1 for s in source_rows if not s["has_version"]),
+        "thumbnails_missing": sum(1 for r in rows if not r["thumbnail_data_uri"]),
+    }
+    db.complete_batch_job(
+        ctx.db_path, job["id"], job["worker_id"], result,
+        finalize_storage=lambda: storage.promote_summary(
+            ctx.storage_root, ctx.staging, batch_id, job["id"]
+        ),
+    )
+    return result

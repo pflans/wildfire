@@ -52,6 +52,33 @@ def promote(root_dir, staging, report_id, version):
     return relpath
 
 
+def summary_relpath(batch_id, job_id):
+    return f"batches/{batch_id}/summary/{job_id}"
+
+
+def batch_staging_dir(root_dir, batch_id, job_id, attempt):
+    """A fresh working directory for a batch-level job, next to the batch's outputs."""
+    path = os.path.join(
+        os.path.abspath(root_dir), "batches", str(batch_id), f".staging-{job_id}-{attempt}"
+    )
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path)
+    return path
+
+
+def promote_summary(root_dir, staging, batch_id, job_id):
+    """Move a staging directory to the job's summary directory; returns its relpath.
+
+    As promote(): an existing target is an orphan from a crashed attempt and is replaced.
+    """
+    relpath = summary_relpath(batch_id, job_id)
+    target = os.path.join(os.path.abspath(root_dir), relpath)
+    shutil.rmtree(target, ignore_errors=True)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    os.replace(staging, target)
+    return relpath
+
+
 def discard(path):
     shutil.rmtree(path, ignore_errors=True)
 
