@@ -171,6 +171,18 @@ npm run dev                      # terminal 2: http://localhost:5173/reports
 
 The dev server proxies `/api`, `/files` and `/report.pdf` to Flask, so the app is same-origin as in production and needs no CORS. Point it at another backend with `VITE_BACKEND_URL=http://host:port npm run dev`. The Reports page shows "API connected" when the proxy and the API work.
 
+### Demo data
+
+`scripts/seed_demo_reports.py` fills a database with deterministic demo reports (default 300, in 3 batches, with ready, failed, draft, queued, generating and archived reports, failed-job errors and a few overrides). It needs no network or API keys and refuses to overwrite an existing file unless `--force` is given.
+
+```bash
+python scripts/seed_demo_reports.py --db /tmp/demo.db --count 300
+DATABASE=/tmp/demo.db ARCGIS_CLIENT_ID=x ARCGIS_CLIENT_SECRET=x ARCGIS_FEATURE_LAYER_URL=http://localhost/x AZURE_MAPS_KEY=x GOOGLE_MAPS_KEY=x GPXZ_API_KEY=x python app.py
+cd frontend && npm run dev   # or npm run build and use :5050
+```
+
+Without a worker, the queued and generating demo reports never finish, so the Reports page keeps polling every 5 seconds.
+
 ### Production build
 
 `npm run build` writes `frontend/dist/`. Flask then serves the app itself (`spa.py`) at `/reports`, `/batches`, `/jobs` and `/login` (and their sub-paths), with its bundles under `/assets/`. Without a build those paths are 404s. The legacy page at `/`, the API and `/files` are unchanged. `FRONTEND_DIST` in the Flask config overrides the build directory. New top-level client routes in `frontend/src/routes.tsx` must also be added to `spa.CLIENT_ROUTES`.
