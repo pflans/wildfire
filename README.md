@@ -177,7 +177,7 @@ The dev server proxies `/api`, `/files` and `/report.pdf` to Flask, so the app i
 
 ```bash
 python scripts/seed_demo_reports.py --db /tmp/demo.db --count 300
-DATABASE=/tmp/demo.db ARCGIS_CLIENT_ID=x ARCGIS_CLIENT_SECRET=x ARCGIS_FEATURE_LAYER_URL=http://localhost/x python app.py
+DATABASE=/tmp/demo.db ARCGIS_CLIENT_ID=x ARCGIS_CLIENT_SECRET=x ARCGIS_FEATURE_LAYER_URL=http://localhost/x AZURE_MAPS_KEY=x GOOGLE_MAPS_KEY=x GPXZ_API_KEY=x python app.py
 cd frontend && npm run dev   # or npm run build and use :5050
 ```
 
