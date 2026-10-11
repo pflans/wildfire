@@ -18,7 +18,7 @@ Fill in `.env`:
 
 - `ARCGIS_CLIENT_ID` / `ARCGIS_CLIENT_SECRET` — from an ArcGIS Online **Application** item. In ArcGIS Online: Content → New Item → Application, then note the Client ID and generate a Client Secret under the item's Settings → Credentials.
 - `ARCGIS_FEATURE_LAYER_URL` — the REST URL of the specific layer you want to sync, ending in `/FeatureServer/<layer index>` (e.g. `.../FeatureServer/0`).
-- `FLASK_SECRET_KEY` — any random string, used to sign flash messages.
+- `FLASK_SECRET_KEY` — a long random string, **required**. It signs flash messages and the sign-in session cookie; with the built-in default anyone can forge a session, and the app logs a warning at startup.
 - `AZURE_MAPS_KEY` — subscription key from an Azure Maps account (Azure Portal → create a "Maps" resource → Settings → Authentication). Used for the outlined parcel/building map image.
 - `GOOGLE_MAPS_KEY` — API key from a Google Cloud project with the **Street View Static API** enabled and billing set up. Used for the front-of-house photo.
 - `STORAGE_DIR` (optional, default `storage`) — directory for per-version report files, served at `/files/<path>`. Git-ignored; not created until report generation writes to it.
@@ -60,6 +60,32 @@ Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK
 
 The dev server listens on all interfaces (`FLASK_RUN_HOST=0.0.0.0` in `.flaskenv`), so when it runs inside a Docker container you can reach it from other machines at `http://<docker-host-ip>:5050/`, provided the container publishes port 5050 (e.g. `-p 5050:5050`). Debug mode exposes the Werkzeug debugger, so keep this port on a trusted LAN only — never forward it to the internet.
 
+## Authentication and permissions
+
+Every route except a short public list (`/info`, `/api/v1/health`, the OpenAPI document and Swagger UI, `POST /api/v1/auth/login` and `logout`, and the frontend shell and assets) needs a signed-in user. Sign-in is a same-origin, signed session cookie (`HttpOnly`, `SameSite=Lax`).
+
+**Roles** are hierarchical: `viewer` < `editor` < `admin`. A viewer can read everything (API GETs, `/files`, `/static`, the legacy page and `/report.pdf`). Anything that changes data (PATCH, DELETE, POST) needs `editor`. `admin` currently has the same permissions as `editor`; there is no user-management API. Policy lives in one place, `auth.policy_for`, and is fail-closed: a route with no policy returns 403 to everyone, so give new routes a rule there (a test walks the URL map). Denied API requests return 401 `unauthorized` or 403 `forbidden`; legacy HTML pages redirect anonymous users to `/login?next=<path>`; `/files` and `/static` return a plain 401.
+
+**Users** are created from the command line (there is no signup):
+
+```bash
+flask users create alice --role editor      # prompts for the password (12+ characters)
+echo "a long password" | flask users create bob --role viewer --password-stdin
+flask users set-password alice
+flask users set-role alice admin             # effective on their next request
+flask users disable alice                    # also: enable, list
+```
+
+Changing a password or disabling a user signs them out everywhere. Usernames are lowercase `[a-z0-9._-]`, up to 64 characters.
+
+**Bootstrap admin:** set `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` and `create_app` creates that admin if no user has the name. It never changes an existing user, so it is safe to leave set. The staging container starts with an empty database on each deploy, so staging needs these (and `FLASK_SECRET_KEY`) in `/opt/wildfire-staging/.env`.
+
+**Settings (env):** `FLASK_SECRET_KEY` (required), `SESSION_COOKIE_SECURE` (set `true` behind HTTPS), `SESSION_LIFETIME_HOURS` (12, idle timeout), `CSRF_TRUSTED_ORIGINS` (comma-separated origins allowed to make unsafe requests besides this host), `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD`.
+
+**CSRF:** besides `SameSite=Lax`, POST, PUT, PATCH and DELETE requests whose `Origin` (or, without it, `Referer`) is not this host or a trusted origin get 403 `csrf_failed`. Requests with neither header (curl, scripts) pass. Behind a proxy that rewrites `Host`, list the public origin in `CSRF_TRUSTED_ORIGINS`.
+
+**Audit actor:** the audit log records the signed-in username for web requests, and `system:worker`, `system:cli`, `system:bootstrap` or `system:migration` otherwise. Scripts that write audit events should pass `db.SYSTEM_CLI`.
+
 ## JSON API
 
 The report management app's API is mounted at `/api/v1` (package `api/`, registered by `create_app()` in `app.py`). With the server running:
@@ -70,7 +96,7 @@ The report management app's API is mounted at `/api/v1` (package `api/`, registe
 
 Conventions every endpoint follows (`/api/v1/properties` is the reference example):
 
-- **Errors** are always JSON: `{"error": {"code": "not_found", "message": "...", "details": {...}}}`. `code` is stable (`bad_request`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `internal_error`, ...); `details` is optional. Raise them with `api.errors.abort(status, message, code=None, details=None)`.
+- **Errors** are always JSON: `{"error": {"code": "not_found", "message": "...", "details": {...}}}`. `code` is stable (`bad_request`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `internal_error`, `unauthorized`, `forbidden`, `invalid_credentials`, `csrf_failed`, ...); `details` is optional. Raise them with `api.errors.abort(status, message, code=None, details=None)`.
 - **Validation:** query strings and bodies are marshmallow schemas declared with `@blp.arguments(...)` on an `api.blueprint.Blueprint`. Unknown query parameters are rejected. Failures are 422 `validation_error` with `details` keyed by location, then field.
 - **Lists** take `page` (default 1), `per_page` (default 25, max 100), `sort` (comma-separated, `-` for descending, e.g. `sort=-synced_at,address`), and per-endpoint filters such as `q`. They return `{"data": [...], "meta": {"page", "per_page", "total", "total_pages"}}`. Helpers are in `api/pagination.py`.
 - **OpenAPI:** give every operation an explicit camelCase `operationId` with `@blp.doc(operationId=...)`; the frontend's typed client is generated from the spec.
@@ -101,7 +127,7 @@ Conventions every endpoint follows (`/api/v1/properties` is the reference exampl
 - **Regeneration:** `POST .../regenerate` (optional body `{"resync": true}`, default false) queues a background job and returns 202 with the job and a `Location` header. The report moves `queued` -> `generating` -> `ready` (or `failed`, keeping its earlier versions). Errors: 404 unknown report; 409 if the report is archived, already has a queued or running job (`details.job_id`), or `resync` is requested for a non-default profile; 422 for an invalid body. `resync` first re-fetches the property's attributes from ArcGIS (default profile only). Saved overrides are never touched; they apply on top of the new version's data, and the job result lists which fields have overrides. A regeneration needs a synced feature for the property (`resync` fetches it if missing).
 - **Bulk regeneration:** `POST /api/v1/reports/regenerate` with `{"report_ids": [..up to 1000], "resync": false}` queues one job per report in a single transaction and returns 202 `{enqueued: [{report_id, job_id}], skipped: [{report_id, reason, job_id?}]}`. Reports that cannot be queued are skipped, never an error, so repeating the call is safe. Reasons: `not_found`, `archived`, `active_job`, `resync_unsupported`, `batch_sync_active`.
 - **Export:** `exportReport` downloads the current version and `exportReportVersion` a given one. `format=html` (default) returns `report-<id>-v<n>.zip`, which holds `report-<id>-v<n>/index.html` plus `images/` (maps, photos, logos, fonts). `format=pdf` returns `report-<id>-v<n>.pdf`, which headless Chromium prints from that same page. Both use `templates/index.html` and its stylesheet, as the on-screen report does; the export leaves out the toolbar. Exports are built per request from the stored version (the profile comes from the report or its batch), and nothing is written to `STORAGE_DIR`. They show source values; overrides are not applied yet (#17). Errors: 404 for an unknown report or version; 409 if the report has no version yet, or if the version has no stored files (output of the legacy `/generate-report` page; regenerate it through the API); 422 for another `format`; 503 when Chromium fails. The PDF needs Chromium installed (see Setup).
-- **Files:** version assets are served from `STORAGE_DIR` at `/files/<storage_path>/<file>` (no authentication yet). The `assets` and `photo_urls` in a version are `null` when the version has no `storage_path`, which is the case for everything generated by the current `/generate-report` page.
+- **Files:** version assets are served from `STORAGE_DIR` at `/files/<storage_path>/<file>` (viewer role or above). The `assets` and `photo_urls` in a version are `null` when the version has no `storage_path`, which is the case for everything generated by the current `/generate-report` page.
 
 ### Batches (`/api/v1/batches`)
 
@@ -200,7 +226,7 @@ cd frontend && npm run gen:api
 
 ### Authentication
 
-Sign-in comes with #12. Until then the client already sends same-origin cookies, any `401` from the API sends the user to `/login?next=<page>`, and `useAuth()` returns `{ user: null }`.
+The login page posts to `POST /api/v1/auth/login`; `AuthProvider` loads `GET /api/v1/auth/me` and `useAuth()` returns `{ user, setUser }` (`user` is `{ id, username, role }` or `null`). Any `401` from the API sends the user to `/login?next=<page>`. There is no sign-out button or role-aware UI yet.
 
 ## Tests
 
