@@ -2,11 +2,11 @@
 from flask import Flask, request
 from flask_smorest import Api as SmorestApi
 
-from api import errors, health, properties, reports
+from api import errors, health, jobs, properties, reports
 
 API_PREFIX = "/api/v1"
 API_PATH_PREFIX = "/api/"
-BLUEPRINTS = (health.blp, properties.blp, reports.blp)
+BLUEPRINTS = (health.blp, properties.blp, reports.blp, jobs.blp)
 
 DEFAULT_CONFIG = {
     "API_TITLE": "Wildfire Report Management API",

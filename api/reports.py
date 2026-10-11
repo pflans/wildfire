@@ -10,6 +10,7 @@ import report_fields
 import storage
 from api.blueprint import Blueprint
 from api.errors import abort
+from api.jobs import JobSchema, job_body
 from api.pagination import ListArgsSchema, offset, page_envelope, page_schema, parse_sort
 
 blp = Blueprint(
@@ -183,6 +184,23 @@ class UpdateReportSchema(ma.Schema):
         keys=ma.fields.String(), values=ma.fields.Raw(allow_none=True), required=True,
         metadata={"description": "Field name to new value; null clears that override. "
                                  f"Fields: {', '.join(report_fields.FIELDS)}"},
+    )
+
+
+class StrictBoolean(ma.fields.Boolean):
+    """Accept only JSON true/false; `1 == True` would otherwise slip through."""
+
+    def _deserialize(self, value, attr, data, **kwargs):
+        if not isinstance(value, bool):
+            raise self.make_error("invalid", input=value)
+        return value
+
+
+class RegenerateSchema(ma.Schema):
+    resync = StrictBoolean(
+        load_default=False,
+        metadata={"description": "Re-fetch the property's ArcGIS attributes first "
+                                 "(default profile only)"},
     )
 
 
@@ -399,3 +417,28 @@ def list_report_audit_events(args, report_id):
         item["details"] = json.loads(r["details_json"]) if r["details_json"] else None
         items.append(item)
     return page_envelope(items, args, total)
+
+
+@blp.route("/<int:report_id>/regenerate", methods=["POST"])
+@blp.doc(
+    operationId="regenerateReport",
+    description="Queue a background regeneration (new version). Poll the returned job "
+                "with getJob. Saved overrides are kept and apply on top of the new data.",
+)
+@blp.arguments(RegenerateSchema, location="json", required=False)
+@blp.response(202, JobSchema, headers={"Location": {"description": "URL of the job", "schema": {"type": "string"}}})
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description=(
+    "The report is archived, a re-sync was requested for a non-default profile, or the "
+    "report already has an active job (details.job_id)"))
+def regenerate_report(body, report_id):
+    resync = (body or {}).get("resync", False)
+    try:
+        job = db.enqueue_regeneration(_db(), report_id, resync=resync, actor=_actor())
+    except db.NotFoundError:
+        _not_found(report_id)
+    except db.ActiveJobError as exc:
+        abort(409, str(exc), details={"job_id": exc.job["id"], "status": exc.job["status"]})
+    except db.ConflictError as exc:
+        _conflict(exc)
+    return job_body(job), 202, {"Location": f"/api/v1/jobs/{job['id']}"}

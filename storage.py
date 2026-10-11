@@ -6,6 +6,7 @@ no attributable files and get null URLs.
 """
 import json
 import os
+import shutil
 from urllib.parse import quote
 
 from flask import current_app, send_from_directory
@@ -20,6 +21,39 @@ def asset_url(storage_path, relpath):
         return None
     segments = [*str(storage_path).split("/"), *str(relpath).split("/")]
     return "/files/" + "/".join(quote(s, safe="") for s in segments if s)
+
+
+# --- Write side (Flask-free: used by the worker, which has no app context) ---------------------
+
+def version_relpath(report_id, version):
+    return f"reports/{report_id}/v{version}"
+
+
+def staging_dir(root_dir, report_id, job_id, attempt):
+    """A fresh working directory (with images/) next to the report's version directories."""
+    path = os.path.join(
+        os.path.abspath(root_dir), "reports", str(report_id), f".staging-{job_id}-{attempt}"
+    )
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(os.path.join(path, "images"))
+    return path
+
+
+def promote(root_dir, staging, report_id, version):
+    """Move a staging directory to its version directory; returns the version's relpath.
+
+    Any existing target is an orphan from a crashed attempt (no row references a version
+    that is still being created) and is replaced.
+    """
+    relpath = version_relpath(report_id, version)
+    target = os.path.join(os.path.abspath(root_dir), relpath)
+    shutil.rmtree(target, ignore_errors=True)
+    os.replace(staging, target)
+    return relpath
+
+
+def discard(path):
+    shutil.rmtree(path, ignore_errors=True)
 
 
 def serve_file(path):
