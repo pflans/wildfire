@@ -1,0 +1,203 @@
+"""The shared render path (D6): a report version -> template context -> standalone HTML bundle.
+
+Flask-free; never imports `app`. The context logic follows app._build_page_context (default
+profile) and scripts/generate_eagle_cove_reports.render_report_html (Eagle Cove profile); both
+stay unchanged, and tests pin this module's output to theirs. Values are the version's source
+snapshot: overrides are not applied (#17).
+"""
+import json
+import os
+import shutil
+from dataclasses import dataclass, field
+
+import jinja2
+
+import db
+import mapping
+import report_builder
+
+TEMPLATE_NAME = "index.html"
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+_TEMPLATES_DIR = os.path.join(_ROOT, "templates")
+REPORT_ASSETS_DIR = os.path.join(_ROOT, report_builder.REPORT_ASSETS_DIR)
+# Same autoescape rule as Flask's environment for .html templates. With is_export=True the
+# template uses no Flask globals (url_for, get_flashed_messages).
+_env = jinja2.Environment(
+    loader=jinja2.FileSystemLoader(_TEMPLATES_DIR),
+    autoescape=jinja2.select_autoescape(["html"]),
+)
+
+_EAGLE_COVE_LABELS = {"attribute_labels": report_builder.EAGLE_COVE_ATTRIBUTE_LABELS}
+PROFILES = {
+    "default": {"identification": {}, "assessment": {}, "breakdown": {}},
+    "eagle_cove": {
+        "identification": _EAGLE_COVE_LABELS,
+        "assessment": {
+            "assessment_groups": report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
+            **_EAGLE_COVE_LABELS,
+            "field_recommendations": report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
+            "severity_scale_fields": report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
+            "inverted_fields": report_builder.EAGLE_COVE_INVERTED_FIELDS,
+            "recommendation_thresholds": report_builder.EAGLE_COVE_RECOMMENDATION_THRESHOLDS,
+            "no_recommendations_text": report_builder.EAGLE_COVE_NO_RECOMMENDATIONS_TEXT,
+        },
+        "breakdown": {"assessment_groups": report_builder.EAGLE_COVE_ASSESSMENT_GROUPS},
+    },
+}
+
+
+class NotFound(Exception):
+    """The report or version does not exist."""
+
+
+class NoFiles(Exception):
+    """The version has no files of its own to export (no storage_path)."""
+
+
+@dataclass
+class Bundle:
+    """A standalone report: index.html plus the files it references, as (arcname, path)."""
+    html: str
+    files: list = field(default_factory=list)
+
+
+def version_report_view(version_row):
+    """The template's `report` dict for a version, with image URLs relative to the bundle."""
+    streetview_url = None
+    if version_row["streetview_status"] == "OK" and version_row["streetview_image_path"]:
+        streetview_url = version_row["streetview_image_path"]
+    return {
+        "parcel_acres": version_row["parcel_acres"],
+        "building_sqft": version_row["building_sqft"],
+        "map_image_url": version_row["map_image_path"] or None,
+        "streetview_image_url": streetview_url,
+        "streetview_status": version_row["streetview_status"],
+        "generated_at": version_row["generated_at"],
+        "in_wui_zone": version_row["in_wui_zone"],
+        "fire_station_distance_mi": version_row["fire_station_distance_mi"],
+        "fire_station_name": version_row["fire_station_name"],
+        "historical_fires": json.loads(version_row["historical_fires_json"] or "[]"),
+        "site_slope_building_deg": version_row["site_slope_building_deg"],
+        "site_slope_parcel_deg": version_row["site_slope_parcel_deg"],
+        "locations_of_concern": json.loads(version_row["locations_of_concern_json"] or "[]"),
+    }
+
+
+def build_context(attrs, report, profile="default", lat=None, pdf_link=None):
+    """Template context for a standalone (is_export) report page.
+
+    attrs: the property's source attributes ({} or None renders the "no record" page).
+    report: a version_report_view dict, or None.
+    pdf_link: href of a PDF shipped next to index.html (the legacy export uses "report.pdf");
+    None leaves out the Download PDF button.
+    """
+    settings = PROFILES[profile]
+    header = None
+    identification_rows = []
+    assessment_groups = []
+    score_breakdown = []
+    risk_rate = None
+    total_score = None
+    assessor_notes = None
+    if attrs:
+        attrs = dict(attrs)
+        assessor_notes = attrs.get("recommendations")
+        total_score = report_builder._total_score(attrs)
+        attrs["score_tot"] = total_score
+        header = report_builder._build_header_view(attrs)
+        identification_rows = report_builder._build_identification_rows(
+            attrs, **settings["identification"])
+        assessment_groups = report_builder._build_assessment_groups(
+            attrs, **settings["assessment"])
+        score_breakdown = report_builder._build_score_breakdown(
+            attrs, total_score, **settings["breakdown"])
+        risk_rate = attrs.get("risk_rate")
+
+    wui_row = report_builder._wui_zone_row(report)
+    if identification_rows and wui_row:
+        identification_rows.append(wui_row)
+    fire_station_row = report_builder._fire_station_row(report)
+    if identification_rows and fire_station_row:
+        identification_rows.append(fire_station_row)
+    if identification_rows:
+        identification_rows.extend(report_builder._slope_rows(report))
+
+    return {
+        "is_export": True,
+        "pdf_link": pdf_link,
+        "report_assets": {name: f"images/{name}" for name in report_builder.REPORT_ASSET_FILENAMES},
+        "header": header,
+        "identification_rows": identification_rows,
+        "assessment_groups": assessment_groups,
+        "score_breakdown": score_breakdown,
+        "report": report,
+        "risk_rate": risk_rate,
+        "total_score": total_score,
+        "historical_fire_rows": report_builder._historical_fire_rows(report),
+        "location_of_concern_rows": report_builder._location_of_concern_rows(report),
+        "assessor_notes": assessor_notes,
+        # The template shows the scale bar only on the map, so it needs both.
+        "map_scale": (
+            mapping.scale_bar(lat) if lat is not None and report and report["map_image_url"]
+            else None
+        ),
+    }
+
+
+def render_html(context):
+    return _env.get_template(TEMPLATE_NAME).render(**context)
+
+
+def version_bundle(db_path, storage_root, report_id, version):
+    """The standalone bundle for one report version. Raises NotFound or NoFiles."""
+    row = db.get_version(db_path, report_id, version)
+    if row is None:
+        raise NotFound(f"Report {report_id} has no version {version}.")
+    if not row["storage_path"]:
+        raise NoFiles(
+            f"Version {version} of report {report_id} has no stored files (it was generated by "
+            "the legacy page); regenerate the report to export it."
+        )
+    summary = db.get_report_summary(db_path, report_id)
+    features = db.list_features(db_path, objectid=summary["objectid"])
+    if row["source_attributes_json"]:
+        attrs = json.loads(row["source_attributes_json"])
+    else:
+        attrs = json.loads(features[0]["attributes"]) if features else {}
+    lat = features[0]["lat"] if features else None
+
+    context = build_context(
+        attrs, version_report_view(row), db.get_effective_profile(db_path, report_id), lat
+    )
+    version_dir = os.path.join(os.path.abspath(storage_root), row["storage_path"])
+    images_dir = os.path.join(version_dir, "images")
+    files = []
+    if os.path.isdir(images_dir):
+        files = [
+            (f"images/{name}", os.path.join(images_dir, name))
+            for name in sorted(os.listdir(images_dir))
+            if os.path.isfile(os.path.join(images_dir, name))
+        ]
+    files += [
+        (f"images/{name}", os.path.join(REPORT_ASSETS_DIR, name))
+        for name in report_builder.REPORT_ASSET_FILENAMES
+    ]
+    return Bundle(html=render_html(context), files=files)
+
+
+def write_dir(bundle, dest):
+    """Write the bundle as dest/index.html plus dest/images/; returns the index.html path."""
+    os.makedirs(os.path.join(dest, "images"), exist_ok=True)
+    for arcname, src in bundle.files:
+        shutil.copyfile(src, os.path.join(dest, arcname))
+    html_path = os.path.join(dest, "index.html")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(bundle.html)
+    return html_path
+
+
+def write_zip(bundle, zf, prefix):
+    """Add the bundle to an open ZipFile under prefix/ (index.html, images/...)."""
+    zf.writestr(f"{prefix}/index.html", bundle.html)
+    for arcname, src in bundle.files:
+        zf.write(src, f"{prefix}/{arcname}")

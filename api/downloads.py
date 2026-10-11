@@ -1,0 +1,47 @@
+"""Shared pieces of the export/download endpoints (#11): the format argument, file responses
+and their OpenAPI description."""
+import io
+
+import marshmallow as ma
+from flask import send_file
+
+import report_export
+from api.errors import abort
+
+MIMETYPES = {
+    "zip": "application/zip",
+    "pdf": "application/pdf",
+    "html": "text/html",
+}
+_BINARY = {"schema": {"type": "string", "format": "binary"}}
+
+
+class FormatArgsSchema(ma.Schema):
+    format = ma.fields.String(
+        load_default="html", validate=ma.validate.OneOf(("html", "pdf")),
+        metadata={"description": "html (default) or pdf"},
+    )
+
+
+def file_responses(description, *kinds):
+    """A @blp.doc(responses=...) entry for a 200 that returns a file of one of `kinds`."""
+    return {"200": {
+        "description": description,
+        "content": {MIMETYPES[k]: _BINARY for k in kinds},
+        "headers": {"Content-Disposition": {
+            "description": "attachment; filename=...", "schema": {"type": "string"}}},
+    }}
+
+
+def send(data_or_file, kind, filename):
+    """An attachment response from bytes, a file path, or an open binary file object."""
+    fileobj = io.BytesIO(data_or_file) if isinstance(data_or_file, bytes) else data_or_file
+    return send_file(fileobj, mimetype=MIMETYPES[kind], as_attachment=True,
+                     download_name=filename)
+
+
+def pdf_or_503(render, *args):
+    try:
+        return render(*args)
+    except report_export.PdfError as exc:
+        abort(503, str(exc))

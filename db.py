@@ -1428,13 +1428,18 @@ def _job_result(job):
     return progress.get("result")
 
 
-def _batch_view(conn, batch):
-    counts = _status_counts(conn, batch["id"])
+def _latest_summary_result(conn, batch_id):
+    """The result of the batch's latest succeeded batch_summary job, or None."""
     summary_job = conn.execute(
         "SELECT * FROM jobs WHERE batch_id = ? AND report_id IS NULL AND type = 'batch_summary' "
-        "AND status = 'succeeded' ORDER BY id DESC LIMIT 1", (batch["id"],),
+        "AND status = 'succeeded' ORDER BY id DESC LIMIT 1", (batch_id,),
     ).fetchone()
-    summary_url = (_job_result(summary_job) or {}).get("url") if summary_job else None
+    return _job_result(summary_job) if summary_job else None
+
+
+def _batch_view(conn, batch):
+    counts = _status_counts(conn, batch["id"])
+    summary_url = (_latest_summary_result(conn, batch["id"]) or {}).get("url")
     return {
         "id": batch["id"], "name": batch["name"], "profile": batch["profile"],
         "created_at": batch["created_at"],
@@ -1553,3 +1558,49 @@ def list_batch_summary_rows(db_path, batch_id):
             "has_version": r["version"] is not None,
         })
     return result
+
+
+def latest_batch_summary(db_path, batch_id):
+    """(storage_path, file) of the batch's latest generated summary sheet, or None.
+
+    Raises NotFoundError for an unknown batch.
+    """
+    conn = get_connection(db_path)
+    try:
+        _require_batch(conn, batch_id)
+        result = _latest_summary_result(conn, batch_id) or {}
+    finally:
+        conn.close()
+    if not result.get("storage_path") or not result.get("file"):
+        return None
+    return result["storage_path"], result["file"]
+
+
+def list_batch_export_rows(db_path, batch_id):
+    """(batch, rows) for the batch export: rows has one entry per non-archived report, by id.
+
+    version and storage_path are the latest version's (None without one); attrs is that
+    version's source snapshot, else the synced feature's attributes. Raises NotFoundError.
+    """
+    conn = get_connection(db_path)
+    try:
+        batch = _require_batch(conn, batch_id)
+        rows = conn.execute(
+            "SELECT r.id AS report_id, r.objectid AS objectid, v.version AS version, "
+            "v.storage_path AS storage_path, v.source_attributes_json AS snapshot, "
+            "f.attributes AS live FROM reports r "
+            "LEFT JOIN features f ON f.objectid = r.objectid "
+            "LEFT JOIN report_versions v ON v.report_id = r.id AND v.version = "
+            "  (SELECT MAX(version) FROM report_versions WHERE report_id = r.id) "
+            "WHERE r.batch_id = ? AND r.status != 'archived' ORDER BY r.id", (batch_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    result = []
+    for r in rows:
+        raw = r["snapshot"] or r["live"]
+        result.append({
+            "report_id": r["report_id"], "objectid": r["objectid"], "version": r["version"],
+            "storage_path": r["storage_path"], "attrs": json.loads(raw) if raw else {},
+        })
+    return dict(batch), result

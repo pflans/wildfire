@@ -829,9 +829,11 @@
       {% endif %}
     </div>
   {% endif %}
-  {% if is_export %}
+  {# pdf_link: the exported PDF next to index.html; None when the bundle has no PDF. #}
+  {% set export_pdf_link = pdf_link if pdf_link is defined else "report.pdf" %}
+  {% if is_export and export_pdf_link %}
     <div class="toolbar">
-      <a class="ghost-button" href="report.pdf" download>Download PDF</a>
+      <a class="ghost-button" href="{{ export_pdf_link }}" download>Download PDF</a>
     </div>
   {% endif %}
 

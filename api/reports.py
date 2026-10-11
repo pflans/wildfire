@@ -6,8 +6,11 @@ from flask import current_app
 
 import db
 import report_builder
+import report_export
 import report_fields
+import report_render
 import storage
+from api import downloads
 from api.blueprint import Blueprint
 from api.errors import abort
 from api.jobs import BulkEnqueueSchema, JobSchema, job_body
@@ -15,7 +18,8 @@ from api.pagination import ListArgsSchema, offset, page_envelope, page_schema, p
 
 blp = Blueprint(
     "reports", __name__, url_prefix="/api/v1/reports",
-    description="Property reports: versions, editable overrides, audit log, archive/restore",
+    description="Property reports: versions, editable overrides, audit log, archive/restore, "
+                "export",
 )
 
 SORT_FIELDS = tuple(db.REPORT_SORT_COLUMNS)
@@ -469,3 +473,57 @@ def regenerate_report(body, report_id):
     except db.ConflictError as exc:
         _conflict(exc)
     return job_body(job), 202, {"Location": f"/api/v1/jobs/{job['id']}"}
+
+
+# --- Export (#11) -----------------------------------------------------------------------------
+
+EXPORT_DESCRIPTION = (
+    "Download the report as a zipped HTML bundle (index.html plus images/, the same page as "
+    "the on-screen report without the toolbar) or as a PDF printed from that page. Values "
+    "are the version's source data; overrides are not applied yet (#17)."
+)
+
+
+def _export(report_id, version, fmt):
+    path, root = _db(), storage.root()
+    try:
+        if fmt == "pdf":
+            data = downloads.pdf_or_503(report_export.report_pdf, path, root, report_id, version)
+        else:
+            data = report_export.report_zip(path, root, report_id, version)
+    except report_render.NotFound as exc:
+        abort(404, str(exc))
+    except report_render.NoFiles as exc:
+        abort(409, str(exc))
+    kind = "pdf" if fmt == "pdf" else "zip"
+    return downloads.send(data, kind, f"{report_export.report_basename(report_id, version)}.{kind}")
+
+
+@blp.route("/<int:report_id>/export")
+@blp.doc(operationId="exportReport", description=EXPORT_DESCRIPTION + " Exports the current "
+         "(latest) version.", responses=downloads.file_responses("The report file", "zip", "pdf"))
+@blp.arguments(downloads.FormatArgsSchema, location="query")
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description=(
+    "The report has no version yet, or its version has no stored files (legacy page output)"))
+@blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="The PDF renderer failed")
+def export_report(args, report_id):
+    summary = db.get_report_summary(_db(), report_id)
+    if summary is None:
+        _not_found(report_id)
+    if summary["current_version"] is None:
+        abort(409, f"Report {report_id} has no version yet; generate it first.")
+    return _export(report_id, summary["current_version"], args["format"])
+
+
+@blp.route("/<int:report_id>/versions/<int:version>/export")
+@blp.doc(operationId="exportReportVersion", description=EXPORT_DESCRIPTION,
+         responses=downloads.file_responses("The report file", "zip", "pdf"))
+@blp.arguments(downloads.FormatArgsSchema, location="query")
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description=(
+    "The version has no stored files (legacy page output)"))
+@blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="The PDF renderer failed")
+def export_report_version(args, report_id, version):
+    _require_report(report_id)
+    return _export(report_id, version, args["format"])
