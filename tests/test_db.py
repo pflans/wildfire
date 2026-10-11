@@ -459,3 +459,24 @@ def test_init_db_migrates_legacy_table_missing_site_slope_degrees(tmp_path):
 
     assert "site_slope_building_deg" in cols
     assert "site_slope_parcel_deg" in cols
+
+
+def test_report_versions_number_from_one_per_property(db_path):
+    assert db.next_report_version(db_path, 1) == 1
+    db.save_report_version(db_path, 1, 1, "t1", "{}", 40.0, -111.0, {"parcel_acres": 1.0})
+    db.save_report_version(db_path, 1, 2, "t2", "{}", 40.0, -111.0, {"parcel_acres": 2.0})
+
+    assert db.next_report_version(db_path, 1) == 3
+    assert db.next_report_version(db_path, 2) == 1
+    assert [(r["version"], r["generated_at"]) for r in db.list_report_versions(db_path, 1)] == [(1, "t1"), (2, "t2")]
+
+
+def test_get_report_version_returns_snapshot(db_path):
+    db.save_report_version(db_path, 1, 1, "t1", '{"a": 1}', 40.0, -111.0, {"parcel_acres": 1.5})
+
+    row = db.get_report_version(db_path, 1, 1)
+
+    assert json.loads(row["report_json"]) == {"parcel_acres": 1.5}
+    assert row["attributes"] == '{"a": 1}'
+    assert row["lat"] == 40.0
+    assert db.get_report_version(db_path, 1, 2) is None

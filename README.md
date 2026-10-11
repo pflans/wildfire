@@ -48,6 +48,28 @@ flask --app app run
 
 Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK_DEBUG=1`, so it applies regardless of which command you use) — the server restarts automatically when you edit a `.py` file, and templates reload on every request with no restart needed. Visit `http://127.0.0.1:5000/`, click **Sync Now** to pull the latest record from ArcGIS, then click **Generate Property Report** to produce the outlined map image, Street View photo, parcel acreage, and building footprint size.
 
+## Export and download API
+
+Server-side PDF export uses headless Chromium through Playwright. Install the browser once:
+
+```bash
+playwright install --with-deps chromium
+```
+
+Without it, the HTML endpoints still work and PDF requests return `503`.
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/reports/<objectid>/export?format=html` | Report as a zipped HTML bundle (same output as **Export Report**) |
+| `GET /api/reports/<objectid>/export?format=pdf` | Report as a PDF |
+| `GET /api/reports/<objectid>/export?version=<n>&format=...` | A specific earlier generation of the report |
+| `GET /api/reports/<objectid>/versions` | JSON list of report versions with download URLs |
+| `GET /api/batches` | JSON list of batches in `export/` (for example `eagle_cove`) |
+| `GET /api/batches/<name>/export` | Zip of every report in the batch, plus its summary sheet |
+| `GET /api/batches/<name>/summary?format=html\|pdf` | The batch summary sheet (`export/<name>_summary.html`) |
+
+Each **Generate Report** run is saved as a new version. Its images are kept in `static/generated/versions/`.
+
 ## Tests
 
 ```bash

@@ -1560,7 +1560,14 @@ def test_copy_report_images_does_not_mutate_input_dict(tmp_path, monkeypatch):
         "parcel_acres": 0.56,
     }
 
-    exported = app_module._copy_report_images(report)
+    report_row = {
+        "map_image_path": "generated/map.png",
+        "elevation_image_path": None,
+        "zones_map_image_path": None,
+        "streetview_image_path": None,
+    }
+
+    exported = app_module._copy_report_images(report, report_row, str(tmp_path / "export" / "images"))
 
     assert exported["map_image_url"] == "images/map.png"
     assert report["map_image_url"] == "/static/generated/map.png?t=x"

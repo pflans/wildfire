@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS property_reports (
     site_slope_building_deg REAL,
     site_slope_parcel_deg  REAL
 );
+
+CREATE TABLE IF NOT EXISTS report_versions (
+    objectid      INTEGER NOT NULL,
+    version       INTEGER NOT NULL,
+    generated_at  TEXT NOT NULL,
+    attributes    TEXT NOT NULL,
+    lat           REAL,
+    lon           REAL,
+    report_json   TEXT NOT NULL,
+    PRIMARY KEY (objectid, version)
+);
 """
 
 
@@ -171,6 +182,47 @@ def get_report(db_path, objectid):
     conn = get_connection(db_path)
     row = conn.execute(
         "SELECT * FROM property_reports WHERE objectid = ?", (objectid,)
+    ).fetchone()
+    conn.close()
+    return row
+
+
+def next_report_version(db_path, objectid):
+    conn = get_connection(db_path)
+    row = conn.execute(
+        "SELECT MAX(version) AS v FROM report_versions WHERE objectid = ?", (objectid,)
+    ).fetchone()
+    conn.close()
+    return (row["v"] or 0) + 1
+
+
+def save_report_version(db_path, objectid, version, generated_at, attributes, lat, lon, report):
+    conn = get_connection(db_path)
+    conn.execute(
+        """
+        INSERT INTO report_versions (objectid, version, generated_at, attributes, lat, lon, report_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (objectid, version, generated_at, attributes, lat, lon, json.dumps(report)),
+    )
+    conn.commit()
+    conn.close()
+
+
+def list_report_versions(db_path, objectid):
+    conn = get_connection(db_path)
+    rows = conn.execute(
+        "SELECT version, generated_at FROM report_versions WHERE objectid = ? ORDER BY version",
+        (objectid,),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_report_version(db_path, objectid, version):
+    conn = get_connection(db_path)
+    row = conn.execute(
+        "SELECT * FROM report_versions WHERE objectid = ? AND version = ?", (objectid, version)
     ).fetchone()
     conn.close()
     return row
