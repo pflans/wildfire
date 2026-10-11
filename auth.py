@@ -30,7 +30,7 @@ ROLES = db.ROLES
 PUBLIC = "public"
 DENIED = "denied"
 
-USERNAME_RE = re.compile(r"^[a-z0-9._-]{1,64}$")
+USERNAME_RE = re.compile(r"[a-z0-9._-]{1,64}")
 MIN_PASSWORD_LENGTH = 12
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 UNSAFE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
@@ -93,7 +93,7 @@ def normalize_username(raw):
 
 
 def valid_username(username):
-    return bool(USERNAME_RE.match(username))
+    return bool(USERNAME_RE.fullmatch(username))
 
 
 # --- Request hooks ----------------------------------------------------------------------------
