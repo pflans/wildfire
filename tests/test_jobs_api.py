@@ -4,6 +4,7 @@ import json
 import pytest
 
 import app as app_module
+from auth_support import signed_in_client
 import db
 from jobs_support import actions, report_status, seed_report, sql
 
@@ -29,7 +30,7 @@ def api_app(tmp_path, storage_dir):
 
 @pytest.fixture
 def client(api_app):
-    return api_app.test_client()
+    return signed_in_client(api_app, role="editor")
 
 
 @pytest.fixture

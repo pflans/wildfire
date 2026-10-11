@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from flask import Flask, flash, redirect, render_template, send_file, url_for
 
 import api
+import auth
 import arcgis_client
 import arcgis_public
 import config
@@ -280,6 +281,7 @@ def generate_report():
     db.save_report(
         config.DATABASE,
         DISPLAY_OBJECTID,
+        actor=auth.current_actor(),
         parcel_acres=parcel_acres,
         building_sqft=building_sqft,
         map_image_path=map_image_path,
@@ -375,11 +377,14 @@ def create_app(test_config=None):
         SECRET_KEY=config.FLASK_SECRET_KEY,
         DATABASE=config.DATABASE,
         STORAGE_DIR=config.STORAGE_DIR,
+        **auth.default_config(),
     )
     if test_config:
         app.config.update(test_config)
 
     db.init_db(app.config["DATABASE"])
+    auth.init_app(app)
+    auth.bootstrap_admin(app)
     os.makedirs(GENERATED_DIR, exist_ok=True)
     os.makedirs(EXPORT_DIR, exist_ok=True)
 
@@ -391,7 +396,7 @@ def create_app(test_config=None):
     app.add_url_rule("/report.pdf", view_func=report_pdf)
     app.add_url_rule("/info", view_func=info)
 
-    # Report files (maps, photos) under STORAGE_DIR. Unauthenticated until #12.
+    # Report files (maps, photos) under STORAGE_DIR. Viewer role or above (auth.policy_for).
     app.add_url_rule("/files/<path:path>", endpoint="files", view_func=storage.serve_file,
                      merge_slashes=False)
 

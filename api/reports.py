@@ -4,6 +4,7 @@ import json
 import marshmallow as ma
 from flask import current_app
 
+import auth
 import db
 import report_builder
 import report_export
@@ -27,8 +28,8 @@ DEFAULT_SORT = "-updated_at"
 
 
 def _actor():
-    # Hook for #12 (auth): return the signed-in user. The API never trusts a client-sent actor.
-    return None
+    # The signed-in user. The API never trusts a client-sent actor.
+    return auth.current_actor()
 
 
 def _db():

@@ -5,6 +5,7 @@ import os
 import pytest
 
 import app as app_module
+from auth_support import signed_in_client
 import db
 import generation
 from jobs_support import (
@@ -23,7 +24,7 @@ def api_app(tmp_path):
 
 @pytest.fixture
 def client(api_app):
-    return api_app.test_client()
+    return signed_in_client(api_app, role="editor")
 
 
 @pytest.fixture

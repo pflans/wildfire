@@ -5,6 +5,7 @@ import tempfile
 import marshmallow as ma
 from flask import current_app
 
+import auth
 import db
 import report_export
 import storage
@@ -28,8 +29,8 @@ LOCATION = {"Location": {"description": "URL of the job", "schema": {"type": "st
 
 
 def _actor():
-    # Hook for #12 (auth); same as api.reports._actor.
-    return None
+    # The signed-in user. The API never trusts a client-sent actor.
+    return auth.current_actor()
 
 
 def _db():

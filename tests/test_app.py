@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 
 import app as app_module
+from auth_support import signed_in_client
 import config
 import db
 import geometry
@@ -39,7 +40,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(app_module, "GENERATED_DIR", str(tmp_path / "generated"))
     monkeypatch.setattr(app_module, "EXPORT_DIR", str(tmp_path / "export"))
     db.init_db(db_path)
-    return app_module.app.test_client()
+    return signed_in_client(app_module.app, role="editor")
 
 
 def _full_attrs(**overrides):

@@ -9,7 +9,7 @@ ARCGIS_TOKEN_URL = "https://www.arcgis.com/sharing/rest/oauth2/token"
 ARCGIS_CLIENT_ID = os.environ["ARCGIS_CLIENT_ID"]
 ARCGIS_CLIENT_SECRET = os.environ["ARCGIS_CLIENT_SECRET"]
 ARCGIS_FEATURE_LAYER_URL = os.environ["ARCGIS_FEATURE_LAYER_URL"]
-FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
+FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")  # DEFAULT_SECRET_KEY, below
 DATABASE = os.environ.get("DATABASE", "wildfire.db")
 STORAGE_DIR = os.environ.get("STORAGE_DIR", "storage")
 
@@ -89,3 +89,21 @@ CONCERN_MARKERS_LAYER_URL = os.environ.get(
     "CONCERN_MARKERS_LAYER_URL",
     "https://services7.arcgis.com/ZAT56KjJmAM1sHEH/arcgis/rest/services/Hazards/FeatureServer/27",
 )
+
+# Authentication and permissions (auth.py). Read at app creation, so tests and deployments can
+# set them in the environment before create_app(); see README, "Authentication".
+DEFAULT_SECRET_KEY = "dev-secret-change-me"
+
+
+def auth_settings(environ=None):
+    env = os.environ if environ is None else environ
+    return {
+        "SESSION_COOKIE_SECURE": env.get("SESSION_COOKIE_SECURE", "").strip().lower()
+        in ("1", "true", "yes", "on"),
+        "SESSION_LIFETIME_HOURS": float(env.get("SESSION_LIFETIME_HOURS", "12")),
+        "CSRF_TRUSTED_ORIGINS": tuple(
+            o.strip().rstrip("/") for o in env.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
+        ),
+        "BOOTSTRAP_ADMIN_USERNAME": env.get("BOOTSTRAP_ADMIN_USERNAME") or None,
+        "BOOTSTRAP_ADMIN_PASSWORD": env.get("BOOTSTRAP_ADMIN_PASSWORD") or None,
+    }

@@ -1,6 +1,7 @@
 import pytest
 
 import app as app_module
+from auth_support import signed_in_client
 import spa
 
 INDEX_HTML = '<!doctype html><div id="root"></div><script src="/assets/index-abc123.js"></script>'
@@ -66,7 +67,14 @@ def test_missing_or_escaping_asset_is_404(client, path):
     assert client.get(path).status_code == 404
 
 
-def test_api_is_not_shadowed(client):
+def test_api_is_not_shadowed(tmp_path, dist):
+    app = app_module.create_app({
+        "DATABASE": str(tmp_path / "spa.db"),
+        "STORAGE_DIR": str(tmp_path / "storage"),
+        "FRONTEND_DIST": str(dist),
+        "TESTING": True,
+    })
+    client = signed_in_client(app, role="viewer")
     resp = client.get("/api/v1/health")
     assert resp.mimetype == "application/json"
     assert resp.get_json()["status"] == "ok"
@@ -76,10 +84,16 @@ def test_api_is_not_shadowed(client):
     assert resp.get_json()["error"]["code"] == "not_found"
 
 
-def test_files_route_is_not_shadowed(tmp_path, client):
+def test_files_route_is_not_shadowed(tmp_path, dist):
     (tmp_path / "storage" / "reports").mkdir(parents=True)
     (tmp_path / "storage" / "reports" / "a.txt").write_text("file")
-    resp = client.get("/files/reports/a.txt")
+    app = app_module.create_app({
+        "DATABASE": str(tmp_path / "spa.db"),
+        "STORAGE_DIR": str(tmp_path / "storage"),
+        "FRONTEND_DIST": str(dist),
+        "TESTING": True,
+    })
+    resp = signed_in_client(app, role="viewer").get("/files/reports/a.txt")
     assert resp.status_code == 200
     assert resp.get_data(as_text=True) == "file"
 

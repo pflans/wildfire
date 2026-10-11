@@ -2,11 +2,11 @@
 from flask import Flask, request
 from flask_smorest import Api as SmorestApi
 
-from api import batches, errors, health, jobs, properties, reports
+from api import auth, batches, errors, health, jobs, properties, reports
 
 API_PREFIX = "/api/v1"
 API_PATH_PREFIX = "/api/"
-BLUEPRINTS = (health.blp, properties.blp, reports.blp, jobs.blp, batches.blp)
+BLUEPRINTS = (health.blp, auth.blp, properties.blp, reports.blp, jobs.blp, batches.blp)
 
 DEFAULT_CONFIG = {
     "API_TITLE": "Wildfire Report Management API",
@@ -51,6 +51,10 @@ def init_app(app: Flask) -> Api:
     # Keep JSON objects in definition order (e.g. report `fields` in registry display order).
     app.json.sort_keys = False
     api = Api(app)
+    # Session cookie sign-in (api/auth.py). Public operations override this with `security: []`.
+    api.spec.components.security_scheme(
+        "sessionCookie", {"type": "apiKey", "in": "cookie", "name": "session"})
+    api.spec.options["security"] = [{"sessionCookie": []}]
     for blp in BLUEPRINTS:
         api.register_blueprint(blp)
     return api

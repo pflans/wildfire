@@ -4,6 +4,7 @@ import os
 import pytest
 
 import app as app_module
+from auth_support import signed_in_client
 import db
 import report_fields
 from report_builder import _total_score
@@ -33,7 +34,7 @@ def api_app(tmp_path, storage_dir):
 
 @pytest.fixture
 def client(api_app):
-    return api_app.test_client()
+    return signed_in_client(api_app, role="editor")
 
 
 @pytest.fixture
@@ -508,7 +509,7 @@ def test_patch_three_fields_three_events(client, path):
     assert {d["field"] for d in details} == {"parcel_acres", "notes", "score_z1"}
     by_field = {d["field"]: d for d in details}
     assert by_field["parcel_acres"] == {"field": "parcel_acres", "before": None, "after": 1.0}
-    assert all(e["actor"] is None for e in new)
+    assert all(e["actor"] == "tester" for e in new)
     assert {o["field"]: json.loads(o["value_json"]) for o in db.list_overrides(path, rid)} == {
         "parcel_acres": 1.0, "notes": "n", "score_z1": 4,
     }
@@ -635,7 +636,7 @@ def test_patch_ignores_client_supplied_actor(client, path):
     rid = make(path, 1)
     client.patch(f"/api/v1/reports/{rid}", json={"overrides": {"notes": "x"}},
                  headers={"X-Actor": "mallory"})
-    assert events(path, rid, "override.set")[0]["actor"] is None
+    assert events(path, rid, "override.set")[0]["actor"] == "tester"
 
 
 def test_overrides_survive_regeneration(client, path):

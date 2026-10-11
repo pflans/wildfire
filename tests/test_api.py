@@ -3,6 +3,7 @@ import sqlite3
 import pytest
 
 import app as app_module
+from auth_support import signed_in_client
 import db
 
 
@@ -17,7 +18,7 @@ def api_app(tmp_path):
 
 @pytest.fixture
 def client(api_app):
-    return api_app.test_client()
+    return signed_in_client(api_app, role="editor")
 
 
 @pytest.fixture
@@ -226,7 +227,7 @@ def test_unhandled_exception_is_json_500_without_internals(tmp_path, monkeypatch
 
     monkeypatch.setattr(db, "get_feature_summary", boom)
 
-    resp = flask_app.test_client().get("/api/v1/properties/1")
+    resp = signed_in_client(flask_app, role="viewer").get("/api/v1/properties/1")
 
     error = _assert_error(resp, 500, "internal_error")
     assert "secret" not in resp.get_data(as_text=True)
