@@ -1,0 +1,2425 @@
+{
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "responses": {
+          "503": {
+            "description": "A check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "health"
+        ],
+        "operationId": "getHealth"
+      }
+    },
+    "/api/v1/properties": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "description": "Items per page (max 100)",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "description": "Comma-separated, '-' for descending. Fields: objectid, address, synced_at. Default: objectid",
+            "schema": {
+              "type": "string",
+              "default": null,
+              "nullable": true
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "description": "Case-insensitive substring match on the address",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "properties"
+        ],
+        "operationId": "listProperties"
+      }
+    },
+    "/api/v1/properties/{objectid}": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Property"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "properties"
+        ],
+        "operationId": "getProperty"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "objectid",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "description": "Items per page (max 100)",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "description": "Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score. Default: -updated_at. NULLs sort first ascending, last descending",
+            "schema": {
+              "type": "string",
+              "default": null,
+              "nullable": true
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "description": "Case-insensitive substring of address, parcel ID, or building ID",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "description": "Comma-separated statuses (draft, queued, generating, ready, failed, archived). Default: all except archived",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "risk_rate",
+            "description": "Case-insensitive match on the effective rating",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "total_score_min",
+            "description": "Inclusive",
+            "schema": {
+              "type": "number"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "total_score_max",
+            "description": "Inclusive",
+            "schema": {
+              "type": "number"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "generated_from",
+            "description": "Inclusive, UTC date of the latest version",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "generated_to",
+            "description": "Inclusive, UTC date of the latest version",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSummaryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "listReports"
+      }
+    },
+    "/api/v1/reports/{report_id}": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "getReport"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ],
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReport"
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "updateReport"
+      },
+      "delete": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "archiveReport",
+        "description": "Soft delete. Idempotent."
+      }
+    },
+    "/api/v1/reports/{report_id}/restore": {
+      "post": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "restoreReport"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "description": "Items per page (max 100)",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "description": "Field: version; '-' for descending. Default: -version",
+            "schema": {
+              "type": "string",
+              "default": null,
+              "nullable": true
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportVersionSummaryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "listReportVersions"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions/{version}": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "getReportVersion"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/audit-events": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "description": "Items per page (max 100)",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "description": "Field: id; '-' for descending. Default: -id (newest first)",
+            "schema": {
+              "type": "string",
+              "default": null,
+              "nullable": true
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "listReportAuditEvents"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/regenerate": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEnqueue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegenerateReports"
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "regenerateReports",
+        "description": "Queue one regeneration job per selected report in a single transaction. Reports that cannot be queued (active job, archived, unknown, ...) are listed under skipped, so repeating the call is safe."
+      }
+    },
+    "/api/v1/reports/{report_id}/regenerate": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "Location": {
+                "description": "URL of the job",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regenerate"
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "regenerateReport",
+        "description": "Queue a background regeneration (new version). Poll the returned job with getJob. Saved overrides are kept and apply on top of the new data."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "jobs"
+        ],
+        "operationId": "getJob",
+        "description": "Poll this until status is succeeded or failed."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "job_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/batches": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "201": {
+            "description": "Created",
+            "headers": {
+              "Location": {
+                "description": "URL of the batch",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBatch"
+              }
+            }
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "createBatch",
+        "description": "Create a batch from objectids, from the /reports list filters, or by importing a source layer (source=eagle_cove_ha queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing."
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "description": "Items per page (max 100)",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "description": "Comma-separated, '-' for descending. Fields: id, name, created_at. Default: -created_at",
+            "schema": {
+              "type": "string",
+              "default": null,
+              "nullable": true
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "listBatches"
+      }
+    },
+    "/api/v1/batches/{batch_id}": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "getBatch"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/batches/{batch_id}/sync": {
+      "post": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "Location": {
+                "description": "URL of the job",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "syncBatch",
+        "description": "Re-import the Eagle Cove HA layer into the batch (new features create draft reports; existing ones get updated attributes). Poll the job with getJob."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/batches/{batch_id}/regenerate": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEnqueue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRegenerate"
+              }
+            }
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "regenerateBatch",
+        "description": "Queue one regeneration job per report (all non-archived reports, or the given subset). Reports that cannot be queued, such as ones with an active job, are listed under skipped, so repeating the call is safe."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/batches/{batch_id}/retry-failed": {
+      "post": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEnqueue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "retryFailedBatchReports",
+        "description": "Queue a new regeneration for each failed report only, repeating the resync flag of its last job."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/batches/{batch_id}/progress": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchProgress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "getBatchProgress",
+        "description": "Poll until done is true."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/batches/{batch_id}/summary": {
+      "post": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "Location": {
+                "description": "URL of the job",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "generateBatchSummary",
+        "description": "Generate the summary sheet from the batch's current report data (Eagle Cove batches only). Poll the job; result.url downloads the HTML."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    }
+  },
+  "info": {
+    "title": "Wildfire Report Management API",
+    "version": "v1"
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Service health"
+    },
+    {
+      "name": "properties",
+      "description": "Properties synced from the ArcGIS assessment layer"
+    },
+    {
+      "name": "reports",
+      "description": "Property reports: versions, editable overrides, audit log, archive/restore"
+    },
+    {
+      "name": "jobs",
+      "description": "Background jobs run by the worker process (python -m worker)"
+    },
+    {
+      "name": "batches",
+      "description": "Batches of reports: create, bulk regenerate, progress, retry failures, Eagle Cove import and summary sheet"
+    }
+  ],
+  "openapi": "3.0.3",
+  "components": {
+    "schemas": {
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable error code"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable message"
+          },
+          "details": {
+            "type": "object",
+            "description": "Extra context, e.g. field validation messages",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Check": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "'ok' or 'error'"
+          },
+          "schema_version": {
+            "type": "integer",
+            "nullable": true
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "'ok' if every check passed, else 'error'"
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Check"
+            }
+          }
+        },
+        "required": [
+          "checks",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Property": {
+        "type": "object",
+        "properties": {
+          "objectid": {
+            "type": "integer"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "lat": {
+            "type": "number",
+            "nullable": true
+          },
+          "lon": {
+            "type": "number",
+            "nullable": true
+          },
+          "synced_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objectid",
+          "synced_at"
+        ],
+        "additionalProperties": false
+      },
+      "PageMeta": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "per_page",
+          "total",
+          "total_pages"
+        ],
+        "additionalProperties": false
+      },
+      "PropertyPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Property"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "additionalProperties": false
+      },
+      "ReportSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "objectid": {
+            "type": "integer"
+          },
+          "address": {
+            "nullable": true
+          },
+          "parcel_id": {
+            "nullable": true
+          },
+          "building_id": {
+            "nullable": true
+          },
+          "batch_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "profile": {
+            "type": "string",
+            "description": "Effective profile"
+          },
+          "status": {
+            "type": "string"
+          },
+          "current_version": {
+            "type": "integer",
+            "nullable": true
+          },
+          "generated_at": {
+            "type": "string",
+            "description": "Latest version's generation time",
+            "nullable": true
+          },
+          "risk_rate": {
+            "description": "Effective (override wins)",
+            "nullable": true
+          },
+          "total_score": {
+            "type": "number",
+            "description": "Effective sum of the score components",
+            "nullable": true
+          },
+          "override_count": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "objectid",
+          "override_count",
+          "profile",
+          "status",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "ReportSummaryPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "additionalProperties": false
+      },
+      "Assets": {
+        "type": "object",
+        "properties": {
+          "map_image": {
+            "type": "string",
+            "nullable": true
+          },
+          "streetview_image": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "generated_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "storage_path": {
+            "type": "string",
+            "nullable": true
+          },
+          "report_id": {
+            "type": "integer"
+          },
+          "parcel_acres": {
+            "type": "number",
+            "nullable": true
+          },
+          "building_sqft": {
+            "type": "number",
+            "nullable": true
+          },
+          "map_image_path": {
+            "type": "string",
+            "nullable": true
+          },
+          "streetview_image_path": {
+            "type": "string",
+            "nullable": true
+          },
+          "streetview_status": {
+            "type": "string",
+            "nullable": true
+          },
+          "in_wui_zone": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "fire_station_distance_mi": {
+            "type": "number",
+            "nullable": true
+          },
+          "fire_station_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "historical_fires": {
+            "type": "array",
+            "items": {}
+          },
+          "site_slope_building_deg": {
+            "type": "number",
+            "nullable": true
+          },
+          "site_slope_parcel_deg": {
+            "type": "number",
+            "nullable": true
+          },
+          "locations_of_concern": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "source_attributes": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true
+          },
+          "assets": {
+            "$ref": "#/components/schemas/Assets"
+          }
+        },
+        "required": [
+          "assets",
+          "created_at",
+          "historical_fires",
+          "locations_of_concern",
+          "report_id",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "FieldValue": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "source": {
+            "nullable": true
+          },
+          "override": {
+            "nullable": true
+          },
+          "value": {
+            "nullable": true
+          },
+          "overridden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "origin",
+          "overridden"
+        ],
+        "additionalProperties": false
+      },
+      "Override": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "nullable": true
+          },
+          "created_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "field",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "ReportDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "objectid": {
+            "type": "integer"
+          },
+          "address": {
+            "nullable": true
+          },
+          "parcel_id": {
+            "nullable": true
+          },
+          "building_id": {
+            "nullable": true
+          },
+          "batch_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "profile": {
+            "type": "string",
+            "description": "Effective profile"
+          },
+          "status": {
+            "type": "string"
+          },
+          "current_version": {
+            "type": "integer",
+            "nullable": true
+          },
+          "generated_at": {
+            "type": "string",
+            "description": "Latest version's generation time",
+            "nullable": true
+          },
+          "risk_rate": {
+            "description": "Effective (override wins)",
+            "nullable": true
+          },
+          "total_score": {
+            "type": "number",
+            "description": "Effective sum of the score components",
+            "nullable": true
+          },
+          "override_count": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version_count": {
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "object",
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/ReportVersion"
+              }
+            ]
+          },
+          "fields": {
+            "type": "object",
+            "description": "Every editable field by name, in display order",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FieldValue"
+            }
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Override"
+            }
+          }
+        },
+        "required": [
+          "created_at",
+          "fields",
+          "id",
+          "objectid",
+          "override_count",
+          "overrides",
+          "profile",
+          "status",
+          "updated_at",
+          "version_count"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateReport": {
+        "type": "object",
+        "properties": {
+          "overrides": {
+            "type": "object",
+            "description": "Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes",
+            "additionalProperties": {
+              "nullable": true
+            }
+          }
+        },
+        "required": [
+          "overrides"
+        ],
+        "additionalProperties": false
+      },
+      "ReportVersionSummary": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "generated_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "storage_path": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "created_at",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ReportVersionSummaryPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportVersionSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "additionalProperties": false
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "nullable": true
+          },
+          "action": {
+            "type": "string"
+          },
+          "entity_type": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "report_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "batch_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true
+          }
+        },
+        "required": [
+          "action",
+          "entity_type",
+          "id",
+          "occurred_at"
+        ],
+        "additionalProperties": false
+      },
+      "AuditEventPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "additionalProperties": false
+      },
+      "RegenerateReports": {
+        "type": "object",
+        "properties": {
+          "report_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "description": "Reports to regenerate, from any batches (max 1000)",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "resync": {
+            "type": "boolean",
+            "default": false,
+            "description": "Re-fetch ArcGIS attributes first (default-profile reports only)"
+          }
+        },
+        "required": [
+          "report_ids"
+        ],
+        "additionalProperties": false
+      },
+      "Enqueued": {
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "integer"
+          },
+          "job_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "report_id"
+        ],
+        "additionalProperties": false
+      },
+      "Skipped": {
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "description": "not_found, archived, active_job, resync_unsupported or batch_sync_active"
+          },
+          "job_id": {
+            "type": "integer",
+            "description": "The active job (reason active_job)",
+            "nullable": true
+          }
+        },
+        "required": [
+          "reason",
+          "report_id"
+        ],
+        "additionalProperties": false
+      },
+      "BulkEnqueue": {
+        "type": "object",
+        "properties": {
+          "batch_id": {
+            "type": "integer",
+            "description": "Absent for a cross-batch selection"
+          },
+          "enqueued": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Enqueued"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Skipped"
+            }
+          }
+        },
+        "required": [
+          "enqueued",
+          "skipped"
+        ],
+        "additionalProperties": false
+      },
+      "Regenerate": {
+        "type": "object",
+        "properties": {
+          "resync": {
+            "type": "boolean",
+            "default": false,
+            "description": "Re-fetch the property's ArcGIS attributes first (default profile only)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JobProgress": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "completed",
+          "stage",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "JobResult": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The version the job created"
+          },
+          "storage_path": {
+            "type": "string",
+            "description": "Directory of the job's output under STORAGE_DIR"
+          },
+          "notes": {
+            "type": "array",
+            "description": "Lookups that failed softly (the job still succeeded)",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overrides": {
+            "type": "array",
+            "description": "Fields whose saved overrides apply on top of the new data",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string",
+            "description": "Output file name (batch_summary)"
+          },
+          "url": {
+            "type": "string",
+            "description": "Download URL of the output (batch_summary)"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Summary rows (batch_summary)"
+          },
+          "pending": {
+            "type": "integer",
+            "description": "Summary rows whose report has no version yet (batch_summary)"
+          },
+          "thumbnails_missing": {
+            "type": "integer",
+            "description": "Summary rows without a thumbnail (batch_summary)"
+          },
+          "created": {
+            "type": "integer",
+            "description": "Reports created (sync_batch_source)"
+          },
+          "updated": {
+            "type": "integer",
+            "description": "Existing reports whose feature was updated (sync_batch_source)"
+          },
+          "conflicts": {
+            "type": "array",
+            "description": "Reports in another batch, left untouched (sync_batch_source)",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "description": "Objectids of batch reports no longer in the layer (sync_batch_source)",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "description": "Features not imported, with reason and building_id (sync_batch_source)",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "duplicate_building_ids": {
+            "type": "array",
+            "description": "BuildingIDs that occur on more than one feature (sync_batch_source)",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "queued, running, succeeded, failed or cancelled"
+          },
+          "report_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "batch_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "object",
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/JobProgress"
+              }
+            ]
+          },
+          "result": {
+            "description": "Null until the job has succeeded",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobResult"
+              },
+              {
+                "type": "object",
+                "nullable": true
+              }
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "Last error message",
+            "nullable": true
+          },
+          "run_after": {
+            "type": "string",
+            "description": "Earliest next attempt (retry backoff)",
+            "nullable": true
+          },
+          "heartbeat_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "finished_at": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "attempts",
+          "created_at",
+          "id",
+          "max_attempts",
+          "payload",
+          "status",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "BatchFilter": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "Comma-separated statuses"
+          },
+          "risk_rate": {
+            "type": "string"
+          },
+          "total_score_min": {
+            "type": "number"
+          },
+          "total_score_max": {
+            "type": "number"
+          },
+          "generated_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "generated_to": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateBatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "profile": {
+            "type": "string",
+            "default": null,
+            "enum": [
+              "default",
+              "eagle_cove",
+              null
+            ],
+            "description": "default (unless source is given) or eagle_cove",
+            "nullable": true
+          },
+          "objectids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "description": "Properties with a synced feature; reports are created or attached",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "filter": {
+            "description": "Select the reports GET /reports would list",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BatchFilter"
+              }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "eagle_cove_ha"
+            ],
+            "description": "Import a source layer into the new batch (queues a sync job)"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Batch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "report_count": {
+            "type": "integer",
+            "description": "Non-archived reports"
+          },
+          "counts": {
+            "type": "object",
+            "description": "Reports per status; every status is present",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "active_job": {
+            "description": "The queued or running batch-level job (sync or summary), if any",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "object",
+                "nullable": true
+              }
+            ]
+          },
+          "summary_url": {
+            "type": "string",
+            "description": "Download URL of the latest generated summary sheet",
+            "nullable": true
+          }
+        },
+        "required": [
+          "counts",
+          "created_at",
+          "id",
+          "name",
+          "profile",
+          "report_count"
+        ],
+        "additionalProperties": false
+      },
+      "BatchPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Batch"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "additionalProperties": false
+      },
+      "BatchRegenerate": {
+        "type": "object",
+        "properties": {
+          "report_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "description": "Subset of the batch (default: all non-archived reports)",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "statuses": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Only reports currently in one of these statuses, e.g. [\"draft\"]",
+            "items": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "queued",
+                "generating",
+                "ready",
+                "failed",
+                "archived"
+              ]
+            }
+          },
+          "resync": {
+            "type": "boolean",
+            "default": false,
+            "description": "Re-fetch ArcGIS attributes first (default-profile reports only)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Failure": {
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "integer"
+          },
+          "objectid": {
+            "type": "integer"
+          },
+          "building_id": {
+            "nullable": true
+          },
+          "address": {
+            "nullable": true
+          },
+          "job_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "finished_at": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "objectid",
+          "report_id"
+        ],
+        "additionalProperties": false
+      },
+      "BatchJobRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "finished_at": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "BatchProgress": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Non-archived reports"
+          },
+          "done": {
+            "type": "boolean",
+            "description": "True when no report is queued or generating"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          },
+          "active_jobs": {
+            "type": "integer",
+            "description": "Queued or running report jobs"
+          },
+          "batch_jobs": {
+            "type": "object",
+            "description": "Latest sync_batch_source and batch_summary jobs",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "nullable": true
+                },
+                {
+                  "$ref": "#/components/schemas/BatchJobRef"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "active_jobs",
+          "batch_jobs",
+          "counts",
+          "done",
+          "failures",
+          "total"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "DEFAULT_ERROR": {
+        "description": "Default error response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UNPROCESSABLE_ENTITY": {
+        "description": "Unprocessable Entity",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NOT_FOUND": {
+        "description": "Not Found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "CONFLICT": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

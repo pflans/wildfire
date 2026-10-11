@@ -18,6 +18,7 @@ import locations_of_concern
 import mapping
 import pdf_export
 import report_builder
+import spa
 import storage
 import streetview
 from report_builder import (
@@ -395,6 +396,8 @@ def create_app(test_config=None):
                      merge_slashes=False)
 
     api.init_app(app)
+    # The report management app's frontend build, at /reports, /batches, /jobs, /login.
+    spa.register(app)
     return app
 
 
