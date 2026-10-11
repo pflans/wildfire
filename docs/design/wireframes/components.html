@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Design system: tokens and components (#13)</title>
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .swatches { display: flex; flex-wrap: wrap; gap: var(--s3); }
+    .sw { width: 132px; font-size: var(--text-xs); }
+    .sw i { display: block; height: 48px; border-radius: var(--radius); border: 1px solid var(--line); margin-bottom: var(--s1); }
+    .sw code { color: var(--ink-soft); }
+    .group { margin-bottom: var(--s6); }
+    .group > h2 { margin-bottom: var(--s3); }
+    .type-row { display: grid; grid-template-columns: 180px 1fr; align-items: baseline; gap: var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="product">Wildfire Reports</span>
+    <nav><a href="index.html">Wireframes</a><a class="active" href="components.html">Design system</a></nav>
+  </header>
+
+  <main class="page">
+    <div class="page-head"><h1>Design system</h1></div>
+
+    <section class="group">
+      <h2>Color</h2>
+      <div class="eyebrow" style="margin-bottom:var(--s2)">Brand and neutrals (from the report template)</div>
+      <div class="swatches" style="margin-bottom:var(--s4)">
+        <div class="sw"><i style="background:var(--brand)"></i>Brand<br><code>#c75d20</code></div>
+        <div class="sw"><i style="background:var(--brand-strong)"></i>Brand strong<br><code>#a44a16</code></div>
+        <div class="sw"><i style="background:var(--brand-tint)"></i>Brand tint<br><code>#fff4e5</code></div>
+        <div class="sw"><i style="background:var(--ink)"></i>Ink<br><code>#1a1a1a</code></div>
+        <div class="sw"><i style="background:var(--ink-soft)"></i>Ink soft<br><code>#4d4d4d</code></div>
+        <div class="sw"><i style="background:var(--ink-faint)"></i>Ink faint<br><code>#767676</code></div>
+        <div class="sw"><i style="background:var(--line)"></i>Line<br><code>#d9d9d9</code></div>
+        <div class="sw"><i style="background:var(--canvas)"></i>Canvas<br><code>#f4f4f2</code></div>
+        <div class="sw"><i style="background:var(--desk)"></i>Desk (preview)<br><code>#e4e4e4</code></div>
+        <div class="sw"><i style="background:var(--focus)"></i>Focus<br><code>#2b6cb0</code></div>
+      </div>
+      <div class="eyebrow" style="margin-bottom:var(--s2)">Risk (same as the report's score dots)</div>
+      <div class="swatches">
+        <div class="sw"><i style="background:var(--risk-low)"></i>Low<br><code>#4f8a4f</code></div>
+        <div class="sw"><i style="background:var(--risk-moderate)"></i>Moderate / Medium<br><code>#c99a2e</code></div>
+        <div class="sw"><i style="background:var(--risk-high)"></i>High<br><code>#c0392b</code></div>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Type</h2>
+      <div class="type-row"><span class="faint">Page title &middot; Montserrat 600 28</span><h1>9828 N SummitView Dr</h1></div>
+      <div class="type-row"><span class="faint">Section &middot; Montserrat 600 18</span><h2>Scores</h2></div>
+      <div class="type-row"><span class="faint">Body &middot; Nunito Sans 400 15</span><span>Your edits are saved and apply to every future version.</span></div>
+      <div class="type-row"><span class="faint">Table &middot; Nunito Sans 400 13</span><span style="font-size:var(--text-sm)">Street View lookup timed out (3 attempts).</span></div>
+      <div class="type-row"><span class="faint">Eyebrow &middot; Nunito Sans 700 12 caps</span><span class="eyebrow">Batch: Eagle Cove</span></div>
+      <div class="type-row"><span class="faint">Numbers &middot; tabular</span><span class="num">21 &middot; 3,980 &middot; 0.62 &middot; 8.4&deg;</span></div>
+    </section>
+
+    <section class="group">
+      <h2>Status and risk</h2>
+      <div class="row" style="flex-wrap:wrap">
+        <span class="badge draft">Draft</span>
+        <span class="badge queued">Queued</span>
+        <span class="badge generating">Generating</span>
+        <span class="badge ready">Ready</span>
+        <span class="badge failed">Failed</span>
+        <span class="badge archived">Archived</span>
+        <span class="badge stale">Stale</span>
+        <span style="width:var(--s5)"></span>
+        <span class="risk low">Low</span>
+        <span class="risk moderate">Moderate</span>
+        <span class="risk high">High</span>
+        <span style="width:var(--s5)"></span>
+        <span class="override-mark">Edited</span>
+        <span class="override-mark">3 edits</span>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Buttons</h2>
+      <div class="row">
+        <button class="btn primary">Regenerate</button>
+        <button class="btn">Export</button>
+        <button class="btn ghost">Cancel</button>
+        <button class="btn danger">Archive</button>
+        <button class="btn" disabled>Disabled</button>
+        <button class="btn sm">Small</button>
+      </div>
+      <p class="faint">One primary button per screen area. Destructive actions are secondary buttons with red text and always confirm.</p>
+    </section>
+
+    <section class="group">
+      <h2>Form fields</h2>
+      <div class="row" style="align-items:flex-start;gap:var(--s5)">
+        <div class="field"><label>Building size (sq ft)</label><input class="input" value="3,980"><span class="help">Source: 3,980</span></div>
+        <div class="field error"><label>Zone 3</label><input class="input" value="3.5"><span class="help">Enter a whole number.</span></div>
+        <div class="field"><label>Search</label><input class="input search" placeholder="Search address, parcel ID, building ID"></div>
+        <div class="field"><label>Filter</label><div class="row"><span class="chip on">Status: Failed &times;</span><span class="chip">Risk &#9662;</span></div></div>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Feedback</h2>
+      <div class="stack">
+        <div class="banner info"><strong>v4 is ready.</strong>&nbsp;Information and success.</div>
+        <div class="banner warn"><strong>Stale.</strong>&nbsp;Needs attention, nothing is broken.</div>
+        <div class="banner error"><strong>Regeneration failed.</strong>&nbsp;Something failed; always offer the next step (Retry).</div>
+        <div class="progress" style="max-width:480px"><span class="ok" style="width:60%"></span><span class="run" style="width:5%"></span><span class="bad" style="width:5%"></span></div>
+        <ol class="steps" style="max-width:640px"><li class="done">Re-sync</li><li class="done">Locate</li><li class="now">Compute</li><li>Save</li></ol>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

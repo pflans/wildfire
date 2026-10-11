@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Wireframe: Report detail and preview (#16)</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="product">Wildfire Reports</span>
+    <nav>
+      <a class="active" href="reports-list.html">Reports</a>
+      <a href="batch-progress.html">Batches</a>
+    </nav>
+    <span class="user">assessor@example.org &middot; Sign out</span>
+  </header>
+
+  <main class="page">
+    <div class="breadcrumb"><a href="reports-list.html">Reports</a> / Eagle Cove / 9828 N SummitView Dr</div>
+    <div class="page-head">
+      <div>
+        <h1>9828 N SummitView Dr</h1>
+        <div class="row" style="margin-top:var(--s2)">
+          <span class="badge ready">Ready</span>
+          <span class="risk moderate">Moderate &middot; score 21</span>
+          <span class="override-mark">3 edits</span>
+          <span class="faint">Parcel SS-4-104 &middot; Building B-1182</span>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="note-pin" style="align-self:center">1</span>
+        <a class="btn" href="report-editor.html">Edit</a>
+        <button class="btn">Regenerate &#9662;</button>
+        <button class="btn primary">Export &#9662;</button>
+        <button class="btn ghost">&hellip;</button>
+      </div>
+    </div>
+
+    <div class="banner info" style="margin-bottom:var(--s4)">
+      <span class="note-pin">2</span>
+      <div><strong>3 edits are not in this version yet.</strong> They were saved after v3 was generated. Regenerate to include them in the report and exports.</div>
+      <div class="actions"><button class="btn sm primary">Regenerate now</button></div>
+    </div>
+
+    <div class="tabs">
+      <a class="active" href="report-detail.html">Preview</a>
+      <a href="report-editor.html">Edit fields</a>
+      <a href="report-history.html">History</a>
+    </div>
+
+    <div class="grid-2">
+      <div>
+        <div class="row" style="margin-bottom:var(--s3)">
+          <span class="note-pin">3</span>
+          <label class="faint" for="ver">Version</label>
+          <select id="ver" class="select"><option>v3 (latest) &middot; Oct 9, 2026 14:02</option></select>
+          <span style="margin-left:auto" class="faint">Page 1 of 9</span>
+          <button class="btn sm">Open full screen</button>
+        </div>
+        <div class="preview-frame">
+          <div class="sheet">
+            <div class="row" style="justify-content:space-around;margin-bottom:14px">
+              <div class="ph" style="width:150px;height:70px">Logo</div>
+              <div class="ph" style="width:110px;height:70px">Logo</div>
+            </div>
+            <div class="rule"></div>
+            <div style="font-family:var(--font-display);font-weight:700;font-size:18px">Wildfire Risk Assessment</div>
+            <div style="font-family:var(--font-display);font-size:15px;margin:4px 0 10px">9828 N SummitView Dr</div>
+            <div class="rule"></div>
+            <div class="ph" style="height:250px;margin:14px 0">Street View photo</div>
+            <div class="line" style="width:90%"></div>
+            <div class="line" style="width:80%"></div>
+            <div class="line" style="width:85%"></div>
+            <div class="ph" style="height:150px;margin-top:14px">Parcel map</div>
+          </div>
+        </div>
+        <p class="faint" style="margin-top:var(--s2)"><span class="note-pin">4</span> The preview is the server-rendered report in an iframe, the same template as the HTML and PDF export.</p>
+      </div>
+
+      <aside class="stack">
+        <section class="card">
+          <div class="card-head"><h2>Details</h2></div>
+          <div class="card-body">
+            <dl class="dl">
+              <dt>Status</dt><dd><span class="badge ready">Ready</span></dd>
+              <dt>Version</dt><dd>v3 of 3</dd>
+              <dt>Generated</dt><dd>Oct 9, 2026 14:02<br><span class="faint">by pat (re-sync)</span></dd>
+              <dt>Source synced</dt><dd>Oct 9, 2026 14:01</dd>
+              <dt>Assessed</dt><dd>Aug 14, 2026</dd>
+              <dt>Batch</dt><dd><a href="batch-progress.html">Eagle Cove</a></dd>
+              <dt>Profile</dt><dd>eagle_cove</dd>
+            </dl>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Scores</h2><span class="faint" style="margin-left:auto">Effective values</span></div>
+          <div class="card-body">
+            <table class="data">
+              <tbody>
+                <tr><td>Zone 1 (0&ndash;5 ft)</td><td class="num">6</td><td><span class="risk high">High</span></td></tr>
+                <tr><td>Zone 2 (5&ndash;30 ft)</td><td class="num">4 <span class="override-mark">edited</span></td><td><span class="risk high">High</span></td></tr>
+                <tr><td>Zone 3 (30&ndash;100 ft)</td><td class="num">3</td><td><span class="risk moderate">Medium</span></td></tr>
+                <tr><td>Structural hardening</td><td class="num">5</td><td><span class="risk high">High</span></td></tr>
+                <tr><td>Site and access</td><td class="num">3</td><td><span class="risk moderate">Medium</span></td></tr>
+                <tr><td><strong>Total</strong></td><td class="num"><strong>21</strong></td><td><span class="risk moderate">Moderate</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Recent activity</h2><a href="report-history.html" style="margin-left:auto;font-size:var(--text-sm)">All history</a></div>
+          <div class="card-body">
+            <ul class="timeline">
+              <li class="edit"><div><strong>pat</strong> edited Zone 2 score (3 &rarr; 4)</div><div class="when">Oct 10, 2026 08:15</div></li>
+              <li class="ok"><div>v3 generated (re-sync)</div><div class="when">Oct 9, 2026 14:02</div></li>
+              <li><div><strong>pat</strong> exported PDF</div><div class="when">Oct 3, 2026 11:20</div></li>
+            </ul>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="notes">
+      <h2>Notes</h2>
+      <ol>
+        <li>Actions. <strong>Regenerate</strong> opens a menu: "Regenerate" and "Re-sync from ArcGIS, then regenerate" (re-sync is hidden for non-default profiles, which the API rejects with 409). <strong>Export</strong> offers PDF, HTML (zip), and "Open in new tab". The overflow menu holds Archive (confirm dialog) and Restore for archived reports. Actions that the current status does not allow are disabled with a tooltip that says why (for example "Already generating").</li>
+        <li>Shown when the report has overrides saved after the latest version was generated, or when the report is stale. While a job runs, this banner becomes the job progress strip (see <a href="batch-progress.html">job progress</a>), and the preview keeps showing the last ready version.</li>
+        <li>Version switcher. Older versions are read-only and show "Viewing v1. This is not the latest version." with a link back to latest and a "Compare with latest" link to the diff in History.</li>
+        <li>No React rebuild of the report (architecture D1). The side panel shows API data, so it can show effective values and edit marks that the preview may not reflect until regeneration.</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

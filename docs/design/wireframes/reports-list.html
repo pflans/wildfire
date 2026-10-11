@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Wireframe: Reports list and dashboard (#15)</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="product">Wildfire Reports</span>
+    <nav>
+      <a class="active" href="reports-list.html">Reports</a>
+      <a href="batch-progress.html">Batches</a>
+    </nav>
+    <span class="user">assessor@example.org &middot; Sign out</span>
+  </header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Batch: Eagle Cove (55 properties) <span class="note-pin">1</span></div>
+        <h1>Reports</h1>
+      </div>
+      <div class="actions">
+        <button class="btn">Summary sheet</button>
+        <button class="btn primary">Regenerate batch</button>
+      </div>
+    </div>
+
+    <div class="stat-row">
+      <a class="stat active" href="#"><div class="eyebrow">All</div><div class="value num">55</div></a>
+      <a class="stat" href="#"><div class="eyebrow">Ready</div><div class="value num">51</div></a>
+      <a class="stat" href="#"><div class="eyebrow">Stale</div><div class="value num">4 <span class="faint">of ready</span></div></a>
+      <a class="stat" href="#"><div class="eyebrow">In progress</div><div class="value num">2</div></a>
+      <a class="stat" href="#"><div class="eyebrow" style="color:var(--status-failed)">Failed</div><div class="value num">2</div></a>
+      <a class="stat" href="#"><div class="eyebrow">Draft</div><div class="value num">0</div></a>
+      <span class="note-pin" style="align-self:center">2</span>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <input class="input search" placeholder="Search address, parcel ID, building ID" value="summit">
+        <span class="note-pin">3</span>
+        <select class="select"><option>Batch: Eagle Cove</option></select>
+        <span class="chip on">Status: Ready, Failed &times;</span>
+        <span class="chip">Risk rating &#9662;</span>
+        <span class="chip">Score 0&ndash;60 &#9662;</span>
+        <span class="chip">Generated &#9662;</span>
+        <button class="btn ghost sm">Clear filters</button>
+        <span style="margin-left:auto" class="check"><input type="checkbox"> Show archived</span>
+      </div>
+
+      <div class="bulkbar">
+        <strong>3 selected</strong> <span class="note-pin">4</span>
+        <button class="btn sm">Regenerate</button>
+        <button class="btn sm">Regenerate with re-sync</button>
+        <button class="btn sm">Export</button>
+        <button class="btn sm">Archive</button>
+        <span style="margin-left:auto;font-size:var(--text-xs)">Select all 9 matching</span>
+      </div>
+
+      <table class="data">
+        <thead>
+          <tr>
+            <th style="width:32px"><input type="checkbox" checked></th>
+            <th class="sorted">Address</th>
+            <th>Parcel ID</th>
+            <th>Building ID</th>
+            <th>Risk rating</th>
+            <th class="num">Score</th>
+            <th>Status</th>
+            <th class="num">Last generated</th>
+            <th style="width:40px"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="selected">
+            <td><input type="checkbox" checked></td>
+            <td><a href="report-detail.html"><strong>9828 N SummitView Dr</strong></a><br><span class="faint">Park City, UT</span></td>
+            <td>SS-4-104</td><td>B-1182</td>
+            <td><span class="risk moderate">Moderate</span></td>
+            <td class="num">21</td>
+            <td><span class="badge ready">Ready</span> <span class="override-mark" title="3 manual edits">3 edits</span></td>
+            <td class="num">Oct 9, 2026 14:02<br><span class="faint">v3</span></td>
+            <td><button class="btn ghost sm">&hellip;</button></td>
+          </tr>
+          <tr class="selected">
+            <td><input type="checkbox" checked></td>
+            <td><strong>9840 N SummitView Dr</strong><br><span class="faint">Park City, UT</span></td>
+            <td>SS-4-105</td><td>B-1183</td>
+            <td><span class="risk high">High</span></td>
+            <td class="num">33</td>
+            <td><span class="badge failed">Failed</span> <span class="note-pin">5</span>
+              <div class="error-line">Street View lookup timed out (3 attempts). <a href="#">Retry</a></div></td>
+            <td class="num">Oct 2, 2026 09:40<br><span class="faint">v1</span></td>
+            <td><button class="btn ghost sm">&hellip;</button></td>
+          </tr>
+          <tr class="selected">
+            <td><input type="checkbox" checked></td>
+            <td><strong>9850 N SummitView Dr</strong><br><span class="faint">Park City, UT</span></td>
+            <td>SS-4-106</td><td>B-1190</td>
+            <td><span class="risk low">Low</span></td>
+            <td class="num">11</td>
+            <td><span class="badge ready">Ready</span> <span class="badge stale" title="Source data changed after this version was generated">Stale</span> <span class="note-pin">6</span></td>
+            <td class="num">Sep 29, 2026 16:15<br><span class="faint">v1</span></td>
+            <td><button class="btn ghost sm">&hellip;</button></td>
+          </tr>
+          <tr>
+            <td><input type="checkbox"></td>
+            <td><strong>9860 N SummitView Dr</strong><br><span class="faint">Park City, UT</span></td>
+            <td>SS-4-107</td><td>B-1191</td>
+            <td><span class="risk moderate">Moderate</span></td>
+            <td class="num">18</td>
+            <td><span class="badge generating">Generating</span><div class="faint">Computing maps&hellip;</div></td>
+            <td class="num">Sep 29, 2026 16:18<br><span class="faint">v1</span></td>
+            <td><button class="btn ghost sm">&hellip;</button></td>
+          </tr>
+          <tr>
+            <td><input type="checkbox"></td>
+            <td><strong>9872 N SummitView Dr</strong><br><span class="faint">Park City, UT</span></td>
+            <td>SS-4-109</td><td>B-1194</td>
+            <td><span class="risk low">Low</span></td>
+            <td class="num">9</td>
+            <td><span class="badge queued">Queued</span></td>
+            <td class="num">Sep 29, 2026 16:20<br><span class="faint">v1</span></td>
+            <td><button class="btn ghost sm">&hellip;</button></td>
+          </tr>
+          <tr>
+            <td><input type="checkbox"></td>
+            <td><strong>9881 N SummitView Dr</strong><br><span class="faint">Park City, UT</span></td>
+            <td>SS-4-111</td><td class="faint">&mdash;</td>
+            <td><span class="faint">&mdash;</span></td>
+            <td class="num faint">&mdash;</td>
+            <td><span class="badge failed">Failed</span>
+              <div class="error-line">No building found on parcel. <a href="#">View details</a></div></td>
+            <td class="num faint">Never</td>
+            <td><button class="btn ghost sm">&hellip;</button></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="pager">
+        <span class="muted">1&ndash;6 of 9</span>
+        <span class="spacer"></span>
+        <select class="select"><option>25 per page</option></select>
+        <button class="btn sm" disabled>&lsaquo; Prev</button>
+        <span>Page 1 of 1</span>
+        <button class="btn sm" disabled>Next &rsaquo;</button>
+      </div>
+    </div>
+
+    <section class="notes">
+      <h2>Notes</h2>
+      <ol>
+        <li>Landing screen. The last batch filter is remembered; "All batches" is one option of the batch select. Batch actions appear only when a batch is selected.</li>
+        <li>Summary counts are filters. Clicking one sets the status filter. "Stale" means the synced source data differs from the data the latest version was built from; it is a flag on a <code>ready</code> report, not a status (the API needs to expose it, see open questions).</li>
+        <li>Search and filters map 1:1 to <code>GET /api/v1/reports</code> parameters (<code>q</code>, <code>status</code>, <code>batch_id</code>, <code>risk_rate</code>, <code>total_score_min/max</code>, <code>generated_from/to</code>) and live in the URL, so a filtered view can be bookmarked and shared. Sorting by clicking a column header uses <code>sort</code>.</li>
+        <li>The bulk bar appears between the filters and the table while rows are selected. "Select all N matching" selects across pages. Destructive bulk actions (archive) need a confirm dialog that names the count.</li>
+        <li>Failed rows show the job error inline with a Retry link, so failures are visible without opening each report.</li>
+        <li>Status is always text + color (never color alone). Manual edits show as an orange "N edits" tag.</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Wireframe: Report editor (#17)</title>
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .edit-row {
+      display: grid;
+      grid-template-columns: 220px 1fr 220px;
+      gap: var(--s4);
+      align-items: start;
+      padding: var(--s3) var(--s4);
+      border-bottom: 1px solid var(--line);
+    }
+    .edit-row:last-child { border-bottom: none; }
+    .edit-row.overridden { background: var(--brand-tint); box-shadow: inset 4px 0 0 var(--brand); }
+    .edit-row.dirty { box-shadow: inset 4px 0 0 var(--focus); }
+    .edit-row .src { font-size: var(--text-xs); color: var(--ink-soft); }
+    .edit-row .lbl { font-weight: 700; font-size: var(--text-sm); padding-top: 8px; }
+    .savebar {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      gap: var(--s3);
+      padding: var(--s3) var(--s5);
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+      margin-top: var(--s5);
+    }
+    .modal-wrap { margin-top: var(--s6); }
+    .modal {
+      width: 480px;
+      background: var(--surface);
+      border-radius: 6px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--line);
+    }
+    .modal .card-body p { margin: 0 0 var(--s3); font-size: var(--text-sm); }
+    .modal footer { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="product">Wildfire Reports</span>
+    <nav>
+      <a class="active" href="reports-list.html">Reports</a>
+      <a href="batch-progress.html">Batches</a>
+    </nav>
+    <span class="user">assessor@example.org &middot; Sign out</span>
+  </header>
+
+  <main class="page">
+    <div class="breadcrumb"><a href="reports-list.html">Reports</a> / Eagle Cove / 9828 N SummitView Dr</div>
+    <div class="page-head">
+      <div>
+        <h1>9828 N SummitView Dr</h1>
+        <div class="row" style="margin-top:var(--s2)">
+          <span class="badge ready">Ready</span>
+          <span class="faint">Editing values for all future versions. v3 is the latest version.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <a href="report-detail.html">Preview</a>
+      <a class="active" href="report-editor.html">Edit fields</a>
+      <a href="report-history.html">History</a>
+    </div>
+
+    <div class="row" style="margin-bottom:var(--s3)">
+      <span class="chip on">All fields (16)</span>
+      <span class="chip">Edited (3)</span>
+      <span class="note-pin">1</span>
+      <span style="margin-left:auto" class="faint"><span class="override-mark">Edited</span> = your value replaces the source value</span>
+    </div>
+
+    <section class="card" style="margin-bottom:var(--s4)">
+      <div class="card-head"><h2>Scores</h2><span class="faint">From the Field Maps assessment</span></div>
+      <div class="edit-row">
+        <div class="lbl">Overall Ignition Vulnerability Rating</div>
+        <div class="field"><input class="input" value="Moderate" style="width:220px"></div>
+        <div class="src">Source: Moderate</div>
+      </div>
+      <div class="edit-row">
+        <div class="lbl">Zone 1</div>
+        <div class="field"><input class="input num" value="6" style="width:100px"></div>
+        <div class="src">Source: 6</div>
+      </div>
+      <div class="edit-row overridden">
+        <div class="lbl">Zone 2 <span class="override-mark">Edited</span></div>
+        <div class="field"><input class="input num" value="4" style="width:100px"><div class="help">Edited by pat, Oct 10, 2026 08:15</div></div>
+        <div class="src">Source: 3<br><button class="btn ghost sm" style="padding:0">&#8634; Reset to source</button> <span class="note-pin">2</span></div>
+      </div>
+      <div class="edit-row dirty">
+        <div class="lbl">Zone 3</div>
+        <div class="field error"><input class="input num" value="3.5" style="width:100px"><div class="help">Enter a whole number.</div></div>
+        <div class="src">Source: 3 <span class="note-pin">3</span></div>
+      </div>
+      <div class="edit-row">
+        <div class="lbl">Total score</div>
+        <div class="field"><strong class="num">21</strong> <span class="faint">Calculated from the five scores. Not editable.</span></div>
+        <div class="src"><span class="risk moderate">Moderate</span></div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:var(--s4)">
+      <div class="card-head"><h2>Property</h2><span class="faint">From the last generation (parcel, footprint, and map lookups)</span></div>
+      <div class="edit-row overridden">
+        <div class="lbl">Building size (sq ft) <span class="override-mark">Edited</span></div>
+        <div class="field"><input class="input num" value="4,250" style="width:140px"><div class="help">Edited by pat, Oct 10, 2026 08:12</div></div>
+        <div class="src">Source: 3,980<br><button class="btn ghost sm" style="padding:0">&#8634; Reset to source</button></div>
+      </div>
+      <div class="edit-row">
+        <div class="lbl">Parcel size (acres)</div>
+        <div class="field"><input class="input num" value="0.62" style="width:140px"></div>
+        <div class="src">Source: 0.62</div>
+      </div>
+      <div class="edit-row">
+        <div class="lbl">In WUI zone</div>
+        <div class="field"><span class="check"><input type="radio" checked> Yes</span> <span class="check"><input type="radio"> No</span></div>
+        <div class="src">Source: Yes</div>
+      </div>
+      <div class="edit-row">
+        <div class="lbl">Nearest fire station</div>
+        <div class="field"><input class="input" value="Park City Fire Station 33" style="width:320px"></div>
+        <div class="src">Source: Park City Fire Station 33</div>
+      </div>
+      <div class="edit-row">
+        <div class="lbl" style="color:var(--ink-faint)">&hellip; 3 more</div><div></div><div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Text</h2></div>
+      <div class="edit-row overridden">
+        <div class="lbl">Assessor recommendations <span class="override-mark">Edited</span></div>
+        <div class="field"><textarea class="input" rows="4">Remove bark mulch within 5 ft of the foundation and replace with gravel. Relocate firewood stack at least 30 ft from the structure&hellip;</textarea><div class="help">Printed in the report. 312 / 10,000</div></div>
+        <div class="src">Source: "Remove bark mulch within 5 ft&hellip;" <a href="#">show</a><br><button class="btn ghost sm" style="padding:0">&#8634; Reset to source</button></div>
+      </div>
+      <div class="edit-row">
+        <div class="lbl">Internal notes</div>
+        <div class="field"><textarea class="input" rows="2" placeholder="Not shown in the report"></textarea><div class="help">Visible only in this app. Never printed.</div></div>
+        <div class="src">No source value</div>
+      </div>
+    </section>
+
+    <div class="savebar">
+      <span class="note-pin">4</span>
+      <strong>1 unsaved change</strong>
+      <span class="faint">Fix 1 error before saving.</span>
+      <span style="margin-left:auto"></span>
+      <button class="btn">Discard</button>
+      <button class="btn primary" disabled>Save changes</button>
+    </div>
+
+    <div class="modal-wrap row" style="align-items:flex-start;gap:var(--s5)">
+      <div class="modal">
+        <div class="card-head"><h2>Saved. Regenerate the report?</h2><span class="note-pin">5</span></div>
+        <div class="card-body">
+          <p>Your edits are saved and will apply to every future version. The current report (v3) and its exports still show the old values.</p>
+          <label class="check"><input type="checkbox"> Re-sync source data from ArcGIS first</label>
+        </div>
+        <footer>
+          <button class="btn">Later</button>
+          <button class="btn primary">Regenerate now</button>
+        </footer>
+      </div>
+      <div class="modal">
+        <div class="card-head"><h2>Leave without saving?</h2><span class="note-pin">6</span></div>
+        <div class="card-body"><p>You have 1 unsaved change on this report. If you leave, it is lost.</p></div>
+        <footer>
+          <button class="btn">Stay</button>
+          <button class="btn danger">Discard and leave</button>
+        </footer>
+      </div>
+    </div>
+
+    <section class="notes">
+      <h2>Notes</h2>
+      <ol>
+        <li>Fields and their order come from <code>report_fields.py</code> through the <code>fields</code> object of <code>GET /api/v1/reports/{id}</code>; the input type comes from <code>kind</code> (number, integer, boolean, string, text). Grouping (Scores, Property, Text) is a frontend mapping. "Edited" filters to overridden fields.</li>
+        <li>Edited fields have an orange left bar, the <span class="override-mark">Edited</span> tag, who and when, and the source value beside them. "Reset to source" stages <code>null</code> for that field; it is saved with the other changes, not at once.</li>
+        <li>Inline validation mirrors the API rules (integer scores, slopes 0&ndash;90, non-negative sizes, text length). Server-side 422 errors from <code>details.json.overrides.&lt;field&gt;</code> show on the same field.</li>
+        <li>The sticky save bar shows the count of unsaved changes. Save sends one <code>PATCH</code> with only the changed fields. The request is all-or-nothing, so nothing is half-saved.</li>
+        <li>After a successful save, prompt to regenerate. "Later" leaves the "edits not in this version" banner on the detail page.</li>
+        <li>Navigating away (in-app link, back button, or closing the tab via <code>beforeunload</code>) with unsaved changes asks for confirmation. Archived reports open this tab read-only (the API returns 409).</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

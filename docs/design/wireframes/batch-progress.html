@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Wireframe: Regeneration and job progress (#18)</title>
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .legend { display: flex; gap: var(--s4); font-size: var(--text-sm); margin-top: var(--s2); }
+    .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+    .legend .ok::before { background: var(--status-ready); }
+    .legend .run::before { background: var(--status-generating); }
+    .legend .q::before { background: var(--line); }
+    .legend .bad::before { background: var(--status-failed); }
+    .section-label { margin: var(--s6) 0 var(--s3); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="product">Wildfire Reports</span>
+    <nav>
+      <a href="reports-list.html">Reports</a>
+      <a class="active" href="batch-progress.html">Batches</a>
+    </nav>
+    <span class="user">assessor@example.org &middot; Sign out</span>
+  </header>
+
+  <main class="page">
+    <div class="breadcrumb"><a href="#">Batches</a> / Eagle Cove</div>
+    <div class="page-head">
+      <div>
+        <h1>Eagle Cove</h1>
+        <div class="faint" style="margin-top:var(--s1)">55 properties &middot; profile eagle_cove &middot; regeneration started by pat at 14:00</div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="reports-list.html">View reports</a>
+        <button class="btn">Summary sheet</button>
+        <button class="btn">Export all &#9662;</button>
+      </div>
+    </div>
+
+    <section class="card" style="margin-bottom:var(--s4)">
+      <div class="card-head">
+        <h2>Regenerating 55 reports</h2>
+        <span class="badge generating">Running</span>
+        <span class="note-pin">1</span>
+        <span class="faint" style="margin-left:auto">Updated 2 s ago &middot; about 6 min left</span>
+      </div>
+      <div class="card-body">
+        <div class="progress" role="progressbar" aria-valuenow="40" aria-valuemax="55">
+          <span class="ok" style="width:69%"></span>
+          <span class="run" style="width:2%"></span>
+          <span class="bad" style="width:4%"></span>
+        </div>
+        <div class="legend">
+          <span class="ok"><strong class="num">38</strong> ready</span>
+          <span class="run"><strong class="num">1</strong> generating</span>
+          <span class="q"><strong class="num">14</strong> queued</span>
+          <span class="bad"><strong class="num">2</strong> failed</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="banner error" style="margin-bottom:var(--s4)">
+      <span class="note-pin">2</span>
+      <div><strong>2 reports failed.</strong> The rest of the batch keeps running. Failed reports keep their previous version.</div>
+      <div class="actions"><button class="btn sm primary">Retry 2 failed</button></div>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Reports in this run</h2>
+        <span class="chip on">Failed (2)</span><span class="chip">Running (1)</span><span class="chip">Queued (14)</span><span class="chip">Done (38)</span>
+      </div>
+      <table class="data">
+        <thead><tr><th>Address</th><th>Status</th><th>Stage</th><th class="num">Attempts</th><th>Error</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td><a href="report-detail.html"><strong>9840 N SummitView Dr</strong></a></td>
+            <td><span class="badge failed">Failed</span></td>
+            <td>compute</td>
+            <td class="num">3 of 3</td>
+            <td>Street View lookup timed out <span class="faint">(transient, retried 3 times)</span></td>
+            <td><button class="btn sm">Retry</button></td>
+          </tr>
+          <tr>
+            <td><strong>9881 N SummitView Dr</strong></td>
+            <td><span class="badge failed">Failed</span></td>
+            <td>locate</td>
+            <td class="num">1 of 3</td>
+            <td>No building found on parcel SS-4-111 <span class="faint">(not retried)</span></td>
+            <td><button class="btn sm">Retry</button> <a class="btn sm ghost" href="report-editor.html">Fix data</a></td>
+          </tr>
+          <tr>
+            <td><strong>9860 N SummitView Dr</strong></td>
+            <td><span class="badge generating">Generating</span></td>
+            <td>compute &middot; maps <span class="faint">2/4</span></td>
+            <td class="num">1 of 3</td>
+            <td class="faint">&mdash;</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <h2 class="section-label">Single report job, on the report detail page <span class="note-pin">3</span></h2>
+    <section class="card">
+      <div class="card-body stack">
+        <div class="row">
+          <span class="badge generating">Generating</span>
+          <strong>Regenerating v4</strong>
+          <span class="faint">with re-sync &middot; started 14:02 by pat</span>
+          <span style="margin-left:auto" class="faint">Attempt 1 of 3</span>
+        </div>
+        <ol class="steps">
+          <li class="done">Re-sync from ArcGIS</li>
+          <li class="done">Locate parcel and building</li>
+          <li class="now">Compute maps and scores</li>
+          <li>Save version</li>
+        </ol>
+      </div>
+    </section>
+
+    <div class="stack" style="margin-top:var(--s4)">
+      <div class="banner warn">
+        <strong>Retrying.</strong> Azure Maps returned 503. Attempt 2 of 3 starts in 30 s.
+      </div>
+      <div class="banner error">
+        <div><strong>Regeneration failed.</strong> No building found on parcel SS-4-111. v3 is still the current version.</div>
+        <div class="actions"><button class="btn sm">Copy error</button><button class="btn sm primary">Retry</button></div>
+      </div>
+      <div class="banner info">
+        <div><strong>v4 is ready.</strong> 1 lookup used a fallback: building footprint from the local extract.</div>
+        <div class="actions"><button class="btn sm">Compare with v3</button></div>
+      </div>
+    </div>
+
+    <div class="toast"><span class="badge generating" style="background:transparent">Running</span> Eagle Cove: 38 of 55 done <a href="#">View</a> <span class="note-pin">4</span></div>
+
+    <section class="notes" style="margin-bottom:80px">
+      <h2>Notes</h2>
+      <ol>
+        <li>Batch progress is an aggregate of the batch's per-report jobs (architecture D4, #10). The page polls every 2 s while anything is queued or running, then stops. The estimate comes from the median job time so far.</li>
+        <li>Failures do not stop the batch. "Retry N failed" re-queues only failed reports. Retry on a row re-queues one report. Errors use the job's <code>error</code> text; non-transient errors also offer a link to fix the data.</li>
+        <li>Single-report progress uses <code>GET /api/v1/jobs/{id}</code> <code>progress.stage</code> (<code>resync</code>, <code>locate</code>, <code>compute</code>, <code>save</code>). The resync step only appears when requested. Banners cover retry scheduled, failed, and succeeded with soft lookup <code>notes</code>.</li>
+        <li>A small toast follows the user to other pages while their batch runs, so they do not need to stay on this page. Leaving the page never cancels a job.</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

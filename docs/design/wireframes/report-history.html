@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Wireframe: Report history and tracking (#19)</title>
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .hist { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: var(--s5); align-items: start; }
+    .diff-old { color: var(--status-failed); text-decoration: line-through; }
+    .diff-new { color: var(--status-ready); font-weight: 700; }
+    .vlist label { display: flex; gap: var(--s3); align-items: center; padding: var(--s2) 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); }
+    .vlist label:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="product">Wildfire Reports</span>
+    <nav>
+      <a class="active" href="reports-list.html">Reports</a>
+      <a href="batch-progress.html">Batches</a>
+    </nav>
+    <span class="user">assessor@example.org &middot; Sign out</span>
+  </header>
+
+  <main class="page">
+    <div class="breadcrumb"><a href="reports-list.html">Reports</a> / Eagle Cove / 9850 N SummitView Dr</div>
+    <div class="page-head">
+      <div>
+        <h1>9850 N SummitView Dr</h1>
+        <div class="row" style="margin-top:var(--s2)">
+          <span class="badge ready">Ready</span>
+          <span class="badge stale">Stale</span>
+          <span class="risk low">Low &middot; score 11</span>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="report-editor.html">Edit</a>
+        <button class="btn">Regenerate &#9662;</button>
+        <button class="btn primary">Export &#9662;</button>
+      </div>
+    </div>
+
+    <div class="banner warn" style="margin-bottom:var(--s4)">
+      <span class="note-pin">1</span>
+      <div><strong>Source data changed after the latest version.</strong> ArcGIS was synced on Oct 8, 2026 10:30; v2 was generated on Sep 29, 2026 16:15. Changed: Zone 1 score, Comments.</div>
+      <div class="actions"><button class="btn sm primary">Regenerate</button></div>
+    </div>
+
+    <div class="tabs">
+      <a href="report-detail.html">Preview</a>
+      <a href="report-editor.html">Edit fields</a>
+      <a class="active" href="report-history.html">History</a>
+    </div>
+
+    <div class="hist">
+      <div class="stack">
+        <section class="card">
+          <div class="card-head"><h2>Versions</h2><span class="note-pin">2</span><span class="faint" style="margin-left:auto">Pick two to compare</span></div>
+          <div class="card-body vlist">
+            <label><input type="checkbox" checked> <strong>v2</strong> <span class="faint">Sep 29, 2026 16:15 &middot; pat</span> <span style="margin-left:auto" class="faint">latest</span></label>
+            <label><input type="checkbox" checked> <strong>v1</strong> <span class="faint">Sep 12, 2026 09:02 &middot; script import</span></label>
+            <div style="padding-top:var(--s3)"><button class="btn sm primary">Compare v1 &rarr; v2</button></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Activity</h2><span class="note-pin">3</span>
+            <select class="select" style="margin-left:auto;height:28px"><option>All events</option></select>
+          </div>
+          <div class="card-body">
+            <ul class="timeline">
+              <li><div>Source data synced from ArcGIS. 2 fields changed.</div><div class="when">Oct 8, 2026 10:30 &middot; system</div></li>
+              <li><div><strong>pat</strong> exported PDF (v2)</div><div class="when">Oct 1, 2026 11:20</div></li>
+              <li class="edit"><div><strong>pat</strong> cleared the Building size edit</div><div class="when">Sep 30, 2026 15:41</div></li>
+              <li class="ok"><div>v2 generated</div><div class="when">Sep 29, 2026 16:15 &middot; pat &middot; job #212</div></li>
+              <li class="bad"><div>Regeneration failed: Azure Maps 503 (attempt 3 of 3)</div><div class="when">Sep 29, 2026 15:58 &middot; pat &middot; job #198</div></li>
+              <li class="edit"><div><strong>pat</strong> edited Zone 3 score (2 &rarr; 1)</div><div class="when">Sep 29, 2026 15:50</div></li>
+              <li class="ok"><div>v1 generated</div><div class="when">Sep 12, 2026 09:02</div></li>
+              <li><div>Status changed: draft &rarr; queued</div><div class="when">Sep 12, 2026 09:00 &middot; script import</div></li>
+              <li><div>Report created in batch Eagle Cove</div><div class="when">Sep 12, 2026 08:59 &middot; script import</div></li>
+            </ul>
+            <button class="btn sm">Load older</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head"><h2>v1 &rarr; v2</h2><span class="note-pin">4</span><span class="faint" style="margin-left:auto">5 changed of 28 fields</span>
+          <span class="check"><input type="checkbox" checked> Changed only</span></div>
+        <table class="data">
+          <thead><tr><th>Field</th><th>v1</th><th>v2</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td colspan="4" class="eyebrow" style="background:#fafafa">Scores</td></tr>
+            <tr><td>Zone 3</td><td class="diff-old">2</td><td class="diff-new">1</td><td><span class="override-mark">Edited</span> by pat</td></tr>
+            <tr><td>Total score</td><td class="diff-old">12</td><td class="diff-new">11</td><td class="faint">Calculated</td></tr>
+            <tr><td>Overall rating</td><td>Low</td><td>Low</td><td class="faint">Unchanged</td></tr>
+            <tr><td colspan="4" class="eyebrow" style="background:#fafafa">Property</td></tr>
+            <tr><td>Building size (sq ft)</td><td class="diff-old">2,870</td><td class="diff-new">3,120</td><td class="faint">New footprint lookup</td></tr>
+            <tr><td>Slope at building (&deg;)</td><td class="diff-old">8.4</td><td class="diff-new">8.6</td><td class="faint">New elevation data</td></tr>
+            <tr><td colspan="4" class="eyebrow" style="background:#fafafa">Locations of concern</td></tr>
+            <tr><td>Treatment polygons</td><td class="diff-old">2</td><td class="diff-new">3</td><td class="faint">Added "#3 Ladder fuels, north slope"</td></tr>
+            <tr><td colspan="4" class="eyebrow" style="background:#fafafa">Images</td></tr>
+            <tr><td>Parcel map</td><td colspan="2"><div class="row"><div class="sheet" style="width:150px;min-height:0;padding:6px"><div class="ph" style="height:90px">v1 map</div></div><div class="sheet" style="width:150px;min-height:0;padding:6px"><div class="ph" style="height:90px">v2 map</div></div></div></td><td class="faint">Changed</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <section class="notes">
+      <h2>Notes</h2>
+      <ol>
+        <li>Stale banner. Shown when the synced source data differs from the latest version. The API compares the version's <code>source_attributes</code> snapshot with the current feature to list the changed fields (open question 1).</li>
+        <li>Versions come from <code>GET /api/v1/reports/{id}/versions</code>. Selecting a version row (not its checkbox) opens it in the Preview tab.</li>
+        <li>Timeline from <code>GET /api/v1/reports/{id}/audit-events</code>, newest first, with who and when. Each audit action maps to one plain-language sentence and an icon: green for generated, red for failed, orange for edits, grey for the rest. Filter by type (edits, generations, exports, status). Every action taken in the app writes an audit event, so this list is complete by construction.</li>
+        <li>Diff of two versions, client-side from two <code>getReportVersion</code> responses: scores, property values, locations of concern (count and names), and images side by side. "Why" says if a value changed because of an edit or because the source lookup changed.</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
