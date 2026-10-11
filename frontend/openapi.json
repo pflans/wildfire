@@ -1,4 +1,9 @@
 {
+  "security": [
+    {
+      "sessionCookie": []
+    }
+  ],
   "paths": {
     "/api/v1/health": {
       "get": {
@@ -30,7 +35,91 @@
         "tags": [
           "health"
         ],
-        "operationId": "getHealth"
+        "operationId": "getHealth",
+        "security": []
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "401": {
+            "description": "Wrong username or password, or the user is disabled (code invalid_credentials)"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "operationId": "login",
+        "security": []
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "operationId": "logout",
+        "security": []
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "operationId": "getCurrentUser"
       }
     },
     "/api/v1/properties": {
@@ -94,6 +183,9 @@
               }
             }
           },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -119,6 +211,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -266,6 +361,9 @@
               }
             }
           },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -291,6 +389,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -333,6 +434,12 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -370,6 +477,12 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -399,6 +512,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -476,6 +595,9 @@
               }
             }
           },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -512,6 +634,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -598,6 +723,9 @@
               }
             }
           },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -634,6 +762,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -686,6 +820,12 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -718,6 +858,177 @@
         }
       ]
     },
+    "/api/v1/reports/{report_id}/export": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "description": "html (default) or pdf",
+            "schema": {
+              "type": "string",
+              "default": "html",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The report file",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "exportReport",
+        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). Exports the current (latest) version."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions/{version}/export": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "description": "html (default) or pdf",
+            "schema": {
+              "type": "string",
+              "default": "html",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The report file",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "exportReportVersion",
+        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17)."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "responses": {
@@ -733,6 +1044,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -782,6 +1096,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -854,6 +1174,9 @@
               }
             }
           },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -879,6 +1202,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -928,6 +1254,12 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -968,6 +1300,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -1020,6 +1358,12 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -1057,6 +1401,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not signed in"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -1107,6 +1454,12 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user's role does not allow this"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -1116,6 +1469,121 @@
         ],
         "operationId": "generateBatchSummary",
         "description": "Generate the summary sheet from the batch's current report data (Eagle Cove batches only). Poll the job; result.url downloads the HTML."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ],
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "description": "html (default) or pdf",
+            "schema": {
+              "type": "string",
+              "default": "html",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The summary sheet",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "downloadBatchSummary",
+        "description": "Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary."
+      }
+    },
+    "/api/v1/batches/{batch_id}/export": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The batch zip",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "exportBatch",
+        "description": "Download every non-archived report in the batch as one zip: batch-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID for Eagle Cove batches, else report-<id>), batch-<id>/summary.html when a summary sheet exists, and batch-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only."
       },
       "parameters": [
         {
@@ -1140,12 +1608,16 @@
       "description": "Service health"
     },
     {
+      "name": "auth",
+      "description": "Sign in with a username and password. The session is a same-origin cookie."
+    },
+    {
       "name": "properties",
       "description": "Properties synced from the ArcGIS assessment layer"
     },
     {
       "name": "reports",
-      "description": "Property reports: versions, editable overrides, audit log, archive/restore"
+      "description": "Property reports: versions, editable overrides, audit log, archive/restore, export"
     },
     {
       "name": "jobs",
@@ -1231,6 +1703,43 @@
         "required": [
           "checks",
           "status"
+        ],
+        "additionalProperties": false
+      },
+      "Login": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "viewer, editor or admin"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "username"
         ],
         "additionalProperties": false
       },
@@ -2419,6 +2928,23 @@
             }
           }
         }
+      },
+      "SERVICE_UNAVAILABLE": {
+        "description": "Service Unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
       }
     }
   }
