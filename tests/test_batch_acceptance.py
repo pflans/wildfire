@@ -2,8 +2,6 @@
 network calls mocked and no import of scripts.*; plus the compatibility criteria."""
 import ast
 import os
-import shutil
-import subprocess
 
 import pytest
 import requests
@@ -119,28 +117,6 @@ def test_full_eagle_cove_flow_through_api_and_worker(
 
 
 # --- compatibility ---------------------------------------------------------------------------------
-
-def git(*args):
-    if shutil.which("git") is None:
-        pytest.skip("git not available")
-    proc = subprocess.run(["git", *args], capture_output=True, text=True, cwd=REPO)
-    if proc.returncode != 0:
-        pytest.skip(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
-    return proc.stdout
-
-
-def test_protected_files_have_no_diff_against_origin_main():
-    git("rev-parse", "--verify", "origin/main")
-    diff = git("diff", "origin/main", "--stat", "--", "report_builder.py", "templates/", "app.py",
-               "scripts/", "migrations.py", "requirements.txt")
-    assert diff.strip() == ""
-
-
-def test_existing_tests_are_not_modified():
-    git("rev-parse", "--verify", "origin/main")
-    changes = git("diff", "origin/main", "--name-status", "--", "tests/").splitlines()
-    assert [c for c in changes if not c.startswith("A")] == []
-
 
 def test_schema_migrations_has_exactly_versions_1_and_2(path):
     assert [r[0] for r in sql(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2]

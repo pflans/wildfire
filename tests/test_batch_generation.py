@@ -314,13 +314,17 @@ def test_default_source_regeneration_still_uses_default_lookup(client, path, roo
     fakes.geometry.find_largest_feature_within.assert_called()
 
 
+# The #9 merge commit; pinned so the check keeps meaning the same after this branch merges.
+ISSUE_9_COMMIT = "e59db3c"
+
+
 def test_locate_default_body_matches_issue_9_locate():
     if shutil.which("git") is None:
         pytest.skip("git not available")
-    proc = subprocess.run(["git", "show", "origin/main:generation.py"], capture_output=True,
+    proc = subprocess.run(["git", "show", f"{ISSUE_9_COMMIT}:generation.py"], capture_output=True,
                           text=True, cwd=REPO)
     if proc.returncode != 0:
-        pytest.skip("origin/main is not available")
+        pytest.skip(f"commit {ISSUE_9_COMMIT} is not available")
 
     def body(source, name):
         for node in ast.parse(source).body:
