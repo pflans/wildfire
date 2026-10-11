@@ -718,6 +718,281 @@
         }
       ]
     },
+    "/api/v1/reports/{report_id}/export": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "description": "html (default) or pdf",
+            "schema": {
+              "type": "string",
+              "default": "html",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The report file",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "exportReport",
+        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). Exports the current (latest) version."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions/{version}/export": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "description": "html (default) or pdf",
+            "schema": {
+              "type": "string",
+              "default": "html",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The report file",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "exportReportVersion",
+        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17)."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions/{version}/preview/": {
+      "get": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The report page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "previewReportVersion",
+        "description": "The version's report page: the same index.html as in the HTML export, so the preview matches the export. Its relative images/... URLs resolve to files served under this path. Values are the version's source data (#17)."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions/{version}/preview/images/{name}": {
+      "get": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "previewReportVersionFile",
+        "description": "A file the preview page references (images/<name>): the version's maps and photos, and the fixed report assets."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "responses": {
@@ -1127,6 +1402,115 @@
             "minimum": 0
           }
         }
+      ],
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "description": "html (default) or pdf",
+            "schema": {
+              "type": "string",
+              "default": "html",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The summary sheet",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "downloadBatchSummary",
+        "description": "Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary."
+      }
+    },
+    "/api/v1/batches/{batch_id}/export": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The batch zip",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=...",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "exportBatch",
+        "description": "Download every non-archived report in the batch as one zip: batch-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID for Eagle Cove batches, else report-<id>), batch-<id>/summary.html when a summary sheet exists, and batch-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "batch_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       ]
     }
   },
@@ -1145,7 +1529,7 @@
     },
     {
       "name": "reports",
-      "description": "Property reports: versions, editable overrides, audit log, archive/restore"
+      "description": "Property reports: versions, editable overrides, audit log, archive/restore, export"
     },
     {
       "name": "jobs",
@@ -1618,6 +2002,11 @@
           },
           "version_count": {
             "type": "integer"
+          },
+          "source_synced_at": {
+            "type": "string",
+            "description": "When the property's ArcGIS record was last synced (null if it never was)",
+            "nullable": true
           },
           "version": {
             "anyOf": [
@@ -2412,6 +2801,16 @@
       },
       "CONFLICT": {
         "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SERVICE_UNAVAILABLE": {
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {

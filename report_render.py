@@ -169,8 +169,12 @@ def version_bundle(db_path, storage_root, report_id, version):
     context = build_context(
         attrs, version_report_view(row), db.get_effective_profile(db_path, report_id), lat
     )
-    version_dir = os.path.join(os.path.abspath(storage_root), row["storage_path"])
-    images_dir = os.path.join(version_dir, "images")
+    return Bundle(html=render_html(context), files=version_files(storage_root, row))
+
+
+def version_files(storage_root, version_row):
+    """The (arcname, path) files a version's bundle ships: its images/, then the report assets."""
+    images_dir = os.path.join(os.path.abspath(storage_root), version_row["storage_path"], "images")
     files = []
     if os.path.isdir(images_dir):
         files = [
@@ -182,7 +186,7 @@ def version_bundle(db_path, storage_root, report_id, version):
         (f"images/{name}", os.path.join(REPORT_ASSETS_DIR, name))
         for name in report_builder.REPORT_ASSET_FILENAMES
     ]
-    return Bundle(html=render_html(context), files=files)
+    return files
 
 
 def write_dir(bundle, dest):
