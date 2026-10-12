@@ -122,6 +122,16 @@ def test_fetch_all_features_raises_on_error_response(mock_get):
 
 
 @patch("arcgis_client.requests.get")
+def test_fetch_all_features_raises_when_response_has_no_features(mock_get):
+    # A layer URL missing its layer index (".../FeatureServer") answers /query with the
+    # service description, not an error. Treating that as zero features hid the bad URL.
+    mock_get.return_value = _mock_response({"layers": []})
+
+    with pytest.raises(RuntimeError, match="layers"):
+        arcgis_client.fetch_all_features("tok", "https://example.com/FeatureServer")
+
+
+@patch("arcgis_client.requests.get")
 def test_fetch_features_in_bbox_queries_envelope_as_geojson(mock_get):
     features = [{"type": "Feature", "properties": {"OBJECTID": 1}, "geometry": {"type": "Point", "coordinates": [1, 2]}}]
     mock_get.return_value = _mock_response({"type": "FeatureCollection", "features": features})

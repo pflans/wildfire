@@ -45,8 +45,10 @@ def fetch_all_features(token, layer_url, page_size=1000, max_records=None, where
         page = response.json()
         if "error" in page:
             raise RuntimeError(f"Feature layer query failed: {page['error']}")
+        if "features" not in page:
+            raise RuntimeError(f"Feature layer query failed: {page}")
         object_id_field = page.get("objectIdFieldName", object_id_field)
-        page_features = page.get("features", [])
+        page_features = page["features"]
         features.extend(page_features)
 
         if max_records is not None and len(features) >= max_records:
