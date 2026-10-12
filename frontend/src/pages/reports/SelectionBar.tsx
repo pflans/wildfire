@@ -9,7 +9,7 @@ interface Props {
   selectingAll: boolean;
   busy: boolean;
   onSelectAll: () => void;
-  onRegenerate: () => void;
+  onRegenerate: (resync: boolean) => void;
   onClear: () => void;
 }
 
@@ -23,6 +23,7 @@ export function SelectionBar({
   onClear,
 }: Props) {
   const [confirming, setConfirming] = useState(false);
+  const [resync, setResync] = useState(false);
   const tooMany = matching > BULK_LIMIT;
   const allSelected = selected >= matching;
   const noun = selected === 1 ? "report" : "reports";
@@ -49,13 +50,21 @@ export function SelectionBar({
           <span>
             Regenerate {selected.toLocaleString("en-US")} {noun}?
           </span>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={resync}
+              onChange={(event) => setResync(event.target.checked)}
+            />
+            Sync source data first
+          </label>
           <button
             type="button"
             className="btn primary sm"
             disabled={busy}
             onClick={() => {
               setConfirming(false);
-              onRegenerate();
+              onRegenerate(resync);
             }}
           >
             Confirm
@@ -69,7 +78,10 @@ export function SelectionBar({
           type="button"
           className="btn sm"
           disabled={busy}
-          onClick={() => setConfirming(true)}
+          onClick={() => {
+            setResync(false);
+            setConfirming(true);
+          }}
         >
           <span className="i i-sync sm" aria-hidden="true"></span>Regenerate
         </button>

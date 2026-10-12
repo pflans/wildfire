@@ -196,6 +196,9 @@ describe("report detail", () => {
     renderApp("/reports/4?version=2");
 
     await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Regenerate" }),
+    );
     const post = requests.find((r) => r.method === "POST")!;
     expect(await post.json()).toEqual({ resync: false });
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeDisabled();
@@ -220,6 +223,9 @@ describe("report detail", () => {
     renderApp("/reports/4");
 
     await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Regenerate" }),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Report 4 already has an active job. (HTTP 409).",
     );

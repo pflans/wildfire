@@ -42,6 +42,7 @@ export function ReportDetailPage() {
   const [notice, setNotice] = useState<{ kind: "bad" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [regenDialog, setRegenDialog] = useState<{ resync: boolean } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,12 +140,12 @@ export function ReportDetailPage() {
   }
 
   const path = { params: { path: { report_id: id } } };
-  const regenerate = () =>
+  const regenerate = (resync = false) =>
     act(async () => {
       const started = unwrap(
         await api.POST("/api/v1/reports/{report_id}/regenerate", {
           ...path,
-          body: { resync: false },
+          body: { resync },
         }),
       );
       setJob(started);
@@ -201,6 +202,7 @@ export function ReportDetailPage() {
   const requested = params.get("version");
   const shownNumber = requested !== null ? Number(requested) : (report.current_version ?? null);
   const shown = versions.find((v) => v.version === shownNumber) ?? null;
+  const canResync = report.profile === "default" && report.objectid >= 0;
   const working = job !== null || report.status === "queued" || report.status === "generating";
 
   return (
@@ -238,7 +240,9 @@ export function ReportDetailPage() {
               type="button"
               className="btn primary"
               disabled={busy || working}
-              onClick={regenerate}
+              onClick={() =>
+                setRegenDialog({ resync: report.source_synced_at == null && canResync })
+              }
             >
               Regenerate
             </button>
@@ -276,7 +280,12 @@ export function ReportDetailPage() {
               <b>The last generation failed.</b> The preview shows the last good version.
             </div>
             <div className="acts">
-              <button type="button" className="btn text sm" disabled={busy} onClick={regenerate}>
+              <button
+                type="button"
+                className="btn text sm"
+                disabled={busy}
+                onClick={() => regenerate()}
+              >
                 Retry
               </button>
             </div>
@@ -395,6 +404,73 @@ export function ReportDetailPage() {
           </section>
         </aside>
       </div>
+
+      {regenDialog && (
+        <div className="scrim" onClick={() => setRegenDialog(null)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="regenerate-title"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.key === "Escape" && setRegenDialog(null)}
+          >
+            <h2 id="regenerate-title">Regenerate this report?</h2>
+            <div className="card-body stack">
+              {canResync ? (
+                <div>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={regenDialog.resync}
+                      onChange={(event) => setRegenDialog({ resync: event.target.checked })}
+                    />
+                    Sync source data from ArcGIS first
+                  </label>
+                  <p className="field-help">
+                    Fetches the latest attributes for this property before generating.
+                  </p>
+                </div>
+              ) : (
+                <p className="field-help">
+                  Re-sync is not available for this report&apos;s profile.
+                </p>
+              )}
+              {report.override_count > 0 && (
+                <p>
+                  <span className="tag override">
+                    {report.override_count} {report.override_count === 1 ? "edit" : "edits"}
+                  </span>{" "}
+                  {report.override_count === 1 ? "is" : "are"} kept and applied on top of the new
+                  data.
+                </p>
+              )}
+            </div>
+            <div className="modal-foot">
+              <button
+                type="button"
+                className="btn text"
+                autoFocus
+                onClick={() => setRegenDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy}
+                onClick={() => {
+                  const resync = canResync && regenDialog.resync;
+                  setRegenDialog(null);
+                  regenerate(resync);
+                }}
+              >
+                Regenerate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmArchive && (
         <div className="scrim" onClick={() => setConfirmArchive(false)}>
