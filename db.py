@@ -569,6 +569,15 @@ def restore_report(db_path, report_id, actor=None):
         return new
 
 
+def record_export(db_path, report_id, version, fmt, actor=None):
+    """Audit a successful download of one report version as `fmt` ("pdf" or "zip")."""
+    with _write_txn(db_path) as conn:
+        report = _get_report_row(conn, report_id)
+        _audit(conn, "report.exported", "report", report_id, report_id=report_id,
+               batch_id=report["batch_id"], details={"version": version, "format": fmt},
+               actor=actor)
+
+
 def list_overrides(db_path, report_id):
     conn = get_connection(db_path)
     try:

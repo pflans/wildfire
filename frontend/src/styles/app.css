@@ -418,3 +418,17 @@ button.chip {
 .editor-snackbar .iconbtn:hover {
   background: rgba(255, 255, 255, 0.08);
 }
+
+/* Report history (wireframe 06) */
+.history {
+  max-width: 720px;
+}
+.card-head .history-filter {
+  width: 180px;
+  height: 36px;
+}
+.history-more {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}

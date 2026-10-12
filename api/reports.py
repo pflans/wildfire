@@ -557,6 +557,7 @@ def _export(report_id, version, fmt):
     except report_render.NoFiles as exc:
         abort(409, str(exc))
     kind = "pdf" if fmt == "pdf" else "zip"
+    db.record_export(path, report_id, version, kind, actor=_actor())
     return downloads.send(data, kind, f"{report_export.report_basename(report_id, version)}.{kind}")
 
 
