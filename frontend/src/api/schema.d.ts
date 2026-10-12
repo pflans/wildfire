@@ -593,6 +593,10 @@ export interface components {
             override?: unknown;
             value?: unknown;
             overridden: boolean;
+            min?: number | null;
+            max?: number | null;
+            min_length?: number | null;
+            max_length?: number | null;
         };
         Override: {
             field: string;

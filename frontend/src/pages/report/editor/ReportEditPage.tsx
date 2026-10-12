@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
 import { addressOf, errorMessage } from "../format";
 import { FieldRow } from "./FieldRow";
-import { groupFields } from "./fields";
+import { groupFields, isChange, parseField, type Field } from "./fields";
 
 type Report = Schemas["ReportDetail"];
 
@@ -14,12 +14,40 @@ type Load =
   | { kind: "error"; message: string }
   | { kind: "ok"; report: Report };
 
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const rest = { ...record };
+  delete rest[key];
+  return rest;
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** The 422 messages per field from `details.json.overrides` (api/reports.py, update_report). */
+function serverErrors(error: unknown): Record<string, string> | null {
+  if (!(error instanceof ApiError) || error.status !== 422) return null;
+  const json = error.details?.json as { overrides?: Record<string, unknown> } | undefined;
+  if (!json?.overrides || typeof json.overrides !== "object") return null;
+  return Object.fromEntries(
+    Object.entries(json.overrides).map(([name, messages]) => [
+      name,
+      Array.isArray(messages) ? messages.join(" ") : String(messages),
+    ]),
+  );
+}
+
 /** Report editor (wireframe 03): the editable fields, saved as overrides through the API. */
 export function ReportEditPage() {
   const id = Number(useParams().id);
+  const navigate = useNavigate();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [snack, setSnack] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,6 +69,80 @@ export function ReportEditPage() {
       cancelled = true;
     };
   }, [id, attempt]);
+
+  const report = load.kind === "ok" ? load.report : null;
+  const fieldsByName: Record<string, Field> = Object.fromEntries(
+    Object.entries(report?.fields ?? {}).map(([name, f]) => [name, { ...f, name }]),
+  );
+  // The drafts that change a field, with that field.
+  const changes = Object.entries(drafts).flatMap(([name, input]) => {
+    const field = fieldsByName[name];
+    return field && isChange(field, input) ? [{ field, input }] : [];
+  });
+  const changed = changes.map((c) => c.field.name);
+  const errorCount = changed.filter((name) => errors[name]).length;
+  const dirty = changed.length > 0;
+
+  function edit(name: string, input: string) {
+    setDrafts((prev) => ({ ...prev, [name]: input }));
+    setSnack(null);
+    // Clear a stale message while typing; blur and save check again.
+    setErrors((prev) => without(prev, name));
+  }
+
+  function check(name: string) {
+    const field = fieldsByName[name];
+    const input = drafts[name];
+    if (!field || input === undefined || !isChange(field, input)) return;
+    const parsed = parseField(field, input);
+    if (!parsed.ok) setErrors((prev) => ({ ...prev, [name]: parsed.error }));
+  }
+
+  /** PATCH the overrides; returns the updated report, or null after showing the errors. */
+  async function patch(overrides: Record<string, unknown>): Promise<Report | null> {
+    setBusy(true);
+    setNotice(null);
+    setSnack(null);
+    try {
+      const updated = unwrap(
+        await api.PATCH("/api/v1/reports/{report_id}", {
+          params: { path: { report_id: id } },
+          body: { overrides },
+        }),
+      );
+      setLoad({ kind: "ok", report: updated });
+      return updated;
+    } catch (error) {
+      const byField = serverErrors(error);
+      if (byField) setErrors((prev) => ({ ...prev, ...byField }));
+      else setNotice(errorMessage(error));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    const found: Record<string, string> = {};
+    const overrides: Record<string, unknown> = {};
+    for (const { field, input } of changes) {
+      const parsed = parseField(field, input);
+      if (parsed.ok) overrides[field.name] = parsed.value;
+      else found[field.name] = parsed.error;
+    }
+    if (Object.keys(found).length > 0) {
+      setErrors((prev) => ({ ...prev, ...found }));
+      return;
+    }
+    if (!(await patch(overrides))) return;
+    setDrafts({});
+    setErrors({});
+    setSnack("Saved.");
+  }
+
+  function cancel() {
+    navigate(`/reports/${id}`);
+  }
 
   if (load.kind === "loading") {
     return (
@@ -115,8 +217,11 @@ export function ReportEditPage() {
                   key={field.name}
                   field={field}
                   input={drafts[field.name]}
-                  disabled={archived}
-                  onChange={(input) => setDrafts((prev) => ({ ...prev, [field.name]: input }))}
+                  unsaved={changed.includes(field.name)}
+                  error={errors[field.name]}
+                  disabled={archived || busy}
+                  onChange={(input) => edit(field.name, input)}
+                  onBlur={() => check(field.name)}
                 />
               ))}
             </div>
@@ -132,6 +237,12 @@ export function ReportEditPage() {
               </div>
             </div>
           )}
+          {notice && (
+            <div className="banner bad" role="alert">
+              <span className="i i-error" aria-hidden="true"></span>
+              <div className="body">{notice}</div>
+            </div>
+          )}
           <div className="banner info">
             <span className="i i-info" aria-hidden="true"></span>
             <div className="body small-body">
@@ -141,6 +252,42 @@ export function ReportEditPage() {
           </div>
         </aside>
       </div>
+
+      {!archived && (
+        <div className="stickybar editor-bar">
+          <span className="small">
+            {dirty ? (
+              <>
+                <b>{plural(changed.length, "unsaved change")}</b>
+                {errorCount > 0 && <> · {plural(errorCount, "error")}</>}
+              </>
+            ) : (
+              "No unsaved changes"
+            )}
+          </span>
+          <span className="spacer"></span>
+          <button type="button" className="btn text" onClick={cancel}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" disabled={!dirty || busy} onClick={save}>
+            Save
+          </button>
+        </div>
+      )}
+
+      {snack && (
+        <div className="snackbar editor-snackbar" role="status">
+          {snack}
+          <button
+            type="button"
+            className="iconbtn"
+            aria-label="Dismiss"
+            onClick={() => setSnack(null)}
+          >
+            <span className="i sm i-close" aria-hidden="true"></span>
+          </button>
+        </div>
+      )}
     </>
   );
 }
