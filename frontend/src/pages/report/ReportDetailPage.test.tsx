@@ -148,7 +148,7 @@ describe("report detail", () => {
 
     await userEvent.click(await screen.findByRole("link", { name: "Edit" }));
     expect(router.state.location.pathname).toBe("/reports/4/edit");
-    expect(screen.getByRole("heading", { level: 1, name: "Edit report" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Report fields" })).toBeInTheDocument();
   });
 
   it("regenerates, shows progress, and loads the new version", async () => {

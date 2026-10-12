@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { Menu } from "./Menu";
+import { ReportTabs } from "./ReportTabs";
 import { addressOf, errorMessage, formatDateTime, statusLabel } from "./format";
 import { exportUrl, previewUrl } from "./urls";
 
@@ -250,6 +251,7 @@ export function ReportDetailPage() {
           </>
         )}
       </div>
+      <ReportTabs id={report.id} edits={report.override_count} />
 
       <div className="stack detail-banners">
         {job && <JobBanner job={job} />}
