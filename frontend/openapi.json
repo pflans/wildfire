@@ -2065,6 +2065,22 @@
           },
           "overridden": {
             "type": "boolean"
+          },
+          "min": {
+            "type": "number",
+            "nullable": true
+          },
+          "max": {
+            "type": "number",
+            "nullable": true
+          },
+          "min_length": {
+            "type": "integer",
+            "nullable": true
+          },
+          "max_length": {
+            "type": "integer",
+            "nullable": true
           }
         },
         "required": [
