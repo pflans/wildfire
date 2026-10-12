@@ -33,6 +33,7 @@ export function BatchProgressPage() {
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [snack, setSnack] = useState<string | null>(null);
+  const [generateDialog, setGenerateDialog] = useState<{ draftsOnly: boolean } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,6 +103,16 @@ export function BatchProgressPage() {
       );
       return `Queued report #${reportId} again.`;
     });
+  const generateAll = (draftsOnly: boolean) =>
+    act(async () => {
+      const r = unwrap(
+        await api.POST("/api/v1/batches/{batch_id}/regenerate", {
+          params: { path },
+          body: draftsOnly ? { statuses: ["draft"], resync: false } : { resync: false },
+        }),
+      );
+      return `Queued ${r.enqueued.length} of ${r.enqueued.length + r.skipped.length} reports.`;
+    });
   const makeSummary = () =>
     act(async () => {
       unwrap(await api.POST("/api/v1/batches/{batch_id}/summary", { params: { path } }));
@@ -137,6 +148,7 @@ export function BatchProgressPage() {
   const { counts, total, failures } = data.progress;
   const finished = (counts.ready ?? 0) + (counts.failed ?? 0);
   const eagleCove = batch.profile === "eagle_cove";
+  const drafts = counts.draft ?? 0;
 
   return (
     <>
@@ -152,6 +164,15 @@ export function BatchProgressPage() {
         <Link className="btn" to={`/reports?batch=${batch.id}`}>
           View reports
         </Link>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy || batch.report_count === 0 || isActive(syncJob)}
+          title={isActive(syncJob) ? "Wait for the source sync to finish" : undefined}
+          onClick={() => setGenerateDialog({ draftsOnly: drafts > 0 })}
+        >
+          <span className="i i-sync sm" aria-hidden="true"></span>Generate all reports
+        </button>
         <a className="btn primary" href={`/api/v1/batches/${batch.id}/export`} download>
           Download batch zip
         </a>
@@ -294,6 +315,71 @@ export function BatchProgressPage() {
             </button>
           </div>
         </section>
+      )}
+
+      {generateDialog && (
+        <div className="scrim" onClick={() => setGenerateDialog(null)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="generate-title"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.key === "Escape" && setGenerateDialog(null)}
+          >
+            <h2 id="generate-title">
+              Generate{" "}
+              {(generateDialog.draftsOnly ? drafts : batch.report_count).toLocaleString("en-US")}{" "}
+              {(generateDialog.draftsOnly ? drafts : batch.report_count) === 1
+                ? "report"
+                : "reports"}
+              ?
+            </h2>
+            <div className="card-body stack">
+              <div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={generateDialog.draftsOnly}
+                    disabled={drafts === 0}
+                    onChange={(event) => setGenerateDialog({ draftsOnly: event.target.checked })}
+                  />
+                  Only draft reports
+                </label>
+                <p className="field-help">
+                  {drafts === 0
+                    ? "No drafts left. Every report in the batch will be generated again."
+                    : "Skips reports that were already generated. Clear to regenerate them too."}
+                </p>
+              </div>
+              <p className="field-help">
+                Reports that already have a job running are skipped. Saved edits are kept.
+              </p>
+            </div>
+            <div className="modal-foot">
+              <button
+                type="button"
+                className="btn text"
+                autoFocus
+                onClick={() => setGenerateDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy}
+                onClick={() => {
+                  const { draftsOnly } = generateDialog;
+                  setGenerateDialog(null);
+                  generateAll(draftsOnly);
+                }}
+              >
+                Generate
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {snack && (
