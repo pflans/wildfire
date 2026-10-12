@@ -193,13 +193,13 @@ export function ReportsListPage() {
     }
   }
 
-  async function regenerateSelected() {
+  async function regenerateSelected(resync: boolean) {
     const ids = [...selection.ids];
     setBusy(true);
     try {
       const result = unwrap(
         await api.POST("/api/v1/reports/regenerate", {
-          body: { report_ids: ids, resync: false },
+          body: { report_ids: ids, resync },
         }),
       );
       const queued = result.enqueued.length;
@@ -208,6 +208,9 @@ export function ReportsListPage() {
         `Queued ${queued} ${queued === 1 ? "report" : "reports"}.` +
           (result.skipped.length
             ? ` Skipped ${result.skipped.length} (${skippedText(result.skipped)}).`
+            : "") +
+          (result.skipped.some((s) => s.reason === "resync_unsupported")
+            ? " Re-sync works only for default-profile reports; regenerate those without re-sync."
             : ""),
       );
     } catch (e) {

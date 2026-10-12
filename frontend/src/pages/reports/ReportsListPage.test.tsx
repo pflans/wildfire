@@ -330,6 +330,96 @@ describe("selection and bulk regenerate", () => {
     );
     expect(screen.getByText("1 selected")).toBeInTheDocument();
   });
+
+  async function openConfirm() {
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select all reports on this page" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Regenerate" }));
+    return user;
+  }
+
+  it("offers an unticked re-sync checkbox in the confirm step", async () => {
+    mockApi(defaults(two));
+    renderApp("/reports");
+    await openConfirm();
+    expect(screen.getByText("Regenerate 2 reports?")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Sync source data first" })).not.toBeChecked();
+  });
+
+  it("posts resync true when the checkbox is ticked", async () => {
+    const calls = mockApi((call) =>
+      call.path === "/api/v1/reports/regenerate"
+        ? {
+            enqueued: [
+              { report_id: 1, job_id: 8 },
+              { report_id: 2, job_id: 9 },
+            ],
+            skipped: [],
+          }
+        : defaults(two)(call),
+    );
+    renderApp("/reports");
+    const user = await openConfirm();
+    await user.click(screen.getByRole("checkbox", { name: "Sync source data first" }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    const post = calls.find((c) => c.path === "/api/v1/reports/regenerate")!;
+    expect(post.body).toEqual({ report_ids: [1, 2], resync: true });
+    expect(await screen.findByRole("status")).toHaveTextContent("Queued 2 reports.");
+  });
+
+  it("resets the checkbox to unticked when the confirm step reopens", async () => {
+    mockApi(defaults(two));
+    renderApp("/reports");
+    const user = await openConfirm();
+    await user.click(screen.getByRole("checkbox", { name: "Sync source data first" }));
+    expect(screen.getByRole("checkbox", { name: "Sync source data first" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("checkbox", { name: "Sync source data first" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Regenerate" }));
+    expect(screen.getByRole("checkbox", { name: "Sync source data first" })).not.toBeChecked();
+  });
+
+  it("explains resync_unsupported skips and keeps those ids selected", async () => {
+    mockApi((call) =>
+      call.path === "/api/v1/reports/regenerate"
+        ? {
+            enqueued: [{ report_id: 1, job_id: 9 }],
+            skipped: [{ report_id: 2, reason: "resync_unsupported" }],
+          }
+        : defaults(two)(call),
+    );
+    renderApp("/reports");
+    const user = await openConfirm();
+    await user.click(screen.getByRole("checkbox", { name: "Sync source data first" }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Queued 1 report. Skipped 1 (resync unsupported: 1). " +
+        "Re-sync works only for default-profile reports; regenerate those without re-sync.",
+    );
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select 2 Aspen Rd" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select 1 Aspen Rd" })).not.toBeChecked();
+  });
+
+  it("does not show the re-sync hint for other skip reasons", async () => {
+    mockApi((call) =>
+      call.path === "/api/v1/reports/regenerate"
+        ? {
+            enqueued: [{ report_id: 1, job_id: 9 }],
+            skipped: [{ report_id: 2, reason: "active_job", job_id: 4 }],
+          }
+        : defaults(two)(call),
+    );
+    renderApp("/reports");
+    const user = await openConfirm();
+    await user.click(screen.getByRole("checkbox", { name: "Sync source data first" }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Skipped 1 (active job: 1).");
+    expect(status).not.toHaveTextContent("Re-sync works only");
+  });
 });
 
 describe("row actions and states", () => {
