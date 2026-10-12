@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { Menu } from "./Menu";
+import { RegenerateDialog } from "./RegenerateDialog";
 import { ReportTabs } from "./ReportTabs";
 import { addressOf, errorMessage, formatDateTime, statusLabel } from "./format";
 import { exportUrl, previewUrl } from "./urls";
@@ -42,6 +43,7 @@ export function ReportDetailPage() {
   const [notice, setNotice] = useState<{ kind: "bad" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,12 +141,13 @@ export function ReportDetailPage() {
   }
 
   const path = { params: { path: { report_id: id } } };
-  const regenerate = () =>
+  const regenerate = (resync = false) =>
     act(async () => {
+      setConfirmRegenerate(false);
       const started = unwrap(
         await api.POST("/api/v1/reports/{report_id}/regenerate", {
           ...path,
-          body: { resync: false },
+          body: { resync },
         }),
       );
       setJob(started);
@@ -238,7 +241,7 @@ export function ReportDetailPage() {
               type="button"
               className="btn primary"
               disabled={busy || working}
-              onClick={regenerate}
+              onClick={() => setConfirmRegenerate(true)}
             >
               Regenerate
             </button>
@@ -276,7 +279,12 @@ export function ReportDetailPage() {
               <b>The last generation failed.</b> The preview shows the last good version.
             </div>
             <div className="acts">
-              <button type="button" className="btn text sm" disabled={busy} onClick={regenerate}>
+              <button
+                type="button"
+                className="btn text sm"
+                disabled={busy}
+                onClick={() => regenerate()}
+              >
                 Retry
               </button>
             </div>
@@ -396,6 +404,34 @@ export function ReportDetailPage() {
         </aside>
       </div>
 
+      {confirmRegenerate && (
+        <RegenerateDialog
+          title="Regenerate this report?"
+          resyncUnavailable={resyncUnavailable(report)}
+          resyncHint={
+            report.source_synced_at
+              ? `Last synced ${formatDateTime(report.source_synced_at)}.`
+              : "Not synced since the report was created."
+          }
+          busy={busy}
+          onCancel={() => setConfirmRegenerate(false)}
+          onConfirm={regenerate}
+        >
+          <p>
+            <b>{title}</b>
+            {report.override_count > 0 && (
+              <>
+                <br />
+                {report.override_count === 1
+                  ? "1 edit is"
+                  : `${report.override_count} edits are`}{" "}
+                kept and applied on top of the new data.
+              </>
+            )}
+          </p>
+        </RegenerateDialog>
+      )}
+
       {confirmArchive && (
         <div className="scrim" onClick={() => setConfirmArchive(false)}>
           <div
@@ -445,6 +481,13 @@ function Crumbs({ current }: { current?: string }) {
       )}
     </nav>
   );
+}
+
+/** Mirrors the API's resync_unsupported rule (db._enqueue_regeneration). */
+function resyncUnavailable(report: Report): string | undefined {
+  if (report.objectid < 0) return "Eagle Cove reports are re-synced from their batch.";
+  if (report.profile !== "default") return `Not available for ${report.profile} reports.`;
+  return undefined;
 }
 
 function JobBanner({ job }: { job: Job }) {

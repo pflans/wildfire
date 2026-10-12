@@ -193,13 +193,13 @@ export function ReportsListPage() {
     }
   }
 
-  async function regenerateSelected() {
+  async function regenerateSelected(resync: boolean) {
     const ids = [...selection.ids];
     setBusy(true);
     try {
       const result = unwrap(
         await api.POST("/api/v1/reports/regenerate", {
-          body: { report_ids: ids, resync: false },
+          body: { report_ids: ids, resync },
         }),
       );
       const queued = result.enqueued.length;

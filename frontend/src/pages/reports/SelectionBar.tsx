@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RegenerateDialog } from "../report/RegenerateDialog";
 
 export const BULK_LIMIT = 1000;
 
@@ -9,7 +10,7 @@ interface Props {
   selectingAll: boolean;
   busy: boolean;
   onSelectAll: () => void;
-  onRegenerate: () => void;
+  onRegenerate: (resync: boolean) => void;
   onClear: () => void;
 }
 
@@ -28,43 +29,23 @@ export function SelectionBar({
   const noun = selected === 1 ? "report" : "reports";
 
   return (
-    <div className="selbar" role="region" aria-label="Selection">
-      <span>{selected.toLocaleString("en-US")} selected</span>
-      {!allSelected && (
-        <>
-          <button
-            type="button"
-            className="btn sm"
-            disabled={tooMany || selectingAll}
-            onClick={onSelectAll}
-          >
-            Select all {matching.toLocaleString("en-US")} matching
-          </button>
-          {tooMany && <span className="small">Narrow the filter to 1,000 reports or fewer</span>}
-        </>
-      )}
-      <span className="spacer"></span>
-      {confirming ? (
-        <>
-          <span>
-            Regenerate {selected.toLocaleString("en-US")} {noun}?
-          </span>
-          <button
-            type="button"
-            className="btn primary sm"
-            disabled={busy}
-            onClick={() => {
-              setConfirming(false);
-              onRegenerate();
-            }}
-          >
-            Confirm
-          </button>
-          <button type="button" className="btn sm" onClick={() => setConfirming(false)}>
-            Cancel
-          </button>
-        </>
-      ) : (
+    <>
+      <div className="selbar" role="region" aria-label="Selection">
+        <span>{selected.toLocaleString("en-US")} selected</span>
+        {!allSelected && (
+          <>
+            <button
+              type="button"
+              className="btn sm"
+              disabled={tooMany || selectingAll}
+              onClick={onSelectAll}
+            >
+              Select all {matching.toLocaleString("en-US")} matching
+            </button>
+            {tooMany && <span className="small">Narrow the filter to 1,000 reports or fewer</span>}
+          </>
+        )}
+        <span className="spacer"></span>
         <button
           type="button"
           className="btn sm"
@@ -73,10 +54,22 @@ export function SelectionBar({
         >
           <span className="i i-sync sm" aria-hidden="true"></span>Regenerate
         </button>
+        <button type="button" className="iconbtn" aria-label="Clear selection" onClick={onClear}>
+          <span className="i i-close" aria-hidden="true"></span>
+        </button>
+      </div>
+      {confirming && (
+        <RegenerateDialog
+          title={`Regenerate ${selected.toLocaleString("en-US")} ${noun}?`}
+          resyncHint="Eagle Cove and other non-default reports cannot be re-synced here and are skipped."
+          busy={busy}
+          onCancel={() => setConfirming(false)}
+          onConfirm={(resync) => {
+            setConfirming(false);
+            onRegenerate(resync);
+          }}
+        />
       )}
-      <button type="button" className="iconbtn" aria-label="Clear selection" onClick={onClear}>
-        <span className="i i-close" aria-hidden="true"></span>
-      </button>
-    </div>
+    </>
   );
 }

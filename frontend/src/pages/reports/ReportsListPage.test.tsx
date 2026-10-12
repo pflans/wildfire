@@ -306,7 +306,7 @@ describe("selection and bulk regenerate", () => {
     expect(screen.getByText(/Narrow the filter to 1,000 reports or fewer/)).toBeInTheDocument();
   });
 
-  it("confirms, posts report_ids with resync false, and keeps skipped ids selected", async () => {
+  it("confirms, posts report_ids with the resync choice, and keeps skipped ids selected", async () => {
     const calls = mockApi((call) =>
       call.path === "/api/v1/reports/regenerate"
         ? {
@@ -321,10 +321,11 @@ describe("selection and bulk regenerate", () => {
       await screen.findByRole("checkbox", { name: "Select all reports on this page" }),
     );
     await user.click(screen.getByRole("button", { name: "Regenerate" }));
-    expect(screen.getByText("Regenerate 2 reports?")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    const dialog = screen.getByRole("dialog", { name: "Regenerate 2 reports?" });
+    await user.click(within(dialog).getByRole("checkbox", { name: /Sync source data/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Regenerate" }));
     const post = calls.find((c) => c.path === "/api/v1/reports/regenerate")!;
-    expect(post.body).toEqual({ report_ids: [1, 2], resync: false });
+    expect(post.body).toEqual({ report_ids: [1, 2], resync: true });
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Queued 1 report. Skipped 1 (active job: 1).",
     );

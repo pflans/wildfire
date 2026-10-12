@@ -151,9 +151,9 @@ describe("report detail", () => {
     expect(await screen.findByRole("heading", { name: "Report fields" })).toBeInTheDocument();
   });
 
-  it("regenerates, shows progress, and loads the new version", async () => {
+  it("regenerates with re-sync, shows progress, and loads the new version", async () => {
     let polls = 0;
-    let report = makeReport();
+    let report = makeReport({ profile: "default" });
     let versions = makeVersions();
     const job = {
       id: 9,
@@ -178,7 +178,7 @@ describe("report detail", () => {
             progress: { stage: "map", completed: 2, total: 5 },
           });
         }
-        report = makeReport({ current_version: 4, version_count: 4 });
+        report = makeReport({ profile: "default", current_version: 4, version_count: 4 });
         versions = makeVersions(4);
         return jsonResponse({ ...job, status: "succeeded", result: { version: 4 } });
       }),
@@ -196,8 +196,14 @@ describe("report detail", () => {
     renderApp("/reports/4?version=2");
 
     await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    const dialog = screen.getByRole("dialog", { name: "Regenerate this report?" });
+    expect(dialog).toHaveTextContent("2 edits are kept and applied on top of the new data.");
+    expect(dialog).toHaveTextContent(`Last synced ${formatDateTime("2026-10-10T14:59:00+00:00")}.`);
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /Sync source data/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const post = requests.find((r) => r.method === "POST")!;
-    expect(await post.json()).toEqual({ resync: false });
+    expect(await post.json()).toEqual({ resync: true });
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeDisabled();
 
     expect(await screen.findByText(/map, step 2 of 5/, {}, { timeout: 3000 })).toBeInTheDocument();
@@ -220,9 +226,24 @@ describe("report detail", () => {
     renderApp("/reports/4");
 
     await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Report 4 already has an active job. (HTTP 409).",
     );
+  });
+
+  it("disables re-sync for non-default profiles and can cancel", async () => {
+    const { requests } = mockApi();
+    renderApp("/reports/4");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("checkbox", { name: /Sync source data/ })).toBeDisabled();
+    expect(dialog).toHaveTextContent("Not available for eagle_cove reports.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
   });
 
   it("archives after confirmation, then offers only Restore", async () => {
