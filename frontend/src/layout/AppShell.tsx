@@ -1,6 +1,9 @@
 import { useEffect, useRef, type FormEvent } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../auth/useAuth";
+import { BatchPicker } from "./BatchPicker";
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 const NAV = [
   { to: "/reports", label: "Reports", icon: "i-report" },
@@ -29,6 +32,43 @@ export function AppShell() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const onReports = pathname === "/reports";
+  const urlQ = onReports ? (params.get("q") ?? "") : "";
+
+  // The box follows `q` in the URL (back/forward, "Clear filters"), unless the user is mid-typing.
+  useEffect(() => {
+    const input = searchRef.current;
+    if (input && timer.current == null && input.value.trim() !== urlQ) input.value = urlQ;
+  }, [urlQ]);
+
+  useEffect(
+    () => () => {
+      if (timer.current != null) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  /** Go to /reports with `q`, keeping the other list params when already there. */
+  function searchTo(q: string, replace: boolean) {
+    const next = new URLSearchParams(onReports ? params : undefined);
+    if (q) next.set("q", q);
+    else next.delete("q");
+    next.delete("page");
+    const search = next.toString();
+    navigate(search ? `/reports?${search}` : "/reports", { replace });
+  }
+
+  function onType() {
+    if (!onReports) return;
+    if (timer.current != null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      searchTo(searchRef.current?.value.trim() ?? "", true);
+    }, SEARCH_DEBOUNCE_MS);
+  }
 
   // `/` focuses search (design system, "Accessibility").
   useEffect(() => {
@@ -44,8 +84,9 @@ export function AppShell() {
 
   function onSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const q = searchRef.current?.value.trim() ?? "";
-    navigate(q ? `/reports?${new URLSearchParams({ q })}` : "/reports");
+    if (timer.current != null) clearTimeout(timer.current);
+    timer.current = null;
+    searchTo(searchRef.current?.value.trim() ?? "", false);
   }
 
   return (
@@ -61,16 +102,15 @@ export function AppShell() {
             <b>Wildfire</b> Reports
           </span>
         </div>
-        <div className="scope">
-          <span className="k">Batch</span>
-          <span className="v">All batches</span>
-        </div>
+        <BatchPicker />
         <form className="search" role="search" onSubmit={onSearch}>
           <span className="i i-search" aria-hidden="true"></span>
           <input
             ref={searchRef}
             type="search"
             name="q"
+            defaultValue={urlQ}
+            onChange={onType}
             aria-label="Search reports"
             placeholder="Search address, ParcelID or BuildingID"
           />

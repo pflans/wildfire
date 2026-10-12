@@ -11,7 +11,7 @@ from report_builder import _total_score
 SUMMARY_KEYS = {
     "id", "objectid", "address", "parcel_id", "building_id", "batch_id", "profile", "status",
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
-    "created_at", "updated_at",
+    "created_at", "updated_at", "last_error",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at"}
 FIELD_KEYS = {"label", "origin", "kind", "source", "override", "value", "overridden"}
@@ -312,7 +312,7 @@ def test_invalid_list_queries_are_422(client, query):
 
 
 def test_unknown_sort_field_is_422(client):
-    err = error(client.get("/api/v1/reports?sort=parcel_id"), 422, "validation_error")
+    err = error(client.get("/api/v1/reports?sort=risk_rate"), 422, "validation_error")
     assert "sort" in err["details"]["query"]
 
 
@@ -347,6 +347,18 @@ def test_sort_fields(client, sortable):
     assert get("-status") == [r1, r2, r3, r4]
     assert get("total_score") == [r4, r1, r3, r2]  # tie r1/r3 -> id asc
     assert get("-total_score") == [r2, r1, r3, r4]
+
+
+def test_sort_by_parcel_and_building_id(client, path):
+    r1 = make(path, 1, {"ParcelID": "P2", "BuildingID": "B1"})
+    r2 = make(path, 2, {"ParcelID": "P1", "BuildingID": "B3"})
+    r3 = make(path, 3, {"ParcelID": "P3", "BuildingID": "B2"})
+
+    def get(sort):
+        return ids(client.get("/api/v1/reports", query_string={"sort": sort}))
+
+    assert get("parcel_id") == [r2, r1, r3]
+    assert get("-building_id") == [r2, r3, r1]
 
 
 def test_default_sort_is_newest_updated_first(client, sortable):
@@ -949,3 +961,122 @@ def test_openapi_documents_report_operations(client):
         _, found_method, op = found[op_id]
         assert found_method == method
         assert codes <= set(op["responses"]), op_id
+
+
+# --- last_error and counts ----------------------------------------------------
+
+def add_failed_job(path, report_id, error_text, status="failed"):
+    conn = db.get_connection(path)
+    conn.execute(
+        "INSERT INTO jobs (type, report_id, status, error, created_at) "
+        "VALUES ('regenerate_report', ?, ?, ?, '2026-10-05T00:00:00+00:00')", (report_id, status, error_text),
+    )
+    conn.commit()
+    conn.close()
+
+
+def item(client, rid):
+    data = client.get("/api/v1/reports", query_string={"status": "draft,ready,failed"}).get_json()["data"]
+    return next(i for i in data if i["id"] == rid)
+
+
+def test_last_error_is_latest_failed_job_only_for_failed_reports(client, path):
+    failed = make(path, 1)
+    ready = make(path, 2)
+    no_job = make(path, 3)
+    add_failed_job(path, failed, "old error")
+    add_failed_job(path, failed, "Street View: quota exceeded.")
+    add_failed_job(path, ready, "stale failure")
+    for rid in (failed, no_job):
+        set_status_raw(path, rid, "failed")
+
+    assert item(client, failed)["last_error"] == "Street View: quota exceeded."
+    assert item(client, ready)["last_error"] is None
+    assert item(client, no_job)["last_error"] is None
+
+
+@pytest.fixture
+def counted(path):
+    b1 = db.create_batch(path, "B1")
+    r1 = make(path, 1, {"score_z1": 10, "risk_rate": "High"})
+    r2 = make(path, 2, {"score_z1": 20, "risk_rate": "high"})
+    r3 = make(path, 3, {"score_z1": 30, "risk_rate": "Low"})
+    r4 = make(path, 4, {"score_z1": 40})
+    r5 = draft(path, 5, UTAddPtID="MARKER")
+    r6 = make(path, 6, {"score_z1": 99, "risk_rate": "Low"})
+    set_status_raw(path, r3, "failed")
+    db.archive_report(path, r6)
+    conn = db.get_connection(path)
+    conn.execute("UPDATE reports SET batch_id = ? WHERE id IN (?, ?)", (b1, r1, r3))
+    conn.commit()
+    conn.close()
+    return dict(b1=b1, r1=r1, r2=r2, r3=r3, r4=r4, r5=r5, r6=r6)
+
+
+def counts(client, **query):
+    resp = client.get("/api/v1/reports/counts", query_string=query)
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    return resp.get_json()
+
+
+def risk(body):
+    return {r["risk_rate"]: r["count"] for r in body["risk_rates"]}
+
+
+def test_counts_defaults(client, path, counted):
+    body = counts(client)
+
+    assert body["statuses"] == {
+        "draft": 1, "queued": 0, "generating": 0, "ready": 3, "failed": 1, "archived": 1,
+    }
+    assert body["total"] == 5
+    assert body["avg_total_score"] == pytest.approx(25.0)
+    assert risk(body) == {"High": 2, "Low": 1, None: 2}
+    assert body["risk_rates"][-1]["risk_rate"] is None
+    assert client.get("/api/v1/reports/counts").headers["Cache-Control"] == "no-store"
+
+
+def test_counts_average_uses_overrides(client, path, counted):
+    patch(client, counted["r1"], {"score_z1": 110})
+    assert counts(client)["avg_total_score"] == pytest.approx(50.0)
+
+
+def test_counts_status_filter_ignores_own_dimension(client, path, counted):
+    base, body = counts(client), counts(client, status="failed")
+
+    assert body["statuses"] == base["statuses"]
+    assert body["total"] == 1
+    assert body["avg_total_score"] == pytest.approx(30.0)
+    assert risk(body) == {"Low": 1}
+
+
+def test_counts_risk_filter_ignores_own_dimension_and_merges_case(client, path, counted):
+    base, body = counts(client), counts(client, risk_rate="HIGH")
+
+    assert body["risk_rates"] == base["risk_rates"]
+    assert body["total"] == 2
+    assert body["statuses"]["ready"] == 2 and body["statuses"]["failed"] == 0
+
+
+def test_counts_honour_other_filters_and_match_list_total(client, path, counted):
+    for query in (
+        {"q": "ADDR 1"}, {"batch_id": counted["b1"]}, {"total_score_min": 15, "total_score_max": 35},
+        {"generated_from": "2026-10-05", "generated_to": "2026-10-05"}, {"status": "draft,archived"},
+    ):
+        listed = client.get("/api/v1/reports", query_string=query).get_json()["meta"]["total"]
+        assert counts(client, **query)["total"] == listed, query
+    assert counts(client, batch_id=counted["b1"])["total"] == 2
+    assert counts(client, generated_from="2027-01-01")["total"] == 0
+
+
+@pytest.mark.parametrize("query", [
+    "status=bogus", "total_score_min=5&total_score_max=1", "generated_from=2026-02-01&generated_to=2026-01-01",
+])
+def test_counts_validation_matches_list(client, query):
+    error(client.get(f"/api/v1/reports/counts?{query}"), 422, "validation_error")
+
+
+def test_counts_route_is_not_the_detail_route(client, path):
+    make(path, 1)
+    assert client.get("/api/v1/reports/counts").get_json()["total"] == 1
+    assert client.get("/api/v1/reports/1").get_json()["id"] == 1

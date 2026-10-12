@@ -41,6 +41,218 @@ a:focus-visible,
   max-width: 448px;
 }
 
+/* Reports list (wireframe 01) */
+.scorecards {
+  grid-template-columns: repeat(4, 1fr);
+}
+button.scorecard {
+  display: block;
+  width: 100%;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.scorecard:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.scorecard > span {
+  display: block;
+}
+.scorecard .k {
+  display: flex;
+}
+
+.overview-body > div {
+  padding: var(--s4) var(--s5) var(--s5);
+  max-width: 560px;
+}
+.hbar {
+  display: grid;
+  grid-template-columns: 80px 1fr 40px;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  height: 32px;
+  font-size: var(--fs-sm);
+}
+button.hbar {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.hbar:hover,
+button.hbar.on {
+  background: var(--primary-tint);
+}
+button.hbar:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hbar .track {
+  display: block;
+  height: 16px;
+}
+.hbar .fill {
+  height: 16px;
+  background: var(--chart-1);
+  border-radius: 0 4px 4px 0;
+}
+.hbar .v {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Filter chips with menus and popovers */
+.menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.chip-btn:focus-visible,
+button.chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.menu,
+.popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 3;
+  min-width: 160px;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    0 1px 3px rgba(60, 64, 67, 0.3),
+    0 4px 8px 3px rgba(60, 64, 67, 0.15);
+}
+.menu {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s2) 0;
+}
+.menu button {
+  height: 36px;
+  padding: 0 var(--s4);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--hover);
+}
+.popover {
+  width: 260px;
+  padding: var(--s4);
+}
+.popover-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+
+/* Table additions */
+.tbl .th-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.tbl .th-sort:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tbl th.sorted.asc::after {
+  content: " \2191";
+}
+.tbl .err {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pager label {
+  color: var(--ink-soft);
+}
+.loadbar {
+  height: 3px;
+  background: linear-gradient(90deg, var(--primary-tint), var(--primary), var(--primary-tint));
+  background-size: 200% 100%;
+  animation: loadbar 1.2s linear infinite;
+}
+@keyframes loadbar {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.empty {
+  padding: var(--s7) var(--s5);
+  text-align: center;
+}
+.empty h2 {
+  margin-bottom: var(--s2);
+}
+.empty .btn {
+  margin-top: var(--s3);
+}
+.toast {
+  position: fixed;
+  left: var(--s5);
+  bottom: var(--s5);
+  z-index: 5;
+  max-width: calc(100vw - 2 * var(--s5));
+}
+button.chip {
+  font-family: inherit;
+}
+.scope select {
+  max-width: 220px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-lg);
+  line-height: 20px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.scope select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* Report detail (wireframe 02): preview beside the details panel. */
 .detail {
   display: grid;
@@ -105,7 +317,7 @@ a:focus-visible,
 .menu-caret {
   margin: 0 -6px 0 -2px;
 }
-.menu {
+.action-menu {
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
@@ -120,8 +332,8 @@ a:focus-visible,
     0 1px 3px rgba(60, 64, 67, 0.3),
     0 4px 8px 3px rgba(60, 64, 67, 0.15);
 }
-.menu a,
-.menu button {
+.action-menu a,
+.action-menu button {
   display: block;
   width: 100%;
   padding: 0 var(--s4);
@@ -135,10 +347,10 @@ a:focus-visible,
   text-decoration: none;
   cursor: pointer;
 }
-.menu a:hover,
-.menu button:hover,
-.menu a:focus-visible,
-.menu button:focus-visible {
+.action-menu a:hover,
+.action-menu button:hover,
+.action-menu a:focus-visible,
+.action-menu button:focus-visible {
   background: var(--hover);
   outline: 0;
 }

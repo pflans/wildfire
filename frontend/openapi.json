@@ -170,7 +170,7 @@
           {
             "in": "query",
             "name": "sort",
-            "description": "Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score. Default: -updated_at. NULLs sort first ascending, last descending",
+            "description": "Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score, parcel_id, building_id. Default: -updated_at. NULLs sort first ascending, last descending",
             "schema": {
               "type": "string",
               "default": null,
@@ -274,6 +274,108 @@
           "reports"
         ],
         "operationId": "listReports"
+      }
+    },
+    "/api/v1/reports/counts": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "description": "Case-insensitive substring of address, parcel ID, or building ID",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "description": "Comma-separated statuses (draft, queued, generating, ready, failed, archived). Default: all except archived",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "risk_rate",
+            "description": "Case-insensitive match on the effective rating",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "total_score_min",
+            "description": "Inclusive",
+            "schema": {
+              "type": "number"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "total_score_max",
+            "description": "Inclusive",
+            "schema": {
+              "type": "number"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "generated_from",
+            "description": "Inclusive, UTC date of the latest version",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "generated_to",
+            "description": "Inclusive, UTC date of the latest version",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportCounts"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "countReports",
+        "description": "Dashboard aggregates for the list's filters. statuses ignores the status filter and risk_rates ignores risk_rate, so each breakdown stays visible while filtering by it; total and avg_total_score apply every filter."
       }
     },
     "/api/v1/reports/{report_id}": {
@@ -1744,6 +1846,11 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "last_error": {
+            "type": "string",
+            "description": "Error of the latest failed job; set only while status is failed",
+            "nullable": true
           }
         },
         "required": [
@@ -1773,6 +1880,57 @@
         "required": [
           "data",
           "meta"
+        ],
+        "additionalProperties": false
+      },
+      "RiskRateCount": {
+        "type": "object",
+        "properties": {
+          "risk_rate": {
+            "type": "string",
+            "description": "null: not rated",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "ReportCounts": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "Reports matching every filter"
+          },
+          "avg_total_score": {
+            "type": "number",
+            "description": "Mean effective score of those reports",
+            "nullable": true
+          },
+          "statuses": {
+            "type": "object",
+            "description": "Count per status (every status present), ignoring the status filter",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "risk_rates": {
+            "type": "array",
+            "description": "Count per effective risk rating, ignoring the risk_rate filter",
+            "items": {
+              "$ref": "#/components/schemas/RiskRateCount"
+            }
+          }
+        },
+        "required": [
+          "risk_rates",
+          "statuses",
+          "total"
         ],
         "additionalProperties": false
       },
@@ -1999,6 +2157,11 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "last_error": {
+            "type": "string",
+            "description": "Error of the latest failed job; set only while status is failed",
+            "nullable": true
           },
           "version_count": {
             "type": "integer"

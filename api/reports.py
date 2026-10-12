@@ -61,6 +61,10 @@ class ReportSummarySchema(ma.Schema):
     override_count = ma.fields.Integer(required=True)
     created_at = ma.fields.String(required=True)
     updated_at = ma.fields.String(required=True)
+    last_error = ma.fields.String(
+        allow_none=True,
+        metadata={"description": "Error of the latest failed job; set only while status is failed"},
+    )
 
 
 class ReportVersionSummarySchema(ma.Schema):
@@ -136,7 +140,9 @@ class AuditEventSchema(ma.Schema):
     details = ma.fields.Dict(allow_none=True)
 
 
-class ReportListArgsSchema(ListArgsSchema):
+class _ReportFilterFields:
+    """Filter fields and validators shared by the list and counts arguments."""
+
     q = ma.fields.String(metadata={"description": "Case-insensitive substring of address, parcel ID, or building ID"})
     status = ma.fields.String(metadata={
         "description": f"Comma-separated statuses ({', '.join(db.STATUSES)}). Default: all except archived",
@@ -147,11 +153,6 @@ class ReportListArgsSchema(ListArgsSchema):
     total_score_max = ma.fields.Float(metadata={"description": "Inclusive"})
     generated_from = ma.fields.Date(metadata={"description": "Inclusive, UTC date of the latest version"})
     generated_to = ma.fields.Date(metadata={"description": "Inclusive, UTC date of the latest version"})
-    sort = ma.fields.String(
-        load_default=None,
-        metadata={"description": f"Comma-separated, '-' for descending. Fields: {', '.join(SORT_FIELDS)}. "
-                                 f"Default: {DEFAULT_SORT}. NULLs sort first ascending, last descending"},
-    )
 
     @ma.validates("status")
     def _check_status(self, value, **kwargs):
@@ -169,6 +170,36 @@ class ReportListArgsSchema(ListArgsSchema):
         start, end = data.get("generated_from"), data.get("generated_to")
         if start is not None and end is not None and start > end:
             raise ma.ValidationError("generated_from must not be after generated_to.", "generated_from")
+
+
+class ReportListArgsSchema(_ReportFilterFields, ListArgsSchema):
+    sort = ma.fields.String(
+        load_default=None,
+        metadata={"description": f"Comma-separated, '-' for descending. Fields: {', '.join(SORT_FIELDS)}. "
+                                 f"Default: {DEFAULT_SORT}. NULLs sort first ascending, last descending"},
+    )
+
+
+class ReportCountsArgsSchema(_ReportFilterFields, ma.Schema):
+    pass
+
+
+class RiskRateCountSchema(ma.Schema):
+    risk_rate = ma.fields.String(allow_none=True, metadata={"description": "null: not rated"})
+    count = ma.fields.Integer(required=True)
+
+
+class ReportCountsSchema(ma.Schema):
+    total = ma.fields.Integer(required=True, metadata={"description": "Reports matching every filter"})
+    avg_total_score = ma.fields.Float(allow_none=True, metadata={"description": "Mean effective score of those reports"})
+    statuses = ma.fields.Dict(
+        keys=ma.fields.String(), values=ma.fields.Integer(), required=True,
+        metadata={"description": "Count per status (every status present), ignoring the status filter"},
+    )
+    risk_rates = ma.fields.List(
+        ma.fields.Nested(RiskRateCountSchema), required=True,
+        metadata={"description": "Count per effective risk rating, ignoring the risk_rate filter"},
+    )
 
 
 class _VersionListArgsSchema(ListArgsSchema):
@@ -327,6 +358,26 @@ def list_reports(args):
         offset=offset(args),
     )
     return page_envelope([dict(r) for r in rows], args, total)
+
+
+@blp.route("/counts")
+@blp.doc(
+    operationId="countReports",
+    description="Dashboard aggregates for the list's filters. statuses ignores the status "
+                "filter and risk_rates ignores risk_rate, so each breakdown stays visible while "
+                "filtering by it; total and avg_total_score apply every filter.",
+)
+@blp.arguments(ReportCountsArgsSchema, location="query")
+@blp.response(200, ReportCountsSchema)
+def count_reports(args):
+    statuses = _split_statuses(args["status"]) if args.get("status") else None
+    body = db.count_reports(
+        _db(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
+        risk_rate=args.get("risk_rate"), total_score_min=args.get("total_score_min"),
+        total_score_max=args.get("total_score_max"), generated_from=args.get("generated_from"),
+        generated_to=args.get("generated_to"),
+    )
+    return body, 200, {"Cache-Control": "no-store"}
 
 
 @blp.route("/<int:report_id>", methods=["GET"])

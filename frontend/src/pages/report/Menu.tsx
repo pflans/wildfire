@@ -54,7 +54,7 @@ export function Menu({
         )}
       </button>
       {open && (
-        <ul className="menu" role="menu" id={menuId} aria-label={label}>
+        <ul className="action-menu" role="menu" id={menuId} aria-label={label}>
           {items.map((item) => (
             <li key={item.label} role="none">
               {item.href ? (

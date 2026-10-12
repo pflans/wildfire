@@ -70,6 +70,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Dashboard aggregates for the list's filters. statuses ignores the status filter and risk_rates ignores risk_rate, so each breakdown stays visible while filtering by it; total and avg_total_score apply every filter. */
+        get: operations["countReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{report_id}": {
         parameters: {
             query?: never;
@@ -514,10 +531,29 @@ export interface components {
             override_count: number;
             created_at: string;
             updated_at: string;
+            /** @description Error of the latest failed job; set only while status is failed */
+            last_error?: string | null;
         };
         ReportSummaryPage: {
             data: components["schemas"]["ReportSummary"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        RiskRateCount: {
+            /** @description null: not rated */
+            risk_rate?: string | null;
+            count: number;
+        };
+        ReportCounts: {
+            /** @description Reports matching every filter */
+            total: number;
+            /** @description Mean effective score of those reports */
+            avg_total_score?: number | null;
+            /** @description Count per status (every status present), ignoring the status filter */
+            statuses: {
+                [key: string]: number;
+            };
+            /** @description Count per effective risk rating, ignoring the risk_rate filter */
+            risk_rates: components["schemas"]["RiskRateCount"][];
         };
         Assets: {
             map_image?: string | null;
@@ -585,6 +621,8 @@ export interface components {
             override_count: number;
             created_at: string;
             updated_at: string;
+            /** @description Error of the latest failed job; set only while status is failed */
+            last_error?: string | null;
             version_count: number;
             /** @description When the property's ArcGIS record was last synced (null if it never was) */
             source_synced_at?: string | null;
@@ -964,7 +1002,7 @@ export interface operations {
                 page?: number;
                 /** @description Items per page (max 100) */
                 per_page?: number;
-                /** @description Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score. Default: -updated_at. NULLs sort first ascending, last descending */
+                /** @description Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score, parcel_id, building_id. Default: -updated_at. NULLs sort first ascending, last descending */
                 sort?: string | null;
                 /** @description Case-insensitive substring of address, parcel ID, or building ID */
                 q?: string;
@@ -995,6 +1033,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportSummaryPage"];
+                };
+            };
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    countReports: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of address, parcel ID, or building ID */
+                q?: string;
+                /** @description Comma-separated statuses (draft, queued, generating, ready, failed, archived). Default: all except archived */
+                status?: string;
+                batch_id?: number;
+                /** @description Case-insensitive match on the effective rating */
+                risk_rate?: string;
+                /** @description Inclusive */
+                total_score_min?: number;
+                /** @description Inclusive */
+                total_score_max?: number;
+                /** @description Inclusive, UTC date of the latest version */
+                generated_from?: string;
+                /** @description Inclusive, UTC date of the latest version */
+                generated_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCounts"];
                 };
             };
             422: components["responses"]["UNPROCESSABLE_ENTITY"];

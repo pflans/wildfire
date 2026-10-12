@@ -712,7 +712,9 @@ _REPORTS_QUERY = (
     f"({_eff('risk_rate', 'o_risk_rate')}) AS risk_rate, "
     f"({_total_score_sql()}) AS total_score, "
     "a.override_count AS override_count, a.version_count AS version_count, "
-    "a.created_at AS created_at, a.updated_at AS updated_at "
+    "a.created_at AS created_at, a.updated_at AS updated_at, "
+    "CASE WHEN a.status = 'failed' THEN (SELECT error FROM jobs j WHERE j.report_id = a.id "
+    "AND j.status = 'failed' ORDER BY j.id DESC LIMIT 1) END AS last_error "
     f"FROM base a {_OVERRIDE_JOINS}"
     ") "
 )
@@ -724,6 +726,8 @@ REPORT_SORT_COLUMNS = {
     "updated_at": "updated_at",
     "generated_at": "generated_at",
     "total_score": "total_score",
+    "parcel_id": "parcel_id",
+    "building_id": "building_id",
 }
 
 
@@ -731,17 +735,12 @@ def _escape_like(q):
     return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def list_reports_page(
-    db_path, *, q=None, statuses=None, batch_id=None, risk_rate=None,
-    total_score_min=None, total_score_max=None, generated_from=None, generated_to=None,
-    sort=(("updated_at", True),), limit=25, offset=0,
+def _report_filters(
+    q=None, statuses=None, batch_id=None, risk_rate=None, total_score_min=None,
+    total_score_max=None, generated_from=None, generated_to=None, *, skip=(),
 ):
-    """One page of report summaries (latest version, effective values) plus the total.
-
-    Summaries use the effective risk_rate and total_score (overrides applied). `sort` is a
-    sequence of (field, descending) with fields from REPORT_SORT_COLUMNS; id is the final
-    tiebreaker. NULLs sort first ascending and last descending.
-    """
+    """WHERE clause and params over _REPORTS_QUERY. `skip` names filters to leave out
+    ("status", "risk_rate"); skipping status means every status, archived included."""
     where, params = [], []
     if q:
         like = f"%{_escape_like(q)}%"
@@ -752,7 +751,9 @@ def list_reports_page(
             ) + ")"
         )
         params += [like] * 3
-    if statuses is None:
+    if "status" in skip:
+        pass
+    elif statuses is None:
         where.append("status != 'archived'")
     else:
         statuses = list(statuses)
@@ -761,7 +762,7 @@ def list_reports_page(
     if batch_id is not None:
         where.append("batch_id = ?")
         params.append(batch_id)
-    if risk_rate is not None:
+    if risk_rate is not None and "risk_rate" not in skip:
         where.append("lower(risk_rate) = lower(?)")
         params.append(risk_rate)
     if total_score_min is not None:
@@ -777,6 +778,24 @@ def list_reports_page(
         where.append("substr(generated_at, 1, 10) <= ?")
         params.append(str(generated_to))
     clause = (" WHERE " + " AND ".join(where)) if where else ""
+    return clause, params
+
+
+def list_reports_page(
+    db_path, *, q=None, statuses=None, batch_id=None, risk_rate=None,
+    total_score_min=None, total_score_max=None, generated_from=None, generated_to=None,
+    sort=(("updated_at", True),), limit=25, offset=0,
+):
+    """One page of report summaries (latest version, effective values) plus the total.
+
+    Summaries use the effective risk_rate and total_score (overrides applied). `sort` is a
+    sequence of (field, descending) with fields from REPORT_SORT_COLUMNS; id is the final
+    tiebreaker. NULLs sort first ascending and last descending.
+    """
+    clause, params = _report_filters(
+        q, statuses, batch_id, risk_rate, total_score_min, total_score_max,
+        generated_from, generated_to,
+    )
     order = _page_order(sort, REPORT_SORT_COLUMNS, "id")
     conn = get_connection(db_path)
     try:
@@ -790,6 +809,54 @@ def list_reports_page(
     finally:
         conn.close()
     return rows, total
+
+
+def count_reports(
+    db_path, *, q=None, statuses=None, batch_id=None, risk_rate=None, total_score_min=None,
+    total_score_max=None, generated_from=None, generated_to=None,
+):
+    """Aggregates for the reports dashboard, from one snapshot.
+
+    statuses ignores the status filter (archived included), risk_rates ignores the risk_rate
+    filter; total and avg_total_score apply every filter. Risk ratings that differ only in
+    case merge under the most common spelling; unrated reports form a None bucket.
+    """
+    args = (q, statuses, batch_id, risk_rate, total_score_min, total_score_max,
+            generated_from, generated_to)
+    conn = get_connection(db_path)
+    try:
+        conn.execute("BEGIN")
+        clause, params = _report_filters(*args, skip=("status",))
+        status_counts = dict.fromkeys(STATUSES, 0)
+        for r in conn.execute(
+                f"SELECT status, COUNT(*) AS n FROM ({_REPORTS_QUERY}){clause} GROUP BY status",
+                params):
+            status_counts[r["status"]] = r["n"]
+        clause, params = _report_filters(*args, skip=("risk_rate",))
+        raw = conn.execute(
+            f"SELECT risk_rate, COUNT(*) AS n FROM ({_REPORTS_QUERY}){clause} "
+            "GROUP BY risk_rate", params).fetchall()
+        clause, params = _report_filters(*args)
+        total, avg = conn.execute(
+            f"SELECT COUNT(*), AVG(total_score) FROM ({_REPORTS_QUERY}){clause}", params
+        ).fetchone()
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
+    merged = {}
+    for r in raw:
+        value = r["risk_rate"]
+        key = None if value is None else str(value).lower()
+        spellings, n = merged.setdefault(key, ({}, [0]))
+        spellings[value] = r["n"]
+        n[0] += r["n"]
+    risk_rates = []
+    for key, (spellings, n) in merged.items():
+        name = None if key is None else min(spellings, key=lambda v: (-spellings[v], str(v)))
+        risk_rates.append({"risk_rate": name, "count": n[0]})
+    risk_rates.sort(key=lambda x: (x["risk_rate"] is None, str(x["risk_rate"]).lower()))
+    return {"total": total, "avg_total_score": avg, "statuses": status_counts,
+            "risk_rates": risk_rates}
 
 
 def get_report_summary(db_path, report_id):
