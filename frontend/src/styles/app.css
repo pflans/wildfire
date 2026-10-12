@@ -67,6 +67,17 @@ button.scorecard:focus-visible {
   display: flex;
 }
 
+/* Batch progress (wireframe 05): counts only, not filters */
+.scorecards.static {
+  grid-template-columns: repeat(5, 1fr);
+}
+.scorecards.static .scorecard {
+  cursor: default;
+}
+.scorecards.static .scorecard:hover {
+  background: none;
+}
+
 .overview-body > div {
   padding: var(--s4) var(--s5) var(--s5);
   max-width: 560px;

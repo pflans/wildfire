@@ -1,0 +1,199 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse, renderApp } from "../../test/render";
+
+type Json = Record<string, unknown>;
+
+const COUNTS = { draft: 0, queued: 2, generating: 1, ready: 5, failed: 2, archived: 1 };
+
+function batch(extra: Json = {}): Json {
+  return {
+    id: 3,
+    name: "Eagle Cove 2026",
+    profile: "eagle_cove",
+    created_at: "2026-10-11T10:02:00+00:00",
+    report_count: 10,
+    counts: COUNTS,
+    active_job: null,
+    summary_url: null,
+    ...extra,
+  };
+}
+
+function progress(extra: Json = {}): Json {
+  return {
+    counts: COUNTS,
+    total: 10,
+    done: false,
+    active_jobs: 3,
+    batch_jobs: { sync_batch_source: null, batch_summary: null },
+    failures: [
+      {
+        report_id: 21,
+        objectid: 1021,
+        building_id: "B-21",
+        address: "SUMMIT CO|9850 N SummitView Dr",
+        job_id: 812,
+        error: "Street View: HTTP 429 quota exceeded",
+        finished_at: "2026-10-11T10:31:00+00:00",
+      },
+      {
+        report_id: 22,
+        objectid: 1022,
+        building_id: null,
+        address: null,
+        job_id: 790,
+        error: "ArcGIS: feature 1187 not found",
+        finished_at: "2026-10-11T10:12:00+00:00",
+      },
+    ],
+    ...extra,
+  };
+}
+
+interface Call {
+  method: string;
+  path: string;
+}
+
+function mockApi(handle: (call: Call) => unknown): Call[] {
+  const calls: Call[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const request = input as Request;
+    const call = { method: request.method, path: new URL(request.url).pathname };
+    calls.push(call);
+    const result = handle(call);
+    return result instanceof Response ? result : jsonResponse(result ?? {});
+  });
+  return calls;
+}
+
+function defaults(b: Json = batch(), p: Json = progress()) {
+  return (call: Call): unknown => {
+    if (call.path === "/api/v1/batches")
+      return { data: [b], meta: { page: 1, per_page: 100, total: 1, total_pages: 1 } };
+    if (call.path === "/api/v1/batches/3") return b;
+    if (call.path === "/api/v1/batches/3/progress") return p;
+    if (call.path === "/api/v1/batches/3/retry-failed")
+      return jsonResponse(
+        {
+          batch_id: 3,
+          enqueued: [
+            { report_id: 21, job_id: 900 },
+            { report_id: 22, job_id: 901 },
+          ],
+          skipped: [],
+        },
+        202,
+      );
+    if (call.path === "/api/v1/reports/21/regenerate")
+      return jsonResponse({ id: 902, status: "queued" }, 202);
+    if (call.path === "/api/v1/batches/3/summary")
+      return jsonResponse({ id: 903, status: "queued" }, 202);
+    return undefined;
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("BatchesPage", () => {
+  it("lists batches with counts and links to their progress", async () => {
+    mockApi(defaults());
+    renderApp("/batches");
+    const link = await screen.findByRole("link", { name: "Eagle Cove 2026" });
+    expect(link).toHaveAttribute("href", "/batches/3");
+    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
+    expect(screen.getByText(/5 ready, 2 failed, 3 in progress/)).toBeInTheDocument();
+  });
+});
+
+describe("BatchProgressPage", () => {
+  it("shows counts by status and the failures", async () => {
+    mockApi(defaults());
+    renderApp("/batches/3");
+    expect(await screen.findByRole("heading", { name: "Eagle Cove 2026" })).toBeInTheDocument();
+    const cards = within(screen.getByRole("region", { name: "Progress" }));
+    expect(cards.getByText("Ready").nextSibling).toHaveTextContent("5");
+    expect(cards.getByText("Failed").nextSibling).toHaveTextContent("2");
+    expect(cards.getByText("7 of 10 reports finished · 3 jobs active")).toBeInTheDocument();
+
+    const failures = within(screen.getByRole("region", { name: "Failures" }));
+    expect(failures.getByRole("link", { name: "9850 N SummitView Dr" })).toHaveAttribute(
+      "href",
+      "/reports/21",
+    );
+    expect(failures.getByText("Street View: HTTP 429 quota exceeded")).toBeInTheDocument();
+    expect(failures.getByRole("link", { name: "Report #22" })).toBeInTheDocument();
+  });
+
+  it("retries all failures, or one", async () => {
+    const calls = mockApi(defaults());
+    renderApp("/batches/3");
+    await userEvent.click(await screen.findByRole("button", { name: "Retry 2 failed" }));
+    expect(await screen.findByText("Queued 2 of 2 failed reports.")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "POST", path: "/api/v1/batches/3/retry-failed" });
+
+    const row = screen.getByRole("link", { name: "9850 N SummitView Dr" }).closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Queued report #21 again.")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "POST", path: "/api/v1/reports/21/regenerate" });
+  });
+
+  it("generates the summary sheet and links to it once it exists", async () => {
+    const calls = mockApi(defaults());
+    renderApp("/batches/3");
+    const summary = within(await screen.findByRole("region", { name: "Summary sheet" }));
+    expect(summary.getByText("Not generated yet")).toBeInTheDocument();
+    await userEvent.click(summary.getByRole("button", { name: "Generate summary sheet" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ method: "POST", path: "/api/v1/batches/3/summary" }),
+    );
+  });
+
+  it("offers the summary sheet downloads when one exists", async () => {
+    const done = progress({
+      done: true,
+      failures: [],
+      batch_jobs: {
+        sync_batch_source: null,
+        batch_summary: {
+          id: 903,
+          status: "succeeded",
+          error: null,
+          finished_at: "2026-10-11T11:00:00+00:00",
+        },
+      },
+    });
+    mockApi(defaults(batch({ summary_url: "/files/batches/3/summary.html" }), done));
+    renderApp("/batches/3");
+    const summary = within(await screen.findByRole("region", { name: "Summary sheet" }));
+    expect(summary.getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      "/files/batches/3/summary.html",
+    );
+    expect(summary.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
+      "href",
+      "/api/v1/batches/3/summary?format=pdf",
+    );
+    expect(screen.queryByRole("region", { name: "Failures" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Running")).not.toBeInTheDocument();
+  });
+
+  it("hides the summary sheet for default-profile batches", async () => {
+    mockApi(defaults(batch({ profile: "default" })));
+    renderApp("/batches/3");
+    await screen.findByRole("heading", { name: "Eagle Cove 2026" });
+    expect(screen.queryByRole("region", { name: "Summary sheet" })).not.toBeInTheDocument();
+  });
+
+  it("shows an error when the batch cannot be loaded", async () => {
+    mockApi(() =>
+      jsonResponse({ error: { code: "not_found", message: "Batch 3 not found." } }, 404),
+    );
+    renderApp("/batches/3");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Batch 3 not found.");
+  });
+});

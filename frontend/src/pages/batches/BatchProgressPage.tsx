@@ -1,0 +1,309 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import { api, unwrap, type Schemas } from "../../api/client";
+import { addressOf, errorMessage, formatDateTime, textOrDash } from "../../lib/format";
+import { BatchBar } from "./BatchBar";
+
+type Batch = Schemas["Batch"];
+type Progress = Schemas["BatchProgress"];
+type JobRef = Schemas["BatchJobRef"];
+
+const POLL_MS = 3000;
+
+const CARDS = [
+  { status: "ready", label: "Ready", icon: "i-check", color: "var(--ok)" },
+  { status: "failed", label: "Failed", icon: "i-error", color: "var(--bad)" },
+  { status: "generating", label: "Generating", icon: "i-sync", color: "var(--info)" },
+  { status: "queued", label: "Queued", icon: "i-schedule", color: "var(--ink-soft)" },
+  { status: "draft", label: "Draft", icon: "i-report", color: "var(--ink-soft)" },
+];
+
+function jobRef(progress: Progress | undefined, type: string): JobRef | null {
+  const job = progress?.batch_jobs[type];
+  return job && "id" in job ? (job as JobRef) : null;
+}
+
+const isActive = (job: JobRef | null) => job?.status === "queued" || job?.status === "running";
+
+/** One batch: counts by status, failures with retry, the summary sheet and the batch zip. */
+export function BatchProgressPage() {
+  const id = Number(useParams().id);
+  const [data, setData] = useState<{ batch: Batch; progress: Progress } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [snack, setSnack] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const path = { batch_id: id };
+    Promise.all([
+      api.GET("/api/v1/batches/{batch_id}", { params: { path }, signal }).then(unwrap),
+      api.GET("/api/v1/batches/{batch_id}/progress", { params: { path }, signal }).then(unwrap),
+    ]).then(
+      ([batch, progress]) => {
+        setData({ batch, progress });
+        setError(null);
+      },
+      (e: unknown) => {
+        if (!signal.aborted) setError(errorMessage(e));
+      },
+    );
+    return () => controller.abort();
+  }, [id, tick]);
+
+  const progress = data?.progress;
+  const summaryJob = jobRef(progress, "batch_summary");
+  const syncJob = jobRef(progress, "sync_batch_source");
+  const running = !!progress && (!progress.done || isActive(summaryJob) || isActive(syncJob));
+
+  // Poll while reports or batch jobs are running; not while the tab is hidden.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) setTick((t) => t + 1);
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [running]);
+
+  useEffect(() => {
+    if (!snack) return;
+    const timer = setTimeout(() => setSnack(null), 8000);
+    return () => clearTimeout(timer);
+  }, [snack]);
+
+  async function act(request: () => Promise<string>) {
+    setBusy(true);
+    try {
+      setSnack(await request());
+    } catch (e) {
+      setSnack(errorMessage(e));
+    } finally {
+      setBusy(false);
+      setTick((t) => t + 1);
+    }
+  }
+
+  const path = { batch_id: id };
+  const retryAll = () =>
+    act(async () => {
+      const r = unwrap(
+        await api.POST("/api/v1/batches/{batch_id}/retry-failed", { params: { path } }),
+      );
+      return `Queued ${r.enqueued.length} of ${r.enqueued.length + r.skipped.length} failed reports.`;
+    });
+  const retryOne = (reportId: number) =>
+    act(async () => {
+      unwrap(
+        await api.POST("/api/v1/reports/{report_id}/regenerate", {
+          params: { path: { report_id: reportId } },
+        }),
+      );
+      return `Queued report #${reportId} again.`;
+    });
+  const makeSummary = () =>
+    act(async () => {
+      unwrap(await api.POST("/api/v1/batches/{batch_id}/summary", { params: { path } }));
+      return "Generating the summary sheet.";
+    });
+
+  if (!data) {
+    return (
+      <>
+        <div className="crumbs">
+          <Link to="/batches">Batches</Link>
+        </div>
+        {error ? (
+          <div className="banner bad" role="alert">
+            <span className="i i-error" aria-hidden="true"></span>
+            <div className="body">
+              <b>Could not load batch {id}.</b> {error}
+            </div>
+            <div className="acts">
+              <button type="button" className="btn text" onClick={() => setTick((t) => t + 1)}>
+                Try again
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="loadbar" role="progressbar" aria-label="Loading" />
+        )}
+      </>
+    );
+  }
+
+  const { batch } = data;
+  const { counts, total, failures } = data.progress;
+  const finished = (counts.ready ?? 0) + (counts.failed ?? 0);
+  const eagleCove = batch.profile === "eagle_cove";
+
+  return (
+    <>
+      <div className="crumbs">
+        <Link to="/batches">Batches</Link>
+        <span className="i xs i-right" aria-hidden="true"></span>
+        <span>{batch.name}</span>
+      </div>
+      <div className="page-header">
+        <h1>{batch.name}</h1>
+        {running && <span className="badge generating">Running</span>}
+        <span className="spacer"></span>
+        <Link className="btn" to={`/reports?batch=${batch.id}`}>
+          View reports
+        </Link>
+        <a className="btn primary" href={`/api/v1/batches/${batch.id}/export`} download>
+          Download batch zip
+        </a>
+      </div>
+
+      {error && (
+        <div className="banner bad" role="alert" style={{ marginBottom: "var(--s4)" }}>
+          <span className="i i-error" aria-hidden="true"></span>
+          <div className="body">
+            <b>Could not refresh.</b> {error}
+          </div>
+        </div>
+      )}
+
+      <section className="card" style={{ marginBottom: "var(--s5)" }} aria-label="Progress">
+        <div className="scorecards static">
+          {CARDS.map((c) => (
+            <div key={c.status} className="scorecard">
+              <span className="k">
+                <span
+                  className={`i ${c.icon}`}
+                  style={{ color: c.color }}
+                  aria-hidden="true"
+                ></span>
+                {c.label}
+              </span>
+              <span className="n">{(counts[c.status] ?? 0).toLocaleString("en-US")}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ padding: "var(--s4) var(--s5) var(--s5)" }}>
+          <BatchBar counts={counts} total={total} large />
+          <div className="row small muted" style={{ marginTop: "var(--s3)" }}>
+            <span>
+              {finished} of {total} reports finished
+              {data.progress.active_jobs > 0 && ` · ${data.progress.active_jobs} jobs active`}
+            </span>
+            <span className="spacer"></span>
+            Created {formatDateTime(batch.created_at)}
+          </div>
+        </div>
+      </section>
+
+      {failures.length > 0 && (
+        <section className="card" style={{ marginBottom: "var(--s5)" }} aria-label="Failures">
+          <div className="toolbar">
+            <span className="chip on">
+              <span className="i i-error" aria-hidden="true"></span>Failed
+            </span>
+            <span className="small muted">
+              The rest of the batch keeps running. Retry now or after it finishes.
+            </span>
+            <span className="spacer"></span>
+            <button type="button" className="btn sm" disabled={busy} onClick={retryAll}>
+              Retry {failures.length} failed
+            </button>
+          </div>
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Address</th>
+                <th>BuildingID</th>
+                <th>Job</th>
+                <th>Error</th>
+                <th>Finished</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {failures.map((f) => (
+                <tr key={f.report_id}>
+                  <td>
+                    <Link className="addr" to={`/reports/${f.report_id}`}>
+                      {addressOf(f.address) ?? `Report #${f.report_id}`}
+                    </Link>
+                  </td>
+                  <td className="mono">{textOrDash(f.building_id)}</td>
+                  <td className="mono">{f.job_id != null ? `#${f.job_id}` : "–"}</td>
+                  <td>
+                    <span className="err">{f.error ?? "No error recorded"}</span>
+                  </td>
+                  <td>{formatDateTime(f.finished_at)}</td>
+                  <td className="actions">
+                    <button
+                      type="button"
+                      className="btn text sm"
+                      disabled={busy}
+                      onClick={() => retryOne(f.report_id)}
+                    >
+                      Retry
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {eagleCove && (
+        <section className="card" aria-label="Summary sheet">
+          <div className="toolbar">
+            <h2>Summary sheet</h2>
+            <span className="small muted">
+              {isActive(summaryJob)
+                ? "Generating…"
+                : summaryJob?.status === "failed"
+                  ? `Last attempt failed: ${summaryJob.error ?? "unknown error"}`
+                  : batch.summary_url
+                    ? `Generated ${formatDateTime(summaryJob?.finished_at)}`
+                    : "Not generated yet"}
+            </span>
+            <span className="spacer"></span>
+            {batch.summary_url && (
+              <>
+                <a
+                  className="btn text sm"
+                  href={batch.summary_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open
+                </a>
+                <a
+                  className="btn text sm"
+                  href={`/api/v1/batches/${batch.id}/summary?format=pdf`}
+                  download
+                >
+                  Download PDF
+                </a>
+              </>
+            )}
+            <button
+              type="button"
+              className="btn sm"
+              disabled={busy || isActive(summaryJob) || isActive(syncJob)}
+              onClick={makeSummary}
+            >
+              {batch.summary_url ? "Regenerate summary sheet" : "Generate summary sheet"}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {snack && (
+        <div className="snackbar toast" role="status">
+          <span>{snack}</span>
+          <button type="button" className="btn text sm" onClick={() => setSnack(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

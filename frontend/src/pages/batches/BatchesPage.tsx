@@ -1,0 +1,107 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { api, unwrap, type Schemas } from "../../api/client";
+import { errorMessage, formatDateTime } from "../../lib/format";
+import { BatchBar } from "./BatchBar";
+
+type Batch = Schemas["Batch"];
+
+const PROFILES: Record<string, string> = { default: "Default", eagle_cove: "Eagle Cove" };
+
+/** Every batch, newest first, with its status counts. Each row opens the batch progress page. */
+export function BatchesPage() {
+  const [batches, setBatches] = useState<Batch[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .GET("/api/v1/batches", {
+        params: { query: { per_page: 100, sort: "-created_at" } },
+        signal: controller.signal,
+      })
+      .then(unwrap)
+      .then(
+        (page) => {
+          setBatches(page.data);
+          setError(null);
+        },
+        (e: unknown) => {
+          if (!controller.signal.aborted) setError(errorMessage(e));
+        },
+      );
+    return () => controller.abort();
+  }, [reload]);
+
+  return (
+    <>
+      <div className="page-header">
+        <h1>Batches</h1>
+      </div>
+      {error && (
+        <div className="banner bad" role="alert">
+          <span className="i i-error" aria-hidden="true"></span>
+          <div className="body">
+            <b>Could not load batches.</b> {error}
+          </div>
+          <div className="acts">
+            <button type="button" className="btn text" onClick={() => setReload((n) => n + 1)}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+      {batches?.length === 0 && (
+        <section className="card">
+          <div className="card-body empty">
+            <h2>No batches yet</h2>
+            <p className="muted">Batches are created through the API or an Eagle Cove import.</p>
+          </div>
+        </section>
+      )}
+      {batches == null && !error && (
+        <div className="loadbar" role="progressbar" aria-label="Loading" />
+      )}
+      {batches != null && batches.length > 0 && (
+        <section className="card">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Batch</th>
+                <th>Profile</th>
+                <th className="num">Reports</th>
+                <th>Progress</th>
+                <th className="sorted">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {batches.map((b) => (
+                <tr key={b.id}>
+                  <td>
+                    <Link className="addr" to={`/batches/${b.id}`}>
+                      {b.name}
+                    </Link>
+                  </td>
+                  <td>{PROFILES[b.profile] ?? b.profile}</td>
+                  <td className="num">{b.report_count}</td>
+                  <td style={{ minWidth: 200 }}>
+                    <BatchBar counts={b.counts} total={b.report_count} />
+                    <span className="sub" style={{ marginTop: 4 }}>
+                      {b.counts.ready ?? 0} ready
+                      {(b.counts.failed ?? 0) > 0 && <>, {b.counts.failed} failed</>}
+                      {(b.counts.queued ?? 0) + (b.counts.generating ?? 0) > 0 && (
+                        <>, {(b.counts.queued ?? 0) + (b.counts.generating ?? 0)} in progress</>
+                      )}
+                    </span>
+                  </td>
+                  <td>{formatDateTime(b.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  );
+}
