@@ -1,4 +1,4 @@
-import { limitsText, originText, toInput, type Field } from "./fields";
+import { display, limitsText, originText, toInput, type Field } from "./fields";
 
 /** One editable field: label, where its value comes from, the input, and its message. */
 export function FieldRow({
@@ -6,18 +6,23 @@ export function FieldRow({
   input,
   unsaved,
   error,
+  editedBy,
   disabled,
   onChange,
   onBlur,
+  onReset,
 }: {
   field: Field;
   /** The user's text, or undefined when the field is untouched. */
   input: string | undefined;
   unsaved: boolean;
   error: string | undefined;
+  /** "edited by P. Murray on Oct 10, 9:03 AM" for an overridden field. */
+  editedBy: string | undefined;
   disabled: boolean;
   onChange: (input: string) => void;
   onBlur: () => void;
+  onReset: () => void;
 }) {
   const id = `field-${field.name}`;
   const value = input ?? toInput(field.value);
@@ -55,14 +60,45 @@ export function FieldRow({
     );
   }
 
+  const rowClass = [
+    "field-row",
+    field.kind === "text" && "full",
+    field.overridden && "overridden",
+  ].filter(Boolean);
+
   return (
-    <div className={field.kind === "text" ? "field-row full" : "field-row"}>
+    <div className={rowClass.join(" ")}>
       <div>
         <label className="lbl" htmlFor={id}>
           {field.label}
+          {field.overridden && <span className="tag override">Edited</span>}
           {unsaved && <span className="tag warn">Unsaved</span>}
         </label>
-        <div className="source">{originText(field)}</div>
+        {field.overridden ? (
+          <>
+            <div className="source">
+              {field.origin === "annotation" ? (
+                originText(field)
+              ) : (
+                <>
+                  Source value <s>{display(field.source)}</s>
+                </>
+              )}
+              {editedBy && <> · {editedBy}</>}
+            </div>
+            <button
+              type="button"
+              className="btn text sm reset"
+              disabled={disabled}
+              onClick={onReset}
+              aria-label={`Reset ${field.label} to source`}
+            >
+              Reset to source
+            </button>
+          </>
+        ) : (
+          <div className="source">{originText(field)}</div>
+        )}
       </div>
       <div>
         {control}

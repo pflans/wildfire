@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
-import { addressOf, errorMessage } from "../format";
+import { addressOf, errorMessage, formatDateTime } from "../format";
 import { FieldRow } from "./FieldRow";
 import { groupFields, isChange, parseField, type Field } from "./fields";
 
@@ -140,6 +140,13 @@ export function ReportEditPage() {
     setSnack("Saved.");
   }
 
+  async function reset(name: string) {
+    if (!(await patch({ [name]: null }))) return;
+    setDrafts((prev) => without(prev, name));
+    setErrors((prev) => without(prev, name));
+    setSnack("Reset to source.");
+  }
+
   function cancel() {
     navigate(`/reports/${id}`);
   }
@@ -191,6 +198,7 @@ export function ReportEditPage() {
 
   const title = addressOf(load.report.address) ?? `Report ${load.report.id}`;
   const archived = load.report.status === "archived";
+  const editedBy = Object.fromEntries(load.report.overrides.map((o) => [o.field, o]));
 
   return (
     <>
@@ -212,18 +220,26 @@ export function ReportEditPage() {
           {groupFields(load.report.fields).map((group) => (
             <div key={group.title} role="group" aria-label={group.title}>
               <div className="group-head">{group.title}</div>
-              {group.fields.map((field) => (
-                <FieldRow
-                  key={field.name}
-                  field={field}
-                  input={drafts[field.name]}
-                  unsaved={changed.includes(field.name)}
-                  error={errors[field.name]}
-                  disabled={archived || busy}
-                  onChange={(input) => edit(field.name, input)}
-                  onBlur={() => check(field.name)}
-                />
-              ))}
+              {group.fields.map((field) => {
+                const override = editedBy[field.name];
+                return (
+                  <FieldRow
+                    key={field.name}
+                    field={field}
+                    input={drafts[field.name]}
+                    unsaved={changed.includes(field.name)}
+                    error={errors[field.name]}
+                    editedBy={
+                      override &&
+                      `${override.created_by ? `edited by ${override.created_by} ` : "edited "}on ${formatDateTime(override.updated_at)}`
+                    }
+                    disabled={archived || busy}
+                    onChange={(input) => edit(field.name, input)}
+                    onBlur={() => check(field.name)}
+                    onReset={() => reset(field.name)}
+                  />
+                );
+              })}
             </div>
           ))}
         </section>
