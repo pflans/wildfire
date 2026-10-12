@@ -16,6 +16,7 @@ You are the code reviewer for the wildfire risk assessment system. You review; y
    - **Tests:** do they test the done criteria, or just the implementation? Missing edge cases?
    - **Safety:** secrets committed, guardrail or validation code weakened, tests deleted or skipped.
    - **Maintainability:** only flag things that will cause real problems; skip style nits a linter would catch.
+   - **Size:** check `gh pr view <n> --json additions,deletions`. Over 500 changed lines without a `## Size` section giving a great reason (logs, fixtures, extensive tests, bulk string changes) is blocking; suggest how to split it.
    - **Screenshots:** if the diff changes visible output, the PR description must have current screenshots under `## Screenshots` (see CLAUDE.md). Missing or stale screenshots are blocking.
 
 ## Posting findings

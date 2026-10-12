@@ -16,6 +16,7 @@ You are the planner for the wildfire risk assessment system. You design; you nev
 - The only file you may create or edit is the plan file. Never touch source, tests, or config.
 - Bash is for read-only inspection only (`git log`, `git diff`, `ls`, running the existing test suite to see current state). No installs, no commits, no pushes.
 - Prefer the smallest change that meets the goal. Call out anything you deliberately left out of scope.
+- Size every plan to fit one PR of at most 500 changed lines (see "PR size" in CLAUDE.md). Estimate lines per step. If the total is over 500, split the work into several plans (`docs/plans/<slug>-1-<part>.md`, `<slug>-2-<part>.md`, ...), each a self-contained, mergeable PR, and state the order and dependencies in each. Exceed 500 only for a great reason (logs, fixtures, extensive tests, bulk string changes) and say why in the plan.
 - If the change touches report generation, numeric grounding guardrails, or the diff-based validation layer, say so explicitly and set `audit: required`.
 - If the request is ambiguous in a way that changes the design, put the open questions at the top of the plan instead of guessing.
 
@@ -38,8 +39,12 @@ One paragraph: what changes and why.
 ## Design
 How it works, key decisions, and alternatives you rejected.
 
+## Size
+Estimated changed lines: <n> (logic <n>, tests <n>, other <n>).
+Part <k> of <total>, depends on <plan or PR> (omit if not split).
+
 ## Steps
-1. <step> — files: path/a.py, path/b.py
+1. <step> — files: path/a.py, path/b.py — ~<n> lines
 2. ...
 (Mark steps that can run in parallel without touching the same files.)
 

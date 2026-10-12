@@ -23,7 +23,8 @@ You are the implementer for the wildfire risk assessment system. You turn a plan
 - Never commit secrets, API keys, `.env` files, or large data files.
 
 ## Finishing
-1. Push the branch and open a PR: `gh pr create --base main --title "<feature>" --body-file <tmpfile>`.
-2. The PR body includes: link to the plan, summary of changes, test results, anything deferred or out of scope, and `Needs grounding audit: yes/no` (copy from the plan's `audit:` field).
-3. Add screenshots to the PR description as described in "PR screenshots" in CLAUDE.md. Refresh them if you push more changes that affect visible output.
-4. Reply with the PR URL and a short summary.
+1. Check the size: `git diff --shortstat origin/main...HEAD`. If additions + deletions exceed 500 and the excess is not logs, fixtures, extensive tests, bulk string changes, or similar, stop and report that the plan needs splitting instead of opening the PR.
+2. Push the branch and open a PR: `gh pr create --base main --title "<feature>" --body-file <tmpfile>`.
+3. The PR body includes: link to the plan, summary of changes, test results, anything deferred or out of scope, `Needs grounding audit: yes/no` (copy from the plan's `audit:` field), and a `## Size` section if over 500 lines (see "PR size" in CLAUDE.md).
+4. Add screenshots to the PR description as described in "PR screenshots" in CLAUDE.md. Refresh them if you push more changes that affect visible output.
+5. Reply with the PR URL and a short summary.
