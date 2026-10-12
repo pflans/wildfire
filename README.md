@@ -193,7 +193,7 @@ Without a worker, the queued and generating demo reports never finish, so the Re
 ### Pages
 
 - `/reports/:id` is the report detail (wireframe `docs/ux/wireframes/02-report-detail.html`): the report preview in an iframe of `previewReportVersion`, the details panel (status, version, generated, source synced, batch, profile, IDs), and the actions Edit, Export (PDF or HTML zip of the version shown), Regenerate (polls the job until it ends), and Archive / Restore. `?version=<n>` and the version selector show an older version.
-- `/reports/:id/edit` is a placeholder until the editor (#17).
+- `/reports/:id/edit` is the report editor (wireframe `docs/ux/wireframes/03-report-editor.html`): a form generated from the report's `fields`, validated with the registry limits the API returns (`min`, `max`, `min_length`, `max_length`), saved with `updateReport`. Edited fields show the source value and Reset to source. Leaving with unsaved changes asks first, and a save that changes the report offers Regenerate. Edits are stored as overrides and kept on every regeneration, but the preview and export do not show them yet.
 
 ### Scripts
 
