@@ -355,7 +355,7 @@ button.chip {
   outline: 0;
 }
 
-/* Report editor (wireframe 03): the fields beside a notes column. */
+/* Report editor (wireframe 03): the fields beside a notes column, with a save bar. */
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -373,6 +373,9 @@ button.chip {
 .editor .card {
   padding-bottom: var(--s3);
 }
+.field-row .lbl .tag {
+  margin-left: var(--s2);
+}
 .field-row textarea.input {
   height: auto;
   min-height: 72px;
@@ -381,4 +384,23 @@ button.chip {
 }
 .editor .banner .small-body {
   font-size: var(--fs-sm);
+}
+/* The save bar spans the page's width and sticks to the bottom of the window. */
+.editor-bar {
+  margin: var(--s5) calc(-1 * var(--s6)) calc(-1 * var(--s7));
+  z-index: 1;
+}
+.editor-snackbar {
+  position: fixed;
+  left: var(--s5);
+  bottom: 88px;
+  z-index: 2;
+}
+.editor-snackbar .iconbtn {
+  width: 32px;
+  height: 32px;
+  color: #f1f3f4;
+}
+.editor-snackbar .iconbtn:hover {
+  background: rgba(255, 255, 255, 0.08);
 }

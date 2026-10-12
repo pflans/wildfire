@@ -108,3 +108,14 @@ def source_value(spec, version_row, attrs):
     if spec.origin == "attributes":
         return None if attrs is None else attrs.get(spec.name)
     return None
+
+
+def constraints(spec):
+    """The limits of the field's validators, for clients: min/max (Range) and min_length/max_length (Length)."""
+    limits = {"min": None, "max": None, "min_length": None, "max_length": None}
+    for validator in spec.field.validators:
+        if isinstance(validator, v.Range):
+            limits["min"], limits["max"] = validator.min, validator.max
+        elif isinstance(validator, v.Length):
+            limits["min_length"], limits["max_length"] = validator.min, validator.max
+    return limits
