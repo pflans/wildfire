@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate, useParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
 import { addressOf, errorMessage, formatDateTime } from "../format";
@@ -13,6 +13,8 @@ type Load =
   | { kind: "not-found"; message: string }
   | { kind: "error"; message: string }
   | { kind: "ok"; report: Report };
+
+type Snack = { text: string; regenerate: boolean };
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const rest = { ...record };
@@ -47,7 +49,9 @@ export function ReportEditPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [snack, setSnack] = useState<string | null>(null);
+  const [snack, setSnack] = useState<Snack | null>(null);
+  // Set before this page navigates on purpose, so the unsaved-changes guard lets it through.
+  const leaving = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,6 +86,18 @@ export function ReportEditPage() {
   const changed = changes.map((c) => c.field.name);
   const errorCount = changed.filter((name) => errors[name]).length;
   const dirty = changed.length > 0;
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   function edit(name: string, input: string) {
     setDrafts((prev) => ({ ...prev, [name]: input }));
@@ -122,7 +138,29 @@ export function ReportEditPage() {
     }
   }
 
-  async function save() {
+  async function regenerate() {
+    setBusy(true);
+    try {
+      unwrap(
+        await api.POST("/api/v1/reports/{report_id}/regenerate", {
+          params: { path: { report_id: id } },
+          body: { resync: false },
+        }),
+      );
+      leaving.current = true;
+      navigate(`/reports/${id}`);
+    } catch (error) {
+      setNotice(`Saved, but the report could not be regenerated. ${errorMessage(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Whether saving these fields changes the report (internal notes are not shown in it). */
+  const affectsReport = (names: string[]) =>
+    names.some((name) => fieldsByName[name]?.origin !== "annotation");
+
+  async function save(andRegenerate: boolean) {
     const found: Record<string, string> = {};
     const overrides: Record<string, unknown> = {};
     for (const { field, input } of changes) {
@@ -137,17 +175,25 @@ export function ReportEditPage() {
     if (!(await patch(overrides))) return;
     setDrafts({});
     setErrors({});
-    setSnack("Saved.");
+    if (andRegenerate) await regenerate();
+    else if (affectsReport(changed)) {
+      setSnack({ text: "Saved. Regenerate to update the report.", regenerate: true });
+    } else setSnack({ text: "Saved.", regenerate: false });
   }
 
   async function reset(name: string) {
     if (!(await patch({ [name]: null }))) return;
     setDrafts((prev) => without(prev, name));
     setErrors((prev) => without(prev, name));
-    setSnack("Reset to source.");
+    setSnack(
+      affectsReport([name])
+        ? { text: "Reset to source. Regenerate to update the report.", regenerate: true }
+        : { text: "Reset to source.", regenerate: false },
+    );
   }
 
   function cancel() {
+    leaving.current = true;
     navigate(`/reports/${id}`);
   }
 
@@ -285,15 +331,33 @@ export function ReportEditPage() {
           <button type="button" className="btn text" onClick={cancel}>
             Cancel
           </button>
-          <button type="button" className="btn primary" disabled={!dirty || busy} onClick={save}>
+          <button
+            type="button"
+            className="btn"
+            disabled={!dirty || busy}
+            onClick={() => save(false)}
+          >
             Save
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!dirty || busy}
+            onClick={() => save(true)}
+          >
+            Save and regenerate
           </button>
         </div>
       )}
 
       {snack && (
         <div className="snackbar editor-snackbar" role="status">
-          {snack}
+          {snack.text}
+          {snack.regenerate && (
+            <button type="button" className="btn text sm" disabled={busy} onClick={regenerate}>
+              Regenerate
+            </button>
+          )}
           <button
             type="button"
             className="iconbtn"
@@ -302,6 +366,32 @@ export function ReportEditPage() {
           >
             <span className="i sm i-close" aria-hidden="true"></span>
           </button>
+        </div>
+      )}
+
+      {blocker.state === "blocked" && (
+        <div className="scrim" onClick={() => blocker.reset()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="discard-title"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.key === "Escape" && blocker.reset()}
+          >
+            <h2 id="discard-title">Discard {plural(changed.length, "unsaved change")}?</h2>
+            <div className="card-body">
+              <p>Your edits to {title} are not saved. Leaving this page discards them.</p>
+            </div>
+            <div className="modal-foot">
+              <button type="button" className="btn text" autoFocus onClick={() => blocker.reset()}>
+                Keep editing
+              </button>
+              <button type="button" className="btn primary" onClick={() => blocker.proceed()}>
+                Discard
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </>
