@@ -24,7 +24,9 @@ ARG GIT_SHA=unknown
 ARG DEPLOY_TIME=unknown
 ENV GIT_SHA=${GIT_SHA}
 ENV DEPLOY_TIME=${DEPLOY_TIME}
+ENV PYTHONUNBUFFERED=1
 
 EXPOSE 5050
 
-CMD ["flask", "run", "--host=0.0.0.0", "--port=5050"]
+# The web process. Run the job worker from the same image with `python -m worker`.
+CMD ["gunicorn", "--bind=0.0.0.0:5050", "--workers=3", "--timeout=300", "--access-logfile=-", "app:app"]

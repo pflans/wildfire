@@ -27,7 +27,7 @@ Fill in `.env`:
 
 ### Parcel data
 
-`data/Parcels_Summit_County-1708208589039504075.geojson` is Summit County, UT parcel polygon data (visible via the `CoParcel_URL` field in the file: `maps.summitcounty.org`). Re-download an updated copy from Summit County GIS / Utah AGRC open data if needed. This file is large and gitignored — not committed.
+`data/Parcels_Summit_County-1708208589039504075.geojson` is Summit County, UT parcel polygon data (visible via the `CoParcel_URL` field in the file: `maps.summitcounty.org`). This file is large and gitignored — not committed. To download it (or an updated copy) from Utah UGRC's public `Parcels_Summit` layer, run `python scripts/fetch_parcels.py data/Parcels_Summit_County-1708208589039504075.geojson --force`.
 
 ### Building footprint data
 
@@ -59,6 +59,8 @@ flask --app app run
 Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK_DEBUG=1`, so it applies regardless of which command you use) — the server restarts automatically when you edit a `.py` file, and templates reload on every request with no restart needed. Visit `http://127.0.0.1:5050/`, click **Sync Now** to pull the latest record from ArcGIS, then click **Generate Property Report** to produce the outlined map image, Street View photo, parcel acreage, and building footprint size.
 
 The dev server listens on all interfaces (`FLASK_RUN_HOST=0.0.0.0` in `.flaskenv`), so when it runs inside a Docker container you can reach it from other machines at `http://<docker-host-ip>:5050/`, provided the container publishes port 5050 (e.g. `-p 5050:5050`). Debug mode exposes the Werkzeug debugger, so keep this port on a trusted LAN only — never forward it to the internet.
+
+Staging runs the app under gunicorn with a separate worker container; see [docs/staging.md](docs/staging.md).
 
 ## JSON API
 
