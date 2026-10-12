@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
@@ -73,7 +73,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
   };
 }
 
-/** Fake the API: GET and PATCH the report (PATCH applies the overrides), and versions. */
+/** Fake the API: GET and PATCH the report (PATCH applies the overrides), regenerate, versions. */
 function mockApi(report = makeReport(), patch?: (body: unknown) => Response | undefined) {
   const requests: { method: string; path: string; body?: unknown }[] = [];
   let current = report;
@@ -109,6 +109,9 @@ function mockApi(report = makeReport(), patch?: (body: unknown) => Response | un
       return jsonResponse(current);
     }
     if (path === `/api/v1/reports/${current.id}`) return jsonResponse(current);
+    if (path === `/api/v1/reports/${current.id}/regenerate`) {
+      return jsonResponse({ id: 9, type: "regenerate_report", status: "queued" }, 202);
+    }
     if (path === `/api/v1/reports/${current.id}/versions`) {
       return jsonResponse({ data: [], meta: { page: 1, per_page: 100, total: 0, total_pages: 0 } });
     }
@@ -184,8 +187,8 @@ describe("report editor", () => {
     expect(patches()).toEqual([]);
   });
 
-  it("saves only the changed fields", async () => {
-    const { patches } = await openEditor();
+  it("saves only the changed fields and offers to regenerate", async () => {
+    const { patches, router } = await openEditor();
 
     const acres = screen.getByLabelText(/^Parcel size \(acres\)/);
     await userEvent.clear(acres);
@@ -203,12 +206,28 @@ describe("report editor", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    const snack = await screen.findByText("Saved. Regenerate to update the report.");
     expect(patches()).toEqual([{ overrides: { parcel_acres: 0.5, in_wui_zone: false } }]);
     expect(screen.getByRole("textbox", { name: /^Parcel size/ })).toHaveValue("0.5");
     expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
     expect(screen.getAllByText("Edited")).toHaveLength(3);
     expect(screen.getByRole("link", { name: /Edit fields/ })).toHaveTextContent("3");
+
+    await userEvent.click(within(snack).getByRole("button", { name: "Regenerate" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/reports/4"));
+  });
+
+  it("does not offer to regenerate after saving only internal notes", async () => {
+    const { requests } = await openEditor();
+
+    await userEvent.type(screen.getByLabelText(/^Internal notes/), "Check the deck.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Regenerate" })).not.toBeInTheDocument();
+    expect(requests.find((r) => r.method === "PATCH")?.body).toEqual({
+      overrides: { notes: "Check the deck." },
+    });
   });
 
   it("shows the server's validation errors on their fields", async () => {
@@ -237,10 +256,56 @@ describe("report editor", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Reset Zone 2 to source" }));
 
-    expect(await screen.findByText("Reset to source.")).toBeInTheDocument();
+    expect(await screen.findByText(/Reset to source\. Regenerate/)).toBeInTheDocument();
     expect(patches()).toEqual([{ overrides: { score_z2: null } }]);
     expect(screen.getByRole("textbox", { name: /^Zone 2/ })).toHaveValue("9");
     expect(screen.queryByText("Edited")).not.toBeInTheDocument();
+  });
+
+  it("saves and regenerates in one step", async () => {
+    const { requests, router } = await openEditor();
+
+    await userEvent.type(screen.getByLabelText(/^Nearest fire station/), " North");
+    await userEvent.click(screen.getByRole("button", { name: "Save and regenerate" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/reports/4"));
+    expect(requests.filter((r) => r.method !== "GET")).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/v1/reports/4",
+        body: { overrides: { fire_station_name: "Station 33 North" } },
+      },
+      { method: "POST", path: "/api/v1/reports/4/regenerate", body: { resync: false } },
+    ]);
+  });
+
+  it("asks before leaving with unsaved changes", async () => {
+    const { router } = await openEditor();
+
+    await userEvent.type(screen.getByLabelText(/^Internal notes/), "draft");
+    await userEvent.click(screen.getByRole("link", { name: "Preview" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Discard 1 unsaved change?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(router.state.location.pathname).toBe("/reports/4/edit");
+    expect(screen.getByLabelText(/^Internal notes/)).toHaveValue("draft");
+
+    await userEvent.click(screen.getByRole("link", { name: "Preview" }));
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(router.state.location.pathname).toBe("/reports/4");
+  });
+
+  it("warns before the tab closes with unsaved changes", async () => {
+    await openEditor();
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(unload()).toBe(false);
+    await userEvent.type(screen.getByLabelText(/^Internal notes/), "draft");
+    expect(unload()).toBe(true);
   });
 
   it("cancel discards the changes and returns to the report", async () => {
