@@ -231,6 +231,157 @@ describe("report detail", () => {
     );
   });
 
+  describe("regenerate dialog", () => {
+    const JOB = {
+      id: 9,
+      type: "regenerate_report",
+      report_id: 4,
+      payload: {},
+      attempts: 1,
+      max_attempts: 3,
+      created_at: "2026-10-11T10:00:00+00:00",
+    };
+    const queuedPost = () =>
+      on("POST", "/api/v1/reports/4/regenerate", () =>
+        jsonResponse({ ...JOB, status: "queued" }, 202),
+      );
+    const jobGet = () =>
+      on("GET", "/api/v1/jobs/9", () =>
+        jsonResponse({
+          ...JOB,
+          status: "running",
+          progress: { stage: "resync", completed: 1, total: 4 },
+        }),
+      );
+    const posts = (requests: Request[]) => requests.filter((r) => r.method === "POST");
+    const openDialog = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+      return screen.getByRole("dialog", { name: "Regenerate this report?" });
+    };
+    const CHECKBOX = "Sync source data from ArcGIS first";
+
+    it("opens a dialog without posting; Cancel and Escape close it", async () => {
+      const { requests } = mockApi({}, queuedPost());
+      renderApp("/reports/4");
+
+      const dialog = await openDialog();
+      expect(posts(requests)).toHaveLength(0);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      await openDialog();
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(posts(requests)).toHaveLength(0);
+    });
+
+    it("posts resync false by default for a synced default report", async () => {
+      const report = makeReport({ profile: "default" });
+      const { requests } = mockApi({ report }, queuedPost(), jobGet());
+      renderApp("/reports/4");
+
+      const dialog = await openDialog();
+      expect(within(dialog).getByRole("checkbox", { name: CHECKBOX })).not.toBeChecked();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+      await waitFor(() => expect(posts(requests)).toHaveLength(1));
+      expect(await posts(requests)[0]!.json()).toEqual({ resync: false });
+      expect(await screen.findByText(/resync, step 1 of 4/, {}, { timeout: 3000 })).toBeVisible();
+    });
+
+    it("posts resync true when the checkbox is ticked", async () => {
+      const { requests } = mockApi({ report: makeReport({ profile: "default" }) }, queuedPost());
+      renderApp("/reports/4");
+
+      const dialog = await openDialog();
+      await userEvent.click(within(dialog).getByRole("checkbox", { name: CHECKBOX }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+      await waitFor(() => expect(posts(requests)).toHaveLength(1));
+      expect(await posts(requests)[0]!.json()).toEqual({ resync: true });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("starts ticked when the property was never synced", async () => {
+      const { requests } = mockApi(
+        { report: makeReport({ profile: "default", source_synced_at: null }) },
+        queuedPost(),
+      );
+      renderApp("/reports/4");
+
+      const dialog = await openDialog();
+      expect(within(dialog).getByRole("checkbox", { name: CHECKBOX })).toBeChecked();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+      await waitFor(() => expect(posts(requests)).toHaveLength(1));
+      expect(await posts(requests)[0]!.json()).toEqual({ resync: true });
+    });
+
+    it("hides the checkbox for an eagle_cove report and posts resync false", async () => {
+      const { requests } = mockApi(
+        { report: makeReport({ profile: "eagle_cove", source_synced_at: null }) },
+        queuedPost(),
+      );
+      renderApp("/reports/4");
+
+      const dialog = await openDialog();
+      expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(
+        within(dialog).getByText("Re-sync is not available for this report's profile."),
+      ).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+      await waitFor(() => expect(posts(requests)).toHaveLength(1));
+      expect(await posts(requests)[0]!.json()).toEqual({ resync: false });
+    });
+
+    it("hides the checkbox for a default report with a negative objectid", async () => {
+      const { requests } = mockApi(
+        { report: makeReport({ profile: "default", objectid: -3, source_synced_at: null }) },
+        queuedPost(),
+      );
+      renderApp("/reports/4");
+
+      const dialog = await openDialog();
+      expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(within(dialog).getByText(/Re-sync is not available/)).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+      await waitFor(() => expect(posts(requests)).toHaveLength(1));
+      expect(await posts(requests)[0]!.json()).toEqual({ resync: false });
+    });
+
+    it("keeps resync available for objectid 0", async () => {
+      mockApi({ report: makeReport({ profile: "default", objectid: 0 }) });
+      renderApp("/reports/4");
+
+      const dialog = await openDialog();
+      expect(within(dialog).getByRole("checkbox", { name: CHECKBOX })).toBeInTheDocument();
+    });
+
+    it("says how many edits are kept, and nothing when there are none", async () => {
+      mockApi({ report: makeReport({ override_count: 3 }) });
+      const first = renderApp("/reports/4");
+      let dialog = await openDialog();
+      expect(dialog).toHaveTextContent("3 edits are kept and applied on top of the new data.");
+      first.unmount();
+      vi.restoreAllMocks();
+
+      mockApi({ report: makeReport({ override_count: 0 }) });
+      renderApp("/reports/4");
+      dialog = await openDialog();
+      expect(dialog).not.toHaveTextContent(/edit/i);
+    });
+
+    it("retries a failed generation directly with resync false", async () => {
+      const { requests } = mockApi(
+        { report: makeReport({ status: "failed", profile: "default", source_synced_at: null }) },
+        queuedPost(),
+      );
+      renderApp("/reports/4");
+
+      await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await waitFor(() => expect(posts(requests)).toHaveLength(1));
+      expect(await posts(requests)[0]!.json()).toEqual({ resync: false });
+    });
+  });
+
   it("archives after confirmation, then offers only Restore", async () => {
     let report = makeReport();
     const { requests } = mockApi(
