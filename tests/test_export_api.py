@@ -126,6 +126,19 @@ def test_export_specific_version(client, path, root):
     assert zf.read(prefix + "images/concern_1_1.jpg") == b"v1-concern_1_1.jpg"
 
 
+def test_export_is_audited_only_on_success(client, path, root, fake_pdf):
+    report_id, _ = add_version(path, root, 7, attrs=FIXTURE_ATTRS)
+    client.get(f"{REPORTS}/{report_id}/versions/1/export?format=html")
+    client.get(f"{REPORTS}/{report_id}/export?format=pdf")
+    client.get(f"{REPORTS}/{report_id}/versions/5/export")  # 404: not recorded
+
+    exports = [e for e in db.list_audit_events(path, report_id=report_id)
+               if e["action"] == "report.exported"]
+    assert [json.loads(e["details_json"]) for e in exports] == [
+        {"version": 1, "format": "zip"}, {"version": 1, "format": "pdf"},
+    ]
+
+
 def test_export_pdf(client, path, root, fake_pdf):
     report_id, _ = add_version(path, root, 7, attrs=FIXTURE_ATTRS)
 
