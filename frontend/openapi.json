@@ -836,81 +836,17 @@
               ]
             },
             "required": false
-          }
-        ],
-        "responses": {
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
           },
-          "503": {
-            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
-          },
-          "409": {
-            "$ref": "#/components/responses/CONFLICT"
-          },
-          "404": {
-            "$ref": "#/components/responses/NOT_FOUND"
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          },
-          "200": {
-            "description": "The report file",
-            "content": {
-              "application/zip": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "application/pdf": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            },
-            "headers": {
-              "Content-Disposition": {
-                "description": "attachment; filename=...",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "reports"
-        ],
-        "operationId": "exportReport",
-        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). Exports the current (latest) version."
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "report_id",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "minimum": 0
-          }
-        }
-      ]
-    },
-    "/api/v1/reports/{report_id}/versions/{version}/export": {
-      "get": {
-        "parameters": [
           {
             "in": "query",
-            "name": "format",
-            "description": "html (default) or pdf",
+            "name": "disposition",
+            "description": "attachment (default) downloads the file; inline asks the browser to show it, e.g. a PDF in a new tab",
             "schema": {
               "type": "string",
-              "default": "html",
+              "default": "attachment",
               "enum": [
-                "html",
-                "pdf"
+                "attachment",
+                "inline"
               ]
             },
             "required": false
@@ -950,7 +886,99 @@
             },
             "headers": {
               "Content-Disposition": {
-                "description": "attachment; filename=...",
+                "description": "attachment; filename=... (or inline; filename=...)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "exportReport",
+        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export. Exports the current (latest) version."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions/{version}/export": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "description": "html (default) or pdf",
+            "schema": {
+              "type": "string",
+              "default": "html",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "disposition",
+            "description": "attachment (default) downloads the file; inline asks the browser to show it, e.g. a PDF in a new tab",
+            "schema": {
+              "type": "string",
+              "default": "attachment",
+              "enum": [
+                "attachment",
+                "inline"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The report file",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=... (or inline; filename=...)",
                 "schema": {
                   "type": "string"
                 }
@@ -962,7 +990,7 @@
           "reports"
         ],
         "operationId": "exportReportVersion",
-        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17)."
+        "description": "Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export."
       },
       "parameters": [
         {
@@ -1520,6 +1548,20 @@
               ]
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "disposition",
+            "description": "attachment (default) downloads the file; inline asks the browser to show it, e.g. a PDF in a new tab",
+            "schema": {
+              "type": "string",
+              "default": "attachment",
+              "enum": [
+                "attachment",
+                "inline"
+              ]
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -1553,7 +1595,7 @@
             },
             "headers": {
               "Content-Disposition": {
-                "description": "attachment; filename=...",
+                "description": "attachment; filename=... (or inline; filename=...)",
                 "schema": {
                   "type": "string"
                 }
@@ -1565,7 +1607,7 @@
           "batches"
         ],
         "operationId": "downloadBatchSummary",
-        "description": "Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary."
+        "description": "Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary. With disposition=inline the browser shows it instead of downloading it."
       }
     },
     "/api/v1/batches/{batch_id}/export": {
@@ -1589,7 +1631,7 @@
             },
             "headers": {
               "Content-Disposition": {
-                "description": "attachment; filename=...",
+                "description": "attachment; filename=... (or inline; filename=...)",
                 "schema": {
                   "type": "string"
                 }

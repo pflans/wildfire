@@ -188,7 +188,7 @@ Without a worker, the queued and generating demo reports never finish, so the Re
 
 ### Production build
 
-`npm run build` writes `frontend/dist/`. Flask then serves the app itself (`spa.py`) at `/reports`, `/batches`, `/jobs` and `/login` (and their sub-paths), with its bundles under `/assets/`. Without a build those paths are 404s. The legacy page at `/`, the API and `/files` are unchanged. `FRONTEND_DIST` in the Flask config overrides the build directory. New top-level client routes in `frontend/src/routes.tsx` must also be added to `spa.CLIENT_ROUTES`.
+`npm run build` writes `frontend/dist/`. Flask then serves the app itself (`spa.py`) at `/reports`, `/batches` and `/login` (and their sub-paths), with its bundles under `/assets/`. Without a build those paths are 404s. The legacy page at `/`, the API and `/files` are unchanged. `FRONTEND_DIST` in the Flask config overrides the build directory. New top-level client routes in `frontend/src/routes.tsx` must also be added to `spa.CLIENT_ROUTES`.
 
 ### Pages
 

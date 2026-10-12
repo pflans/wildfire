@@ -298,6 +298,14 @@ export function BatchProgressPage() {
                 </a>
                 <a
                   className="btn text sm"
+                  href={`/api/v1/batches/${batch.id}/summary?format=pdf&disposition=inline`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View PDF
+                </a>
+                <a
+                  className="btn text sm"
                   href={`/api/v1/batches/${batch.id}/summary?format=pdf`}
                   download
                 >

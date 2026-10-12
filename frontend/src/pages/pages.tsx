@@ -14,12 +14,6 @@ export function ReportsPage() {
   );
 }
 
-export function JobsPage() {
-  return (
-    <Placeholder title="Jobs">Queued, running, and recent background jobs go here.</Placeholder>
-  );
-}
-
 export function NotFoundPage() {
   return (
     <>

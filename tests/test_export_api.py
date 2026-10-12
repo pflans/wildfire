@@ -159,6 +159,21 @@ def test_export_pdf(client, path, root, fake_pdf):
     assert resp.status_code == 200 and len(fake_pdf) == 2
 
 
+def test_export_pdf_inline_is_a_view_not_an_export(client, path, root, fake_pdf):
+    report_id, _ = add_version(path, root, 7, attrs=FIXTURE_ATTRS)
+
+    for url in (f"{REPORTS}/{report_id}/export?format=pdf&disposition=inline",
+                f"{REPORTS}/{report_id}/versions/1/export?format=pdf&disposition=inline"):
+        resp = client.get(url)
+        assert resp.status_code == 200 and resp.mimetype == "application/pdf"
+        assert resp.headers["Content-Disposition"].startswith("inline;")
+        assert attachment(resp) == f"report-{report_id}-v1.pdf"
+
+    assert not [e for e in db.list_audit_events(path, report_id=report_id)
+                if e["action"] == "report.exported"]
+    err(client.get(f"{REPORTS}/{report_id}/export?disposition=open"), 422, "validation_error")
+
+
 def test_export_pdf_renderer_failure_is_503(client, path, root, monkeypatch):
     report_id, _ = add_version(path, root, 7, attrs=FIXTURE_ATTRS)
 
@@ -309,12 +324,17 @@ def test_download_summary_html_and_pdf(client, path, root, fake_pdf):
 
     resp = client.get(f"{BATCHES}/{batch_id}/summary?format=pdf")
     assert resp.status_code == 200 and resp.mimetype == "application/pdf"
+    assert resp.headers["Content-Disposition"].startswith("attachment;")
     assert attachment(resp) == f"batch-{batch_id}-summary.pdf"
     (call,) = fake_pdf
     assert call["html"] == "<p>latest</p>"
     # The PDF goes to a temp dir; the summary directory is unchanged.
     summary_dir = os.path.dirname(call["path"])
     assert sorted(os.listdir(summary_dir)) == ["summary.html"]
+
+    resp = client.get(f"{BATCHES}/{batch_id}/summary?format=pdf&disposition=inline")
+    assert resp.status_code == 200 and resp.mimetype == "application/pdf"
+    assert resp.headers["Content-Disposition"].startswith("inline;")
 
 
 def test_download_summary_errors(client, path, root, monkeypatch):

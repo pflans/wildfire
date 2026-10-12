@@ -369,7 +369,8 @@ def generate_batch_summary(batch_id):
 @blp.doc(
     operationId="downloadBatchSummary",
     description="Download the latest generated summary sheet as HTML, or as a PDF printed "
-                "from it. Generate one first with generateBatchSummary.",
+                "from it. Generate one first with generateBatchSummary. With "
+                "disposition=inline the browser shows it instead of downloading it.",
     responses=downloads.file_responses("The summary sheet", "html", "pdf"),
 )
 @blp.arguments(downloads.FormatArgsSchema, location="query")
@@ -382,10 +383,11 @@ def download_batch_summary(args, batch_id):
         _not_found(batch_id)
     if html_path is None:
         abort(404, f"Batch {batch_id} has no summary sheet yet; generate one first.")
+    inline = args["disposition"] == "inline"
     if args["format"] == "pdf":
         data = downloads.pdf_or_503(report_export.summary_pdf, html_path)
-        return downloads.send(data, "pdf", f"batch-{batch_id}-summary.pdf")
-    return downloads.send(html_path, "html", f"batch-{batch_id}-summary.html")
+        return downloads.send(data, "pdf", f"batch-{batch_id}-summary.pdf", inline=inline)
+    return downloads.send(html_path, "html", f"batch-{batch_id}-summary.html", inline=inline)
 
 
 @blp.route("/<int:batch_id>/export", methods=["GET"])
