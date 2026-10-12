@@ -14,7 +14,10 @@ SUMMARY_KEYS = {
     "created_at", "updated_at", "last_error",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at"}
-FIELD_KEYS = {"label", "origin", "kind", "source", "override", "value", "overridden"}
+FIELD_KEYS = {
+    "label", "origin", "kind", "source", "override", "value", "overridden",
+    "min", "max", "min_length", "max_length",
+}
 
 
 @pytest.fixture
@@ -440,6 +443,9 @@ def test_detail_shape(client, path):
     assert body["fields"]["score_str"]["source"] == -2
     assert body["fields"]["risk_rate"]["source"] == "Low"
     assert body["fields"]["notes"]["source"] is None
+    assert body["fields"]["site_slope_building_deg"]["min"] == 0
+    assert body["fields"]["site_slope_building_deg"]["max"] == 90
+    assert body["fields"]["fire_station_name"]["max_length"] == 200
     assert body["total_score"] == 1
     assert body["source_synced_at"] == "2026-10-01T00:00:00+00:00"
 

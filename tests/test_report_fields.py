@@ -150,3 +150,15 @@ def test_source_value_annotation_is_none():
 def test_source_value_missing_version_or_attrs_is_none():
     assert report_fields.source_value(report_fields.FIELDS["parcel_acres"], None, {}) is None
     assert report_fields.source_value(report_fields.FIELDS["risk_rate"], {}, None) is None
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("parcel_acres", {"min": 0, "max": None, "min_length": None, "max_length": None}),
+    ("site_slope_parcel_deg", {"min": 0, "max": 90, "min_length": None, "max_length": None}),
+    ("fire_station_name", {"min": None, "max": None, "min_length": 1, "max_length": 200}),
+    ("notes", {"min": None, "max": None, "min_length": None, "max_length": 10000}),
+    ("score_str", {"min": None, "max": None, "min_length": None, "max_length": None}),
+    ("in_wui_zone", {"min": None, "max": None, "min_length": None, "max_length": None}),
+])
+def test_constraints_come_from_the_validators(name, expected):
+    assert report_fields.constraints(report_fields.FIELDS[name]) == expected

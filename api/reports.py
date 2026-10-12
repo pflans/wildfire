@@ -106,6 +106,11 @@ class FieldValueSchema(ma.Schema):
     override = ma.fields.Raw(allow_none=True)
     value = ma.fields.Raw(allow_none=True)
     overridden = ma.fields.Boolean(required=True)
+    # The registry's validator limits, so clients validate as the PATCH does (null: no limit).
+    min = ma.fields.Float(allow_none=True)
+    max = ma.fields.Float(allow_none=True)
+    min_length = ma.fields.Integer(allow_none=True)
+    max_length = ma.fields.Integer(allow_none=True)
 
 
 class OverrideSchema(ma.Schema):
@@ -309,6 +314,7 @@ def _detail(report_id):
         fields[name] = {
             "label": spec.label, "origin": spec.origin, "kind": spec.kind,
             "source": source, "override": override, "value": value, "overridden": row is not None,
+            **report_fields.constraints(spec),
         }
 
     body = dict(summary)

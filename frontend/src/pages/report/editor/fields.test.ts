@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupFields, type Field } from "./fields";
+import { groupFields, isChange, limitsText, parseField, type Field } from "./fields";
 
 function field(kind: string, extra: Partial<Field> = {}): Field {
   return {
@@ -11,9 +11,68 @@ function field(kind: string, extra: Partial<Field> = {}): Field {
     override: null,
     value: null,
     overridden: false,
+    min: null,
+    max: null,
+    min_length: null,
+    max_length: null,
     ...extra,
   };
 }
+
+describe("parseField", () => {
+  it("parses numbers and checks their range", () => {
+    const slope = field("number", { min: 0, max: 90 });
+    expect(parseField(slope, " 12.5 ")).toEqual({ ok: true, value: 12.5 });
+    expect(parseField(field("number"), "3,980")).toEqual({ ok: true, value: 3980 });
+    expect(parseField(slope, "91")).toEqual({ ok: false, error: "Enter 0 to 90" });
+    expect(parseField(slope, "-1")).toEqual({ ok: false, error: "Enter 0 to 90" });
+    expect(parseField(slope, "abc")).toEqual({ ok: false, error: "Enter a number" });
+    expect(parseField(slope, "")).toEqual({ ok: false, error: "Enter a value" });
+  });
+
+  it("wants whole numbers for integers", () => {
+    expect(parseField(field("integer"), "-2")).toEqual({ ok: true, value: -2 });
+    expect(parseField(field("integer"), "5.5")).toEqual({
+      ok: false,
+      error: "Enter a whole number",
+    });
+  });
+
+  it("parses booleans from the select", () => {
+    expect(parseField(field("boolean"), "true")).toEqual({ ok: true, value: true });
+    expect(parseField(field("boolean"), "false")).toEqual({ ok: true, value: false });
+    expect(parseField(field("boolean"), "")).toEqual({ ok: false, error: "Choose Yes or No" });
+  });
+
+  it("checks string and text lengths", () => {
+    const name = field("string", { min_length: 1, max_length: 5 });
+    expect(parseField(name, " ab ")).toEqual({ ok: true, value: "ab" });
+    expect(parseField(name, "  ")).toEqual({ ok: false, error: "Enter a value" });
+    expect(parseField(name, "abcdef")).toEqual({
+      ok: false,
+      error: "Use at most 5 characters",
+    });
+    // Text keeps its whitespace and may be empty.
+    expect(parseField(field("text", { max_length: 10 }), " a\n")).toEqual({
+      ok: true,
+      value: " a\n",
+    });
+    expect(parseField(field("text"), "")).toEqual({ ok: true, value: "" });
+  });
+});
+
+describe("isChange", () => {
+  it("is false for the current value, however it is typed", () => {
+    const acres = field("number", { value: 0.5 });
+    expect(isChange(acres, "0.5")).toBe(false);
+    expect(isChange(acres, "0.50")).toBe(false);
+    expect(isChange(acres, "0.6")).toBe(true);
+    expect(isChange(acres, "x")).toBe(true);
+    expect(isChange(field("number"), "")).toBe(false);
+    // A numeric string from ArcGIS stays unchanged until the user edits it.
+    expect(isChange(field("integer", { value: "4" }), "4")).toBe(false);
+  });
+});
 
 describe("helpers", () => {
   it("groups fields into scores, property, and narrative", () => {
@@ -29,5 +88,11 @@ describe("helpers", () => {
       ["Property", ["parcel_acres"]],
       ["Narrative", ["comments", "notes"]],
     ]);
+  });
+
+  it("formats limits", () => {
+    expect(limitsText(field("number", { min: 0, max: 90 }))).toBe("0 to 90");
+    expect(limitsText(field("number", { min: 0 }))).toBe("0 or more");
+    expect(limitsText(field("number"))).toBeNull();
   });
 });

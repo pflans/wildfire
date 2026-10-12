@@ -1,10 +1,13 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
 import { jsonResponse, renderApp } from "../../../test/render";
 
 type Report = Schemas["ReportDetail"];
 type FieldValue = Schemas["FieldValue"];
+
+const LIMITS = { min: null, max: null, min_length: null, max_length: null };
 
 function fieldValue(
   label: string,
@@ -21,6 +24,7 @@ function fieldValue(
     override: null,
     value: source,
     overridden: false,
+    ...LIMITS,
     ...extra,
   };
 }
@@ -43,11 +47,17 @@ function makeReport(overrides: Partial<Report> = {}): Report {
         value: 6,
         overridden: true,
       }),
-      parcel_acres: fieldValue("Parcel size (acres)", "version", "number", 0.42),
+      parcel_acres: fieldValue("Parcel size (acres)", "version", "number", 0.42, { min: 0 }),
       in_wui_zone: fieldValue("In WUI zone", "version", "boolean", true),
-      fire_station_name: fieldValue("Nearest fire station", "version", "string", "Station 33"),
-      site_slope_building_deg: fieldValue("Slope at building (°)", "version", "number", 8.4),
-      notes: fieldValue("Internal notes", "annotation", "text", null),
+      fire_station_name: fieldValue("Nearest fire station", "version", "string", "Station 33", {
+        min_length: 1,
+        max_length: 200,
+      }),
+      site_slope_building_deg: fieldValue("Slope at building (°)", "version", "number", 8.4, {
+        min: 0,
+        max: 90,
+      }),
+      notes: fieldValue("Internal notes", "annotation", "text", null, { max_length: 10000 }),
     },
     overrides: [
       {
@@ -62,18 +72,58 @@ function makeReport(overrides: Partial<Report> = {}): Report {
   };
 }
 
-function mockApi(report: Report) {
+/** Fake the API: GET and PATCH the report (PATCH applies the overrides), and versions. */
+function mockApi(report = makeReport(), patch?: (body: unknown) => Response | undefined) {
+  const requests: { method: string; path: string; body?: unknown }[] = [];
+  let current = report;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const path = new URL((input as Request).url).pathname;
-    if (path === `/api/v1/reports/${report.id}`) return jsonResponse(report);
+    const request = input as Request;
+    const path = new URL(request.url).pathname;
+    const body = request.method === "GET" ? undefined : await request.clone().json();
+    requests.push({ method: request.method, path, body });
+    if (path === `/api/v1/reports/${current.id}` && request.method === "PATCH") {
+      const answer = patch?.(body);
+      if (answer) return answer;
+      const fields = { ...current.fields };
+      for (const [name, value] of Object.entries((body as Schemas["UpdateReport"]).overrides)) {
+        const field = fields[name]!;
+        fields[name] =
+          value === null
+            ? { ...field, override: null, value: field.source, overridden: false }
+            : { ...field, override: value, value, overridden: true };
+      }
+      const overridden = Object.entries(fields).filter(([, f]) => f.overridden);
+      current = {
+        ...current,
+        fields,
+        override_count: overridden.length,
+        overrides: overridden.map(([name, f]) => ({
+          field: name,
+          value: f.override,
+          created_by: null,
+          created_at: "2026-10-11T09:00:00+00:00",
+          updated_at: "2026-10-11T09:00:00+00:00",
+        })),
+      };
+      return jsonResponse(current);
+    }
+    if (path === `/api/v1/reports/${current.id}`) return jsonResponse(current);
+    if (path === `/api/v1/reports/${current.id}/versions`) {
+      return jsonResponse({ data: [], meta: { page: 1, per_page: 100, total: 0, total_pages: 0 } });
+    }
     return jsonResponse({ error: { code: "not_found", message: `No route ${path}` } }, 404);
   });
+  return {
+    requests,
+    patches: () => requests.filter((r) => r.method === "PATCH").map((r) => r.body),
+  };
 }
 
-async function openEditor(report = makeReport()) {
-  mockApi(report);
-  renderApp("/reports/4/edit");
+async function openEditor(report?: Report, patch?: (body: unknown) => Response | undefined) {
+  const api = mockApi(report, patch);
+  const view = renderApp("/reports/4/edit");
   await screen.findByRole("heading", { name: "Report fields" });
+  return { ...api, ...view };
 }
 
 describe("report editor", () => {
@@ -84,26 +134,109 @@ describe("report editor", () => {
     expect(screen.getByRole("link", { name: /Edit fields/ })).toHaveClass("active");
 
     const scores = within(screen.getByRole("group", { name: "Scores" }));
-    expect(scores.getByLabelText("Zone 2")).toHaveValue("6");
-    expect(scores.getByText("From ArcGIS")).toBeInTheDocument();
+    expect(scores.getByRole("textbox", { name: /^Zone 2/ })).toHaveValue("6");
     const property = within(screen.getByRole("group", { name: "Property" }));
-    expect(property.getByLabelText("Parcel size (acres)")).toHaveValue("0.42");
-    expect(property.getByLabelText("In WUI zone")).toHaveValue("true");
-    expect(property.getByLabelText("Nearest fire station")).toHaveValue("Station 33");
-    expect(property.getByLabelText("Slope at building (°)")).toHaveValue("8.4");
+    expect(property.getByLabelText(/^Parcel size \(acres\)/)).toHaveValue("0.42");
+    expect(property.getByLabelText(/^In WUI zone/)).toHaveValue("true");
+    expect(property.getByLabelText(/^Nearest fire station/)).toHaveValue("Station 33");
+    expect(property.getByLabelText(/^Slope at building \(°\)/)).toHaveValue("8.4");
+    expect(property.getByText("0 to 90")).toBeInTheDocument();
     const narrative = within(screen.getByRole("group", { name: "Narrative" }));
-    expect(narrative.getByLabelText("Internal notes")).toHaveValue("");
+    expect(narrative.getByLabelText(/^Internal notes/)).toHaveValue("");
     expect(narrative.getByText("Not shown in the report")).toBeInTheDocument();
+
+    expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("validates on blur and blocks saving invalid values", async () => {
+    const { patches } = await openEditor();
+
+    const slope = screen.getByLabelText(/^Slope at building \(°\)/);
+    await userEvent.clear(slope);
+    await userEvent.type(slope, "95");
+    await userEvent.tab();
+    expect(screen.getByText("Enter 0 to 90")).toBeInTheDocument();
+    expect(slope).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(/1 unsaved change/).parentElement).toHaveTextContent(
+      "1 unsaved change · 1 error",
+    );
+
+    const zone = screen.getByRole("textbox", { name: /^Zone 2/ });
+    await userEvent.clear(zone);
+    await userEvent.type(zone, "5.5");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Enter a whole number")).toBeInTheDocument();
+    expect(patches()).toEqual([]);
+  });
+
+  it("saves only the changed fields", async () => {
+    const { patches } = await openEditor();
+
+    const acres = screen.getByLabelText(/^Parcel size \(acres\)/);
+    await userEvent.clear(acres);
+    await userEvent.type(acres, "0.5");
+    await userEvent.selectOptions(screen.getByLabelText(/^In WUI zone/), "false");
+    // Typed back to its current value: not a change.
+    const station = screen.getByLabelText(/^Nearest fire station/);
+    await userEvent.type(station, "x");
+    await userEvent.type(station, "{Backspace}");
+    expect(
+      screen
+        .getAllByText("Unsaved", { selector: ".tag" })
+        .map((tag) => tag.closest("label")?.htmlFor),
+    ).toEqual(["field-parcel_acres", "field-in_wui_zone"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(patches()).toEqual([{ overrides: { parcel_acres: 0.5, in_wui_zone: false } }]);
+    expect(screen.getByRole("textbox", { name: /^Parcel size/ })).toHaveValue("0.5");
+    expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Edit fields/ })).toHaveTextContent("3");
+  });
+
+  it("shows the server's validation errors on their fields", async () => {
+    await openEditor(undefined, () =>
+      jsonResponse(
+        {
+          error: {
+            code: "validation_error",
+            message: "Invalid request.",
+            details: { json: { overrides: { fire_station_name: ["Too long."] } } },
+          },
+        },
+        422,
+      ),
+    );
+
+    await userEvent.type(screen.getByLabelText(/^Nearest fire station/), " North");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Too long.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Nearest fire station/)).toHaveValue("Station 33 North");
+  });
+
+  it("cancel discards the changes and returns to the report", async () => {
+    const { patches, router } = await openEditor();
+
+    await userEvent.type(screen.getByLabelText(/^Internal notes/), "draft");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(router.state.location.pathname).toBe("/reports/4");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(patches()).toEqual([]);
   });
 
   it("is read-only for an archived report", async () => {
     await openEditor(makeReport({ status: "archived" }));
 
     expect(screen.getByText("This report is archived.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Parcel size (acres)")).toBeDisabled();
+    expect(screen.getByLabelText(/^Parcel size \(acres\)/)).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
-  it("shows not found", async () => {
+  it("shows not found and load errors", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       jsonResponse({ error: { code: "not_found", message: "Report 4 not found." } }, 404),
     );
