@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
 import { jsonResponse, renderApp } from "../../../test/render";
+import { formatDateTime } from "../format";
 
 type Report = Schemas["ReportDetail"];
 type FieldValue = Schemas["FieldValue"];
@@ -149,6 +150,19 @@ describe("report editor", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  it("marks overridden fields with the source value and who edited them", async () => {
+    await openEditor();
+
+    const label = screen.getByText("Zone 2").closest("label")!;
+    expect(within(label).getByText("Edited")).toBeInTheDocument();
+    const source = label.parentElement!.querySelector(".source")!;
+    expect(source).toHaveTextContent(
+      `Source value 9 · edited by P. Murray on ${formatDateTime("2026-10-10T15:00:00+00:00")}`,
+    );
+    expect(source.querySelector("s")).toHaveTextContent("9");
+    expect(screen.getAllByRole("button", { name: /to source/ })).toHaveLength(1);
+  });
+
   it("validates on blur and blocks saving invalid values", async () => {
     const { patches } = await openEditor();
 
@@ -193,6 +207,7 @@ describe("report editor", () => {
     expect(patches()).toEqual([{ overrides: { parcel_acres: 0.5, in_wui_zone: false } }]);
     expect(screen.getByRole("textbox", { name: /^Parcel size/ })).toHaveValue("0.5");
     expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
+    expect(screen.getAllByText("Edited")).toHaveLength(3);
     expect(screen.getByRole("link", { name: /Edit fields/ })).toHaveTextContent("3");
   });
 
@@ -217,6 +232,17 @@ describe("report editor", () => {
     expect(screen.getByLabelText(/^Nearest fire station/)).toHaveValue("Station 33 North");
   });
 
+  it("resets a field to its source value and saves at once", async () => {
+    const { patches } = await openEditor();
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset Zone 2 to source" }));
+
+    expect(await screen.findByText("Reset to source.")).toBeInTheDocument();
+    expect(patches()).toEqual([{ overrides: { score_z2: null } }]);
+    expect(screen.getByRole("textbox", { name: /^Zone 2/ })).toHaveValue("9");
+    expect(screen.queryByText("Edited")).not.toBeInTheDocument();
+  });
+
   it("cancel discards the changes and returns to the report", async () => {
     const { patches, router } = await openEditor();
 
@@ -233,6 +259,7 @@ describe("report editor", () => {
 
     expect(screen.getByText("This report is archived.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Parcel size \(acres\)/)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reset Zone 2 to source" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
@@ -242,5 +269,17 @@ describe("report editor", () => {
     );
     renderApp("/reports/4/edit");
     expect(await screen.findByRole("heading", { name: "Report not found" })).toBeInTheDocument();
+  });
+});
+
+describe("edited internal notes", () => {
+  it("say they are not shown in the report instead of a source value", async () => {
+    const report = makeReport();
+    report.fields.notes = { ...report.fields.notes!, override: "x", value: "x", overridden: true };
+    await openEditor(report);
+
+    const source = screen.getByText(/^Internal notes/).closest("label")!.parentElement!;
+    expect(source.querySelector(".source")).toHaveTextContent("Not shown in the report");
+    expect(source.querySelector(".source s")).toBeNull();
   });
 });

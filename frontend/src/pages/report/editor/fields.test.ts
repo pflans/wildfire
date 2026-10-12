@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupFields, isChange, limitsText, parseField, type Field } from "./fields";
+import { display, groupFields, isChange, limitsText, parseField, type Field } from "./fields";
 
 function field(kind: string, extra: Partial<Field> = {}): Field {
   return {
@@ -90,7 +90,10 @@ describe("helpers", () => {
     ]);
   });
 
-  it("formats limits", () => {
+  it("formats values and limits", () => {
+    expect(display(3980)).toBe("3,980");
+    expect(display(true)).toBe("Yes");
+    expect(display(null)).toBe("none");
     expect(limitsText(field("number", { min: 0, max: 90 }))).toBe("0 to 90");
     expect(limitsText(field("number", { min: 0 }))).toBe("0 or more");
     expect(limitsText(field("number"))).toBeNull();
