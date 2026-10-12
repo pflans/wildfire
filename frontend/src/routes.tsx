@@ -2,8 +2,9 @@ import { Navigate, Outlet, type RouteObject } from "react-router";
 import { AuthProvider } from "./auth/AuthProvider";
 import { AppShell } from "./layout/AppShell";
 import { LoginPage } from "./pages/LoginPage";
-import { BatchesPage, JobsPage, NotFoundPage, ReportEditPage } from "./pages/pages";
+import { BatchesPage, JobsPage, NotFoundPage } from "./pages/pages";
 import { ReportDetailPage } from "./pages/report/ReportDetailPage";
+import { ReportEditPage } from "./pages/report/editor/ReportEditPage";
 import { ReportsListPage } from "./pages/reports/ReportsListPage";
 
 // Client routes. spa.py lists the same top-level paths so Flask serves index.html for them.
