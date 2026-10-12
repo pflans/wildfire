@@ -14,14 +14,6 @@ export function ReportsPage() {
   );
 }
 
-export function BatchesPage() {
-  return (
-    <Placeholder title="Batches">
-      Batches and their progress go here: counts by status, failures, retry, and the summary sheet.
-    </Placeholder>
-  );
-}
-
 export function JobsPage() {
   return (
     <Placeholder title="Jobs">Queued, running, and recent background jobs go here.</Placeholder>
