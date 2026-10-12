@@ -252,3 +252,105 @@ button.chip {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* Report detail (wireframe 02): preview beside the details panel. */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--s5);
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.detail-banners:not(:empty) {
+  margin-bottom: var(--s4);
+}
+.detail .card-body {
+  padding-top: var(--s4);
+}
+.detail .card-head + .card-body {
+  padding-top: 0;
+}
+.detail-loading {
+  padding-top: var(--s5);
+}
+.card-head .version-select {
+  flex: 0 1 300px;
+  width: 300px;
+  height: 36px;
+}
+.preview-desk {
+  padding: var(--s4);
+}
+/* The report is its own page; the frame scrolls it, and the app never restyles it. */
+.preview-frame {
+  display: block;
+  width: 100%;
+  height: max(600px, calc(100vh - 300px));
+  border: 0;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(60, 64, 67, 0.3),
+    0 2px 6px 2px rgba(60, 64, 67, 0.15);
+}
+.preview-empty {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.preview-empty p {
+  max-width: 440px;
+}
+.job-progress {
+  margin-top: var(--s2);
+}
+
+/* Menus float, so unlike cards they get a shadow (design system, "Direction"). */
+.menu-anchor {
+  position: relative;
+}
+.menu-caret {
+  margin: 0 -6px 0 -2px;
+}
+.action-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+  min-width: 160px;
+  margin: 0;
+  padding: var(--s1) 0;
+  list-style: none;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    0 1px 3px rgba(60, 64, 67, 0.3),
+    0 4px 8px 3px rgba(60, 64, 67, 0.15);
+}
+.action-menu a,
+.action-menu button {
+  display: block;
+  width: 100%;
+  padding: 0 var(--s4);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: 40px;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.action-menu a:hover,
+.action-menu button:hover,
+.action-menu a:focus-visible,
+.action-menu button:focus-visible {
+  background: var(--hover);
+  outline: 0;
+}

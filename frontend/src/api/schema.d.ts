@@ -254,6 +254,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/versions/{version}/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** @description The version's report page: the same index.html as in the HTML export, so the preview matches the export. Its relative images/... URLs resolve to files served under this path. Values are the version's source data (#17). */
+        get: operations["previewReportVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/versions/{version}/preview/images/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+                version: number;
+                name: string;
+            };
+            cookie?: never;
+        };
+        /** @description A file the preview page references (images/<name>): the version's maps and photos, and the fixed report assets. */
+        get: operations["previewReportVersionFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -583,6 +624,8 @@ export interface components {
             /** @description Error of the latest failed job; set only while status is failed */
             last_error?: string | null;
             version_count: number;
+            /** @description When the property's ArcGIS record was last synced (null if it never was) */
+            source_synced_at?: string | null;
             version?: (Record<string, never> | null) | components["schemas"]["ReportVersion"];
             /** @description Every editable field by name, in display order */
             fields: {
@@ -1349,6 +1392,59 @@ export interface operations {
             409: components["responses"]["CONFLICT"];
             422: components["responses"]["UNPROCESSABLE_ENTITY"];
             503: components["responses"]["SERVICE_UNAVAILABLE"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    previewReportVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    previewReportVersionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+                version: number;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

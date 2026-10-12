@@ -1,0 +1,339 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { Schemas } from "../../api/client";
+import { jsonResponse, renderApp } from "../../test/render";
+import { addressOf, formatDateTime } from "./format";
+
+type Report = Schemas["ReportDetail"];
+type Version = Schemas["ReportVersionSummary"];
+
+function makeReport(overrides: Partial<Report> = {}): Report {
+  return {
+    id: 4,
+    objectid: 410,
+    address: "PARK CITY | 9828 N SummitView Dr",
+    parcel_id: "SS-102",
+    building_id: "B-0410",
+    batch_id: 2,
+    profile: "eagle_cove",
+    status: "ready",
+    current_version: 3,
+    generated_at: "2026-10-10T15:03:00+00:00",
+    risk_rate: "Low",
+    total_score: 22,
+    override_count: 2,
+    created_at: "2026-09-30T10:00:00+00:00",
+    updated_at: "2026-10-10T15:03:00+00:00",
+    version_count: 3,
+    source_synced_at: "2026-10-10T14:59:00+00:00",
+    version: null,
+    fields: {},
+    overrides: [],
+    ...overrides,
+  };
+}
+
+function makeVersions(count = 3, storage = true): Version[] {
+  return Array.from({ length: count }, (_, i) => {
+    const n = count - i;
+    return {
+      version: n,
+      generated_at: `2026-10-0${n}T12:00:00+00:00`,
+      created_at: `2026-10-0${n}T12:00:00+00:00`,
+      created_by: n === 3 ? "P. Murray" : null,
+      storage_path: storage ? `reports/4/v${n}` : null,
+    };
+  });
+}
+
+type Handler = (request: Request) => Response | Promise<Response> | undefined;
+
+/** Fake the API: each request goes to the first handler that answers it. */
+function mockApi(
+  { report = makeReport(), versions = makeVersions() } = {},
+  ...handlers: Handler[]
+) {
+  const requests: Request[] = [];
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const request = input as Request;
+    requests.push(request);
+    for (const handler of handlers) {
+      const response = await handler(request);
+      if (response) return response;
+    }
+    const path = new URL(request.url).pathname;
+    if (path === `/api/v1/reports/${report.id}`) return jsonResponse(report);
+    if (path === `/api/v1/reports/${report.id}/versions`) {
+      return jsonResponse({
+        data: versions,
+        meta: { page: 1, per_page: 100, total: versions.length, total_pages: 1 },
+      });
+    }
+    return jsonResponse({ error: { code: "not_found", message: `No route ${path}` } }, 404);
+  });
+  return { fetch, requests };
+}
+
+function on(method: string, path: string, response: () => Response): Handler {
+  return (request) =>
+    request.method === method && new URL(request.url).pathname === path ? response() : undefined;
+}
+
+describe("report detail", () => {
+  it("shows the report, its metadata, and the current version's preview", async () => {
+    mockApi();
+    renderApp("/reports/4");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "9828 N SummitView Dr" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 edits")).toBeInTheDocument();
+
+    const frame = screen.getByTitle("Report preview, version 3");
+    expect(frame).toHaveAttribute("src", "/api/v1/reports/4/versions/3/preview/");
+    expect(screen.getByRole("link", { name: "Open in new tab" })).toHaveAttribute(
+      "href",
+      "/api/v1/reports/4/versions/3/preview/",
+    );
+
+    const details = within(screen.getByRole("region", { name: "Details" }));
+    expect(details.getByText("Ready")).toBeInTheDocument();
+    expect(details.getByText("3 of 3 (current)")).toBeInTheDocument();
+    expect(details.getByText(/by P\. Murray/)).toBeInTheDocument();
+    expect(details.getByText(formatDateTime("2026-10-10T14:59:00+00:00"))).toBeInTheDocument();
+    expect(details.getByText("SS-102")).toBeInTheDocument();
+    expect(details.getByText("B-0410")).toBeInTheDocument();
+    expect(details.getByRole("link", { name: "Batch 2" })).toHaveAttribute("href", "/batches/2");
+  });
+
+  it("switches versions with the selector and ?version=", async () => {
+    mockApi();
+    const { router } = renderApp("/reports/4?version=1");
+
+    expect(await screen.findByTitle("Report preview, version 1")).toHaveAttribute(
+      "src",
+      "/api/v1/reports/4/versions/1/preview/",
+    );
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Version" }), "2");
+    expect(router.state.location.search).toBe("?version=2");
+    expect(screen.getByTitle("Report preview, version 2")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Version" }), "3");
+    expect(router.state.location.search).toBe("");
+    expect(screen.getByTitle("Report preview, version 3")).toBeInTheDocument();
+  });
+
+  it("exports the version shown", async () => {
+    mockApi();
+    renderApp("/reports/4?version=2");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Export" }));
+    const menu = within(screen.getByRole("menu", { name: "Export" }));
+    expect(menu.getByRole("menuitem", { name: "PDF" })).toHaveAttribute(
+      "href",
+      "/api/v1/reports/4/versions/2/export?format=pdf",
+    );
+    expect(menu.getByRole("menuitem", { name: "HTML zip" })).toHaveAttribute(
+      "href",
+      "/api/v1/reports/4/versions/2/export?format=html",
+    );
+  });
+
+  it("links Edit to the editor", async () => {
+    mockApi();
+    const { router } = renderApp("/reports/4");
+
+    await userEvent.click(await screen.findByRole("link", { name: "Edit" }));
+    expect(router.state.location.pathname).toBe("/reports/4/edit");
+    expect(screen.getByRole("heading", { level: 1, name: "Edit report" })).toBeInTheDocument();
+  });
+
+  it("regenerates, shows progress, and loads the new version", async () => {
+    let polls = 0;
+    let report = makeReport();
+    let versions = makeVersions();
+    const job = {
+      id: 9,
+      type: "regenerate_report",
+      report_id: 4,
+      payload: {},
+      attempts: 1,
+      max_attempts: 3,
+      created_at: "2026-10-11T10:00:00+00:00",
+    };
+    const { requests } = mockApi(
+      {},
+      on("POST", "/api/v1/reports/4/regenerate", () =>
+        jsonResponse({ ...job, status: "queued" }, 202),
+      ),
+      on("GET", "/api/v1/jobs/9", () => {
+        polls++;
+        if (polls === 1) {
+          return jsonResponse({
+            ...job,
+            status: "running",
+            progress: { stage: "map", completed: 2, total: 5 },
+          });
+        }
+        report = makeReport({ current_version: 4, version_count: 4 });
+        versions = makeVersions(4);
+        return jsonResponse({ ...job, status: "succeeded", result: { version: 4 } });
+      }),
+      (request) => {
+        const path = new URL(request.url).pathname;
+        if (path === "/api/v1/reports/4") return jsonResponse(report);
+        if (path === "/api/v1/reports/4/versions") {
+          return jsonResponse({
+            data: versions,
+            meta: { page: 1, per_page: 100, total: versions.length, total_pages: 1 },
+          });
+        }
+      },
+    );
+    renderApp("/reports/4?version=2");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    const post = requests.find((r) => r.method === "POST")!;
+    expect(await post.json()).toEqual({ resync: false });
+    expect(screen.getByRole("button", { name: "Regenerate" })).toBeDisabled();
+
+    expect(await screen.findByText(/map, step 2 of 5/, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(
+      await screen.findByText("Version 4 generated.", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(await screen.findByTitle("Report preview, version 4")).toBeInTheDocument();
+  });
+
+  it("shows why a regeneration cannot start", async () => {
+    mockApi(
+      {},
+      on("POST", "/api/v1/reports/4/regenerate", () =>
+        jsonResponse(
+          { error: { code: "conflict", message: "Report 4 already has an active job." } },
+          409,
+        ),
+      ),
+    );
+    renderApp("/reports/4");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Report 4 already has an active job. (HTTP 409).",
+    );
+  });
+
+  it("archives after confirmation, then offers only Restore", async () => {
+    let report = makeReport();
+    const { requests } = mockApi(
+      {},
+      on("DELETE", "/api/v1/reports/4", () => {
+        report = makeReport({ status: "archived" });
+        return jsonResponse(report);
+      }),
+      on("POST", "/api/v1/reports/4/restore", () => {
+        report = makeReport();
+        return jsonResponse(report);
+      }),
+      on("GET", "/api/v1/reports/4", () => jsonResponse(report)),
+    );
+    renderApp("/reports/4");
+
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Archive…" }));
+    const dialog = screen.getByRole("dialog", { name: "Archive this report?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(requests.some((r) => r.method === "DELETE")).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Archive…" }));
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Archive" }),
+    );
+
+    expect(await screen.findByText("This report is archived.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Regenerate" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(await screen.findByRole("button", { name: "Regenerate" })).toBeInTheDocument();
+    expect(requests.filter((r) => r.method === "POST").map((r) => new URL(r.url).pathname)).toEqual(
+      ["/api/v1/reports/4/restore"],
+    );
+  });
+
+  it("says when there is no version yet", async () => {
+    mockApi({
+      report: makeReport({ status: "draft", current_version: null, version_count: 0 }),
+      versions: [],
+    });
+    renderApp("/reports/4");
+
+    expect(await screen.findByText("No version yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Report preview/)).not.toBeInTheDocument();
+  });
+
+  it("explains a legacy version without stored files", async () => {
+    mockApi({ versions: makeVersions(3, false) });
+    renderApp("/reports/4");
+
+    expect(await screen.findByText("Version 3 has no stored files.")).toBeInTheDocument();
+    expect(screen.queryByTitle(/Report preview/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("reports a version that does not exist", async () => {
+    mockApi();
+    renderApp("/reports/4?version=7");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Version 7 does not exist.");
+  });
+
+  it("shows not found for an unknown report", async () => {
+    mockApi({ report: makeReport({ id: 5 }) });
+    renderApp("/reports/4");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Report not found" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a load error and retries", async () => {
+    let fail = true;
+    mockApi({}, (request) =>
+      fail && new URL(request.url).pathname === "/api/v1/reports/4"
+        ? jsonResponse({ error: { code: "internal_error", message: "Internal server error" } }, 500)
+        : undefined,
+    );
+    renderApp("/reports/4");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The report could not be loaded. Internal server error");
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("9828 N SummitView Dr"),
+    );
+  });
+});
+
+describe("report formatting", () => {
+  it("takes the street from a UTAddPtID", () => {
+    expect(addressOf("PARK CITY | 9828 N SummitView Dr")).toBe("9828 N SummitView Dr");
+    expect(addressOf("9828 N SummitView Dr")).toBe("9828 N SummitView Dr");
+    expect(addressOf("PARK CITY | ")).toBeNull();
+    expect(addressOf(null)).toBeNull();
+  });
+
+  it("formats dates in local time, with the year only when it differs", () => {
+    const now = new Date(2026, 9, 11);
+    expect(formatDateTime(new Date(2026, 9, 10, 9, 3).toISOString(), now)).toBe("Oct 10, 9:03 AM");
+    expect(formatDateTime(new Date(2025, 0, 2, 15, 30).toISOString(), now)).toBe(
+      "Jan 2, 2025, 3:30 PM",
+    );
+    expect(formatDateTime(null)).toBe("—");
+  });
+});

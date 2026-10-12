@@ -13,7 +13,7 @@ SUMMARY_KEYS = {
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
     "created_at", "updated_at", "last_error",
 }
-DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides"}
+DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at"}
 FIELD_KEYS = {"label", "origin", "kind", "source", "override", "value", "overridden"}
 
 
@@ -441,6 +441,13 @@ def test_detail_shape(client, path):
     assert body["fields"]["risk_rate"]["source"] == "Low"
     assert body["fields"]["notes"]["source"] is None
     assert body["total_score"] == 1
+    assert body["source_synced_at"] == "2026-10-01T00:00:00+00:00"
+
+
+def test_detail_source_synced_at_is_null_without_a_feature(client, path):
+    rid = db.create_report(path, 99)
+
+    assert client.get(f"/api/v1/reports/{rid}").get_json()["source_synced_at"] is None
 
 
 def test_detail_draft_has_null_version_and_sources(client, path):

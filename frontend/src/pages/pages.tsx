@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ApiStatus } from "./ApiStatus";
 import { Placeholder } from "./Placeholder";
 
@@ -10,6 +10,16 @@ export function ReportsPage() {
       The reports list and dashboard go here: status scorecards, generations per day, and the
       reports table.
       {q && <> Search for “{q}” will work once the list is built.</>}
+    </Placeholder>
+  );
+}
+
+export function ReportEditPage() {
+  const { id } = useParams();
+  return (
+    <Placeholder title="Edit report">
+      The editor for report {id} goes here: editable fields, source values, and overrides.{" "}
+      <Link to={`/reports/${id}`}>Back to the report</Link>
     </Placeholder>
   );
 }

@@ -985,6 +985,116 @@
         }
       ]
     },
+    "/api/v1/reports/{report_id}/versions/{version}/preview/": {
+      "get": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The report page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "previewReportVersion",
+        "description": "The version's report page: the same index.html as in the HTML export, so the preview matches the export. Its relative images/... URLs resolve to files served under this path. Values are the version's source data (#17)."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/versions/{version}/preview/images/{name}": {
+      "get": {
+        "responses": {
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "previewReportVersionFile",
+        "description": "A file the preview page references (images/<name>): the version's maps and photos, and the fixed report assets."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "responses": {
@@ -2055,6 +2165,11 @@
           },
           "version_count": {
             "type": "integer"
+          },
+          "source_synced_at": {
+            "type": "string",
+            "description": "When the property's ArcGIS record was last synced (null if it never was)",
+            "nullable": true
           },
           "version": {
             "anyOf": [
