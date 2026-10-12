@@ -27,4 +27,8 @@ ENV DEPLOY_TIME=${DEPLOY_TIME}
 
 EXPOSE 5050
 
-CMD ["flask", "run", "--host=0.0.0.0", "--port=5050"]
+# Web process. The job worker runs from the same image as a second container with
+# `python -m worker` (see .github/workflows/staging-deploy.yml).
+# --preload runs create_app() (and its migrations) once, before forking workers.
+CMD ["gunicorn", "--bind", "0.0.0.0:5050", "--workers", "4", "--timeout", "120", \
+     "--preload", "--access-logfile", "-", "app:app"]

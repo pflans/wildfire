@@ -60,6 +60,8 @@ Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK
 
 The dev server listens on all interfaces (`FLASK_RUN_HOST=0.0.0.0` in `.flaskenv`), so when it runs inside a Docker container you can reach it from other machines at `http://<docker-host-ip>:5050/`, provided the container publishes port 5050 (e.g. `-p 5050:5050`). Debug mode exposes the Werkzeug debugger, so keep this port on a trusted LAN only — never forward it to the internet.
 
+Staging does not use the dev server: it runs gunicorn plus a separate job worker container, with the database, report files and parcel data on host volumes. See [docs/staging.md](docs/staging.md).
+
 ## JSON API
 
 The report management app's API is mounted at `/api/v1` (package `api/`, registered by `create_app()` in `app.py`). With the server running:
