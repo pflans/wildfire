@@ -33,6 +33,14 @@ export function toInput(value: unknown): string {
   return value === null || value === undefined ? "" : String(value);
 }
 
+/** A value for display next to the input, e.g. the struck-through source value. */
+export function display(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "none";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return value.toLocaleString("en-US");
+  return String(value);
+}
+
 /** Help text for the field's limits, e.g. "0 to 90". */
 export function limitsText(field: Field): string | null {
   const { min, max } = field;

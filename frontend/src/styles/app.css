@@ -376,6 +376,9 @@ button.chip {
 .field-row .lbl .tag {
   margin-left: var(--s2);
 }
+.field-row .reset {
+  margin: var(--s1) 0 -6px calc(-1 * var(--s2));
+}
 .field-row textarea.input {
   height: auto;
   min-height: 72px;
