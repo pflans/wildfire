@@ -182,6 +182,79 @@ describe("BatchProgressPage", () => {
     expect(screen.queryByText("Running")).not.toBeInTheDocument();
   });
 
+  it("offers to regenerate every report when no drafts are left", async () => {
+    const regenerate = defaults();
+    const calls = mockApi((call) =>
+      call.path === "/api/v1/batches/3/regenerate"
+        ? jsonResponse(
+            { batch_id: 3, enqueued: [{ report_id: 30, job_id: 910 }], skipped: [] },
+            202,
+          )
+        : regenerate(call),
+    );
+    renderApp("/batches/3");
+    await userEvent.click(await screen.findByRole("button", { name: "Generate all reports" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("heading", { name: "Generate 10 reports?" })).toBeInTheDocument();
+    expect(dialog.getByLabelText("Only draft reports")).not.toBeChecked();
+    expect(dialog.getByLabelText("Only draft reports")).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls).not.toContainEqual({ method: "POST", path: "/api/v1/batches/3/regenerate" });
+  });
+
+  it("sends statuses=[draft] when only drafts are chosen, and nothing extra otherwise", async () => {
+    const withDrafts = { ...COUNTS, draft: 4 };
+    const base = defaults(batch({ counts: withDrafts }), progress({ counts: withDrafts }));
+    const bodies: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const request = input as Request;
+      const path = new URL(request.url).pathname;
+      if (request.method === "POST" && path === "/api/v1/batches/3/regenerate") {
+        bodies.push(await request.json());
+        return jsonResponse(
+          {
+            batch_id: 3,
+            enqueued: [{ report_id: 30, job_id: 910 }],
+            skipped: [{ report_id: 31, reason: "active_job" }],
+          },
+          202,
+        );
+      }
+      const result = base({ method: request.method, path });
+      return result instanceof Response ? result : jsonResponse(result ?? {});
+    });
+    renderApp("/batches/3");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Generate all reports" }));
+    let dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("heading", { name: "Generate 4 reports?" })).toBeInTheDocument();
+    expect(dialog.getByLabelText("Only draft reports")).toBeChecked();
+    await userEvent.click(dialog.getByRole("button", { name: "Generate" }));
+    expect(await screen.findByText("Queued 1 of 2 reports.")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate all reports" }));
+    dialog = within(screen.getByRole("dialog"));
+    await userEvent.click(dialog.getByLabelText("Only draft reports"));
+    expect(dialog.getByRole("heading", { name: "Generate 10 reports?" })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Generate" }));
+    await waitFor(() =>
+      expect(bodies).toEqual([{ statuses: ["draft"], resync: false }, { resync: false }]),
+    );
+  });
+
+  it("disables Generate all reports while the source layer syncs", async () => {
+    const syncing = progress({
+      batch_jobs: {
+        sync_batch_source: { id: 905, status: "running", error: null, finished_at: null },
+        batch_summary: null,
+      },
+    });
+    mockApi(defaults(batch(), syncing));
+    renderApp("/batches/3");
+    expect(await screen.findByRole("button", { name: "Generate all reports" })).toBeDisabled();
+  });
+
   it("hides the summary sheet for default-profile batches", async () => {
     mockApi(defaults(batch({ profile: "default" })));
     renderApp("/batches/3");

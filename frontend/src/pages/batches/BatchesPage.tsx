@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { errorMessage, formatDateTime } from "../../lib/format";
 import { BatchBar } from "./BatchBar";
+import { CreateBatchDialog } from "./CreateBatchDialog";
 
 type Batch = Schemas["Batch"];
 
@@ -13,6 +14,7 @@ export function BatchesPage() {
   const [batches, setBatches] = useState<Batch[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,6 +40,10 @@ export function BatchesPage() {
     <>
       <div className="page-header">
         <h1>Batches</h1>
+        <span className="spacer"></span>
+        <button type="button" className="btn primary" onClick={() => setCreating(true)}>
+          <span className="i i-add sm" aria-hidden="true"></span>New batch
+        </button>
       </div>
       {error && (
         <div className="banner bad" role="alert">
@@ -56,7 +62,9 @@ export function BatchesPage() {
         <section className="card">
           <div className="card-body empty">
             <h2>No batches yet</h2>
-            <p className="muted">Batches are created through the API or an Eagle Cove import.</p>
+            <p className="muted">
+              Use New batch to import the Eagle Cove layer or choose properties.
+            </p>
           </div>
         </section>
       )}
@@ -102,6 +110,7 @@ export function BatchesPage() {
           </table>
         </section>
       )}
+      {creating && <CreateBatchDialog onClose={() => setCreating(false)} />}
     </>
   );
 }
