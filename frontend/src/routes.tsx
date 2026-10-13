@@ -4,7 +4,7 @@ import { AppShell } from "./layout/AppShell";
 import { LoginPage } from "./pages/LoginPage";
 import { BatchProgressPage } from "./pages/batches/BatchProgressPage";
 import { BatchesPage } from "./pages/batches/BatchesPage";
-import { JobsPage, NotFoundPage } from "./pages/pages";
+import { NotFoundPage } from "./pages/pages";
 import { ReportDetailPage } from "./pages/report/ReportDetailPage";
 import { ReportEditPage } from "./pages/report/editor/ReportEditPage";
 import { ReportHistoryPage } from "./pages/report/history/ReportHistoryPage";
@@ -30,7 +30,6 @@ export const routes: RouteObject[] = [
           { path: "reports/:id/history", element: <ReportHistoryPage /> },
           { path: "batches", element: <BatchesPage /> },
           { path: "batches/:id", element: <BatchProgressPage /> },
-          { path: "jobs", element: <JobsPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },

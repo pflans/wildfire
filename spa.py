@@ -10,7 +10,7 @@ import os
 from flask import abort, current_app, send_from_directory
 
 DEFAULT_DIST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend", "dist")
-CLIENT_ROUTES = ("reports", "batches", "jobs", "login")
+CLIENT_ROUTES = ("reports", "batches", "login")
 ROOT_FILES = ("favicon.svg",)
 
 

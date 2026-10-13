@@ -32,7 +32,7 @@ def client(tmp_path, dist):
 
 
 @pytest.mark.parametrize("path", [
-    "/reports", "/reports/", "/reports/12", "/reports/12/history", "/batches", "/batches/3", "/jobs", "/login",
+    "/reports", "/reports/", "/reports/12", "/reports/12/history", "/batches", "/batches/3", "/login",
 ])
 def test_client_routes_serve_index_html(client, path):
     resp = client.get(path)
@@ -40,6 +40,10 @@ def test_client_routes_serve_index_html(client, path):
     assert resp.mimetype == "text/html"
     assert resp.get_data(as_text=True) == INDEX_HTML
     assert resp.headers["Cache-Control"] == "no-cache"
+
+
+def test_jobs_is_not_a_client_route_yet(client):
+    assert client.get("/jobs").status_code == 404
 
 
 def test_query_string_is_kept_for_the_client(client):

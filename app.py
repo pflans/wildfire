@@ -396,7 +396,7 @@ def create_app(test_config=None):
                      merge_slashes=False)
 
     api.init_app(app)
-    # The report management app's frontend build, at /reports, /batches, /jobs, /login.
+    # The report management app's frontend build, at /reports, /batches, /login.
     spa.register(app)
     return app
 

@@ -4,7 +4,7 @@ import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { Menu } from "./Menu";
 import { ReportTabs } from "./ReportTabs";
 import { addressOf, errorMessage, formatDateTime, statusLabel } from "./format";
-import { exportUrl, previewUrl } from "./urls";
+import { exportUrl, previewUrl, viewPdfUrl } from "./urls";
 
 type Report = Schemas["ReportDetail"];
 type Version = Schemas["ReportVersionSummary"];
@@ -231,7 +231,8 @@ export function ReportDetailPage() {
                 label="Export"
                 icon="i-download"
                 items={[
-                  { label: "PDF", href: exportUrl(report.id, shown.version, "pdf") },
+                  { label: "View PDF", href: viewPdfUrl(report.id, shown.version), newTab: true },
+                  { label: "Download PDF", href: exportUrl(report.id, shown.version, "pdf") },
                   { label: "HTML zip", href: exportUrl(report.id, shown.version, "html") },
                 ]}
               />

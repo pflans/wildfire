@@ -32,13 +32,20 @@ describe("app shell", () => {
   it("navigates with the rail", async () => {
     mockFetch(() => jsonResponse(healthy));
     renderApp("/reports");
-    await userEvent.click(screen.getByRole("link", { name: "Jobs" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Batches" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Batches" })).toBeInTheDocument();
+  });
+
+  it("has no Jobs page until it is built (#94)", () => {
+    renderApp("/jobs");
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: "Jobs" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
   });
 
   it("focuses search with / and searches reports", async () => {
     mockFetch(() => jsonResponse(healthy));
-    const { router } = renderApp("/jobs");
+    const { router } = renderApp("/batches");
     const user = userEvent.setup();
     await user.keyboard("/");
     const search = screen.getByRole("searchbox", { name: "Search reports" });
