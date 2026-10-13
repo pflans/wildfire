@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 
 // In development the Vite server proxies backend routes to Flask (architecture D1).
 // In production Flask serves dist/ itself (spa.py), so the app is always same-origin.
-const BACKEND_PATHS = ["/api", "/files", "/report.pdf"];
+const BACKEND_PATHS = ["/api", "/files"];
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");

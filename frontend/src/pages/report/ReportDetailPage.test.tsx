@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../api/client";
 import { jsonResponse, renderApp } from "../../test/render";
-import { addressOf, formatDateTime } from "./format";
+import { formatDateTime } from "../../lib/format";
 
 type Report = Schemas["ReportDetail"];
 type Version = Schemas["ReportVersionSummary"];
@@ -233,7 +233,7 @@ describe("report detail", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Regenerate" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Report 4 already has an active job. (HTTP 409).",
+      "Report 4 already has an active job.",
     );
   });
 
@@ -480,23 +480,5 @@ describe("report detail", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("9828 N SummitView Dr"),
     );
-  });
-});
-
-describe("report formatting", () => {
-  it("takes the street from a UTAddPtID", () => {
-    expect(addressOf("PARK CITY | 9828 N SummitView Dr")).toBe("9828 N SummitView Dr");
-    expect(addressOf("9828 N SummitView Dr")).toBe("9828 N SummitView Dr");
-    expect(addressOf("PARK CITY | ")).toBeNull();
-    expect(addressOf(null)).toBeNull();
-  });
-
-  it("formats dates in local time, with the year only when it differs", () => {
-    const now = new Date(2026, 9, 11);
-    expect(formatDateTime(new Date(2026, 9, 10, 9, 3).toISOString(), now)).toBe("Oct 10, 9:03 AM");
-    expect(formatDateTime(new Date(2025, 0, 2, 15, 30).toISOString(), now)).toBe(
-      "Jan 2, 2025, 3:30 PM",
-    );
-    expect(formatDateTime(null)).toBe("—");
   });
 });

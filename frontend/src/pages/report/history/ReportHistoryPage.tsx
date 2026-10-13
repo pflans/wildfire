@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
-import { addressOf, errorMessage, formatDateTime } from "../format";
+import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
 import { FILTERS, actorText, describe, type AuditEvent, type Category } from "./events";
 
 type Report = Schemas["ReportDetail"];

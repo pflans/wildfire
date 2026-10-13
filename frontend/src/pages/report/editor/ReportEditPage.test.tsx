@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
 import { jsonResponse, renderApp } from "../../../test/render";
-import { formatDateTime } from "../format";
+import { formatDateTime } from "../../../lib/format";
 
 type Report = Schemas["ReportDetail"];
 type FieldValue = Schemas["FieldValue"];

@@ -7,6 +7,7 @@ describe("format", () => {
     expect(addressOf("123 Aspen Rd")).toBe("123 Aspen Rd");
     expect(addressOf(null)).toBeNull();
     expect(addressOf("SUMMIT CO|")).toBeNull();
+    expect(addressOf("PARK CITY | ")).toBeNull();
   });
 
   it("labels statuses", () => {
@@ -30,5 +31,13 @@ describe("format", () => {
   it("formats dates and tolerates missing ones", () => {
     expect(formatDateTime(null)).toBe("–");
     expect(formatDateTime("2026-10-09T14:41:00Z")).toMatch(/Oct 9, \d{1,2}:41 [AP]M/);
+  });
+
+  it("adds the year only when it is not the current year", () => {
+    const now = new Date(2026, 9, 11);
+    expect(formatDateTime(new Date(2026, 9, 10, 9, 3).toISOString(), now)).toBe("Oct 10, 9:03 AM");
+    expect(formatDateTime(new Date(2025, 0, 2, 15, 30).toISOString(), now)).toBe(
+      "Jan 2, 2025, 3:30 PM",
+    );
   });
 });
