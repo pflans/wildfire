@@ -18,7 +18,6 @@ import {
 } from "./listParams";
 import { Pager } from "./Pager";
 import { ReportsTable } from "./ReportsTable";
-import { RiskBreakdown } from "./RiskBreakdown";
 import { Scorecards } from "./Scorecards";
 import { BULK_LIMIT, SelectionBar } from "./SelectionBar";
 import { useSelection } from "./useSelection";
@@ -267,11 +266,6 @@ export function ReportsListPage() {
                 state.batch != null ? (batchNames[state.batch] ?? `batch ${state.batch}`) : null
               }
               onSelect={(statuses: Status[]) => changeFilters({ statuses })}
-            />
-            <RiskBreakdown
-              counts={counts}
-              active={state.risk}
-              onSelect={(risk) => changeFilters({ risk })}
             />
           </section>
 

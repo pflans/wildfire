@@ -78,51 +78,6 @@ button.scorecard:focus-visible {
   background: none;
 }
 
-.overview-body > div {
-  padding: var(--s4) var(--s5) var(--s5);
-  max-width: 560px;
-}
-.hbar {
-  display: grid;
-  grid-template-columns: 80px 1fr 40px;
-  align-items: center;
-  gap: var(--s3);
-  width: 100%;
-  height: 32px;
-  font-size: var(--fs-sm);
-}
-button.hbar {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--fs-sm);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-button.hbar:hover,
-button.hbar.on {
-  background: var(--primary-tint);
-}
-button.hbar:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-.hbar .track {
-  display: block;
-  height: 16px;
-}
-.hbar .fill {
-  height: 16px;
-  background: var(--chart-1);
-  border-radius: 0 4px 4px 0;
-}
-.hbar .v {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Filter chips with menus and popovers */
 .menu-wrap {
   position: relative;
