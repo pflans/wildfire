@@ -1,6 +1,6 @@
 """Serve the frontend build (frontend/dist) from Flask (architecture D1).
 
-Only the SPA's own top-level paths are registered, so the legacy page (`/`, `/sync`, ...),
+Only the SPA's own top-level paths are registered, so `/` (a redirect to /reports), `/info`,
 the API (`/api/`), and report files (`/files/`) are never shadowed. Keep CLIENT_ROUTES in
 step with frontend/src/routes.tsx. Without a build, these routes are 404s that say how to
 build it; in development use the Vite server instead (README, "Frontend").

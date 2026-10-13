@@ -88,10 +88,10 @@ def test_files_route_is_not_shadowed(tmp_path, client):
     assert resp.get_data(as_text=True) == "file"
 
 
-def test_legacy_routes_keep_their_views():
+def test_spa_routes_do_not_shadow_app_routes():
     rules = {rule.rule: rule.endpoint for rule in app_module.app.url_map.iter_rules()}
     assert rules["/"] == "index"
-    assert rules["/sync"] == "sync"
+    assert rules["/info"] == "info"
     assert rules["/files/<path:path>"] == "files"
     # Every SPA route is under one of its own prefixes.
     spa_rules = [rule for rule, endpoint in rules.items() if endpoint.startswith("spa_")]

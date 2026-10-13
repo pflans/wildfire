@@ -59,8 +59,7 @@ def compute_report(
     photos for the locations of concern listed in "locations_of_concern"). Returns a dict
     matching the property_reports row shape (historical_fires and locations_of_concern as
     lists, not JSON) plus a "notes" list of any lookup failures. Never raises — every
-    external lookup is wrapped so one failure doesn't block the rest, matching the
-    fail-soft behavior generate_report() has always had."""
+    external lookup is wrapped so one failure doesn't block the rest."""
     notes = []
     os.makedirs(image_dir, exist_ok=True)
 
@@ -194,6 +193,27 @@ def compute_report(
         ],
         "notes": notes,
     }
+
+
+def find_eagle_cove_parcel(parcel_id, point, geometry=geometry):
+    """The parcel of an Eagle Cove property: the ParcelID match, else the parcel containing the
+    point, else the nearest parcel within 25 m. A blank ParcelID (some features have " ") is
+    treated as missing. Returns (parcel, note): note names the fallback used, and parcel is None
+    when nothing matched."""
+    parcel_id = (parcel_id or "").strip()
+    if parcel_id:
+        parcel = geometry.find_feature_by_property(config.PARCELS_GEOJSON_PATH, "PARCEL_ID", parcel_id)
+        if parcel is not None:
+            return parcel, None
+    if point is None:
+        return None, None
+    parcel = geometry.find_containing_feature(*point, config.PARCELS_GEOJSON_PATH)
+    if parcel is not None:
+        return parcel, "parcel: point-in-polygon fallback"
+    parcel = geometry.find_nearest_feature(*point, config.PARCELS_GEOJSON_PATH)
+    if parcel is not None:
+        return parcel, "parcel: nearest parcel fallback"
+    return None, None
 
 
 def _item_condition_label(field, value, severity_scale_fields=SEVERITY_SCALE_FIELDS):

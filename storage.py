@@ -1,8 +1,8 @@
 """Report file storage (D5): the STORAGE_DIR root, asset URLs, and the /files route.
 
 Version directories are immutable, so asset URLs carry no cache-busting query. Versions
-with a NULL storage_path (legacy and /generate-report output in static/generated/) have
-no attributable files and get null URLs.
+with a NULL storage_path (made by the retired single-property page, whose images lived in
+static/generated/) have no attributable files and get null URLs.
 """
 import json
 import os

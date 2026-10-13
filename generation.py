@@ -1,10 +1,8 @@
 """Job handlers run by the worker (worker.py). Flask-free; never imports `app`.
 
 regenerate_report re-computes a report's data and images into a staging directory and
-publishes them as the next version. The default-source parcel/building lookup is copied from
-app.generate_report (the legacy route stays untouched; a follow-up should retire it); the
-Eagle Cove lookup is copied from scripts/generate_eagle_cove_reports.py. Saved overrides are
-keyed on the report and are never read or changed here.
+publishes them as the next version. Saved overrides are keyed on the report and are never read
+or changed here.
 
 sync_batch_source imports the Eagle Cove HA layer into a batch (features stored under negated
 objectids, see db.source_of); batch_summary lives in summary_sheet.
@@ -43,7 +41,7 @@ class JobContext:
     storage_root: str
     staging: str
     progress: Callable[[str, int, int], None]
-    actor: str = "system:worker"
+    actor: str = db.WORKER_ACTOR
 
 
 def _resync(objectid, ctx):
@@ -63,7 +61,9 @@ def _resync(objectid, ctx):
 
 
 def _locate_default(objectid, ctx):
-    """Returns (lat, lon, parcel, building, notes). Copied from app.generate_report."""
+    """Returns (lat, lon, parcel, building, notes): the parcel containing the point (else the
+    nearest), and the largest footprint on it from the footprint service (else the local
+    extract)."""
     rows = db.list_features(ctx.db_path, objectid=objectid)
     if not rows:
         raise GenerationError(
@@ -98,10 +98,34 @@ def _locate_default(objectid, ctx):
     return lat, lon, parcel, building, notes
 
 
+def locate_eagle_cove(attrs, lat, lon):
+    """Returns (parcel, building, notes) for an Eagle Cove feature: the parcel from
+    report_builder.find_eagle_cove_parcel, and the footprint nearest the point within the parcel
+    (no footprint-service call). Also used by scripts/generate_eagle_cove_reports.py."""
+    notes = []
+    parcel, parcel_note = report_builder.find_eagle_cove_parcel(
+        attrs.get("ParcelID"), (lat, lon), geometry=geometry
+    )
+    if parcel is None:
+        parcel_id = (attrs.get("ParcelID") or "").strip()
+        raise GenerationError(
+            f"Could not find a parcel for ParcelID={parcel_id!r}." if parcel_id
+            else "Could not find a parcel: the property has no ParcelID and no parcel contains "
+                 "or is near its point."
+        )
+    if parcel_note:
+        notes.append(parcel_note)
+
+    building = geometry.find_nearest_feature_within(
+        parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
+    )
+    if building is None:
+        notes.append("no building footprint found")
+    return parcel, building, notes
+
+
 def _locate_eagle_cove(objectid, ctx):
-    """Returns (lat, lon, parcel, building, notes). Copied from
-    scripts/generate_eagle_cove_reports.generate_all: ParcelID match, then point-in-polygon;
-    the footprint nearest the point within the parcel (no footprint-service call)."""
+    """Returns (lat, lon, parcel, building, notes) for a synced Eagle Cove feature."""
     rows = db.list_features(ctx.db_path, objectid=objectid)
     if not rows:
         raise GenerationError(
@@ -111,26 +135,7 @@ def _locate_eagle_cove(objectid, ctx):
     lat, lon = rows[0]["lat"], rows[0]["lon"]
     if lat is None or lon is None:
         raise GenerationError(f"Eagle Cove feature {objectid} has no point geometry.")
-    attrs = json.loads(rows[0]["attributes"])
-    notes = []
-
-    parcel_id = attrs.get("ParcelID")
-    parcel = None
-    if parcel_id is not None:  # a missing ParcelID must not match parcels with a null PARCEL_ID
-        parcel = geometry.find_feature_by_property(
-            config.PARCELS_GEOJSON_PATH, "PARCEL_ID", parcel_id
-        )
-    if parcel is None:
-        parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
-        notes.append("parcel: point-in-polygon fallback")
-    if parcel is None:
-        raise GenerationError(f"Could not find a parcel for ParcelID={parcel_id!r}.")
-
-    building = geometry.find_nearest_feature_within(
-        parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
-    )
-    if building is None:
-        notes.append("no building footprint found")
+    parcel, building, notes = locate_eagle_cove(json.loads(rows[0]["attributes"]), lat, lon)
     return lat, lon, parcel, building, notes
 
 
@@ -139,6 +144,30 @@ def _locate(objectid, ctx):
     if db.source_of(objectid) == db.EAGLE_COVE_SOURCE:
         return _locate_eagle_cove(objectid, ctx)
     return _locate_default(objectid, ctx)
+
+
+def version_data(computed):
+    """The report_versions columns for a report_builder.compute_report result."""
+    return {
+        "parcel_acres": computed["parcel_acres"],
+        "building_sqft": computed["building_sqft"],
+        "map_image_path": computed["map_image_path"] or None,
+        "streetview_image_path": computed["streetview_image_path"] or None,
+        "streetview_status": computed["streetview_status"],
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "in_wui_zone": computed["in_wui_zone"],
+        "fire_station_distance_mi": computed["fire_station_distance_mi"],
+        "fire_station_name": computed["fire_station_name"],
+        "historical_fires_json": (
+            json.dumps(computed["historical_fires"]) if computed["historical_fires"] else None
+        ),
+        "site_slope_building_deg": computed["site_slope_building_deg"],
+        "site_slope_parcel_deg": computed["site_slope_parcel_deg"],
+        "locations_of_concern_json": (
+            json.dumps(computed["locations_of_concern"])
+            if computed["locations_of_concern"] else None
+        ),
+    }
 
 
 def regenerate_report(job, ctx):
@@ -180,26 +209,7 @@ def regenerate_report(job, ctx):
     step += 1
 
     ctx.progress("save", step, total)
-    data = {
-        "parcel_acres": computed["parcel_acres"],
-        "building_sqft": computed["building_sqft"],
-        "map_image_path": computed["map_image_path"] or None,
-        "streetview_image_path": computed["streetview_image_path"] or None,
-        "streetview_status": computed["streetview_status"],
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "in_wui_zone": computed["in_wui_zone"],
-        "fire_station_distance_mi": computed["fire_station_distance_mi"],
-        "fire_station_name": computed["fire_station_name"],
-        "historical_fires_json": (
-            json.dumps(computed["historical_fires"]) if computed["historical_fires"] else None
-        ),
-        "site_slope_building_deg": computed["site_slope_building_deg"],
-        "site_slope_parcel_deg": computed["site_slope_parcel_deg"],
-        "locations_of_concern_json": (
-            json.dumps(computed["locations_of_concern"])
-            if computed["locations_of_concern"] else None
-        ),
-    }
+    data = version_data(computed)
     return db.complete_regeneration(
         ctx.db_path, job["id"], job["worker_id"], objectid, data,
         finalize_storage=lambda version: storage.promote(

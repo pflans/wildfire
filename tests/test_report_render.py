@@ -1,5 +1,4 @@
-"""report_render (#11, D6): byte parity with the legacy page export and the Eagle Cove script,
-and the version bundle."""
+"""report_render (#11, D6): the version template context and the version bundle."""
 import json
 import os
 import subprocess
@@ -7,12 +6,9 @@ import sys
 
 import pytest
 
-import app as app_module
-import config
 import db
 import report_builder
 import report_render
-import scripts.generate_eagle_cove_reports as ec_script
 from scripts.generate_fixture_report import ATTRIBUTES as FIXTURE_ATTRS
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,88 +38,15 @@ def _data(prefix, **overrides):
     return data
 
 
-@pytest.fixture
-def legacy(tmp_path, monkeypatch):
-    """The legacy page's state: config.DATABASE and static/generated redirected to tmp_path."""
-    path = str(tmp_path / "legacy.db")
-    generated = tmp_path / "generated"
-    generated.mkdir()
-    for name in ("map.png", "streetview.jpg", "concern_1_1.jpg", "concern_1_2.jpg"):
-        (generated / name).write_bytes(b"IMG-" + name.encode())
-    monkeypatch.setattr(config, "DATABASE", path)
-    monkeypatch.setattr(app_module, "GENERATED_DIR", str(generated))
-    db.init_db(path)
-    return path
-
-
 def _seed_feature(path, objectid, attrs, lat=LAT, lon=LON):
     db.upsert_features(path, "OBJECTID", [{"attributes": {**attrs, "OBJECTID": objectid},
                                            "geometry": {"x": lon, "y": lat}}],
                        "2026-10-01T00:00:00+00:00")
 
 
-def _legacy_export_html(tmp_path):
-    with app_module.app.test_request_context():
-        html_path = app_module._write_export(app_module._build_page_context(),
-                                             str(tmp_path / "export"))
-    with open(html_path, encoding="utf-8") as f:
-        return f.read()
-
-
 def _version_html(attrs, data, profile, lat=LAT, pdf_link="report.pdf"):
-    """Rendered with the legacy exports' PDF link, so the parity checks cover the toolbar too."""
     return report_render.render_html(report_render.build_context(
         attrs, report_render.version_report_view(data), profile, lat, pdf_link=pdf_link))
-
-
-@pytest.mark.parametrize("overrides", [
-    {},
-    {"streetview_status": "ZERO_RESULTS", "streetview_image_path": None},
-    {"map_image_path": None, "historical_fires_json": None, "locations_of_concern_json": None,
-     "in_wui_zone": None, "fire_station_distance_mi": None, "site_slope_building_deg": None,
-     "site_slope_parcel_deg": None},
-])
-def test_default_profile_matches_legacy_export(tmp_path, legacy, overrides):
-    objectid = app_module.DISPLAY_OBJECTID
-    _seed_feature(legacy, objectid, FIXTURE_ATTRS)
-    db.save_report(legacy, objectid, **_data("generated/", **overrides))
-
-    expected = _legacy_export_html(tmp_path)
-    actual = _version_html(dict(FIXTURE_ATTRS, OBJECTID=objectid),
-                           _data("images/", **overrides), "default")
-    assert "1234 FIXTURE RIDGE RD" in expected
-    assert ("images/map.png" in expected) == (overrides.get("map_image_path", "") is not None)
-    assert actual == expected
-
-
-def test_default_profile_without_a_record_matches_legacy_export(tmp_path, legacy):
-    db.save_report(legacy, app_module.DISPLAY_OBJECTID, **_data("generated/"))
-    assert _version_html({}, _data("images/"), "default", lat=None) == _legacy_export_html(tmp_path)
-
-
-@pytest.mark.parametrize("attrs", [
-    {"risk_rate": "High", "recommendations": "Clear gutters.", "st_roof_intact": 0,
-     "ac_slope_score": 3, "z1_mulch": 2, "score_z1": 4, "score_acc": 3, "assessor": "AB",
-     "assess_date": 1700000000000},
-    {},
-])
-def test_eagle_cove_profile_matches_script(attrs):
-    full = {
-        "BuildingID": "2-23", "ParcelID": "CEM-II-71-1AM",
-        "UTAddPtID": "PARK CITY | 2691 EAGLE COVE DR", "ZipCode": "84060", "State": "UT", **attrs,
-    }
-    data = _data("images/")
-    computed = {
-        **{k: data[k] for k in ("parcel_acres", "building_sqft", "map_image_path",
-                                "streetview_image_path", "streetview_status", "in_wui_zone",
-                                "fire_station_distance_mi", "fire_station_name",
-                                "site_slope_building_deg", "site_slope_parcel_deg")},
-        "historical_fires": FIRES, "locations_of_concern": CONCERNS,
-        "map_scale": report_render.mapping.scale_bar(LAT),
-    }
-    expected = ec_script.render_report_html("2-23", full, computed, "/unused")
-    assert "2691 EAGLE COVE DR" in expected and "images/concern_1_2.jpg" in expected
-    assert _version_html(full, data, "eagle_cove") == expected
 
 
 # --- version_bundle ---------------------------------------------------------------------------

@@ -1,3 +1,11 @@
+"""Write a standalone report per BuildingID of the live Eagle Cove HA layer.
+
+    python scripts/generate_eagle_cove_reports.py [--only 2-23] [--dry-run] [--output-root DIR]
+
+A thin wrapper over the app's generation path: generation.locate_eagle_cove finds the parcel
+and footprint, report_builder.compute_report the data and images, and report_render renders
+the page with the eagle_cove profile. In the app, an eagle_cove batch does the same per report.
+"""
 import argparse
 import json
 import os
@@ -5,79 +13,28 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import arcgis_client
-import config
-import geometry
-import report_builder
-from app import app
+import arcgis_client  # noqa: E402  (needs the repo root on sys.path)
+import config  # noqa: E402
+import generation  # noqa: E402
+import report_builder  # noqa: E402
+import report_render  # noqa: E402
+
+DRY_RUN_COMPUTED = {
+    "parcel_acres": None, "building_sqft": None, "in_wui_zone": None,
+    "fire_station_distance_mi": None, "fire_station_name": None,
+    "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
+    "map_image_path": None, "streetview_image_path": None,
+    "streetview_status": None, "locations_of_concern": [],
+    "notes": ["dry run: images/lookups skipped"],
+}
 
 
-def render_report_html(building_id, attrs, computed, output_dir):
-    normalized_attrs = dict(attrs)
-    total_score = report_builder._total_score(normalized_attrs)
-    normalized_attrs["score_tot"] = total_score
-    header = report_builder._build_header_view(normalized_attrs)
-    identification_rows = report_builder._build_identification_rows(
-        normalized_attrs, attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
+def render_report_html(attrs, computed, lat=None):
+    """The report page for one building, rendered as a version of it would be."""
+    report = report_render.version_report_view(generation.version_data(computed))
+    return report_render.render_html(
+        report_render.build_context(attrs, report, profile="eagle_cove", lat=lat)
     )
-    assessment_groups = report_builder._build_assessment_groups(
-        normalized_attrs,
-        assessment_groups=report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
-        attribute_labels=report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
-        field_recommendations=report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
-        severity_scale_fields=report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
-        inverted_fields=report_builder.EAGLE_COVE_INVERTED_FIELDS,
-        recommendation_thresholds=report_builder.EAGLE_COVE_RECOMMENDATION_THRESHOLDS,
-        no_recommendations_text=report_builder.EAGLE_COVE_NO_RECOMMENDATIONS_TEXT,
-    )
-    score_breakdown = report_builder._build_score_breakdown(
-        normalized_attrs, total_score, assessment_groups=report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
-    )
-    risk_rate = normalized_attrs.get("risk_rate")
-
-    report_view = {
-        "parcel_acres": computed["parcel_acres"],
-        "building_sqft": computed["building_sqft"],
-        "map_image_url": computed["map_image_path"],
-        "streetview_image_url": computed["streetview_image_path"] if computed["streetview_status"] == "OK" else None,
-        "streetview_status": computed["streetview_status"],
-        "generated_at": None,
-        "in_wui_zone": computed["in_wui_zone"],
-        "fire_station_distance_mi": computed["fire_station_distance_mi"],
-        "fire_station_name": computed["fire_station_name"],
-        "historical_fires": computed["historical_fires"],
-        "site_slope_building_deg": computed["site_slope_building_deg"],
-        "site_slope_parcel_deg": computed["site_slope_parcel_deg"],
-        "locations_of_concern": computed.get("locations_of_concern", []),
-    }
-    wui_row = report_builder._wui_zone_row(report_view)
-    if identification_rows and wui_row:
-        identification_rows.append(wui_row)
-    fire_station_row = report_builder._fire_station_row(report_view)
-    if identification_rows and fire_station_row:
-        identification_rows.append(fire_station_row)
-    if identification_rows:
-        identification_rows.extend(report_builder._slope_rows(report_view))
-    historical_fire_rows = report_builder._historical_fire_rows(report_view)
-
-    with app.test_request_context():
-        from flask import render_template
-        return render_template(
-            "index.html",
-            is_export=True,
-            report_assets={name: f"images/{name}" for name in report_builder.REPORT_ASSET_FILENAMES},
-            header=header,
-            identification_rows=identification_rows,
-            assessment_groups=assessment_groups,
-            score_breakdown=score_breakdown,
-            report=report_view,
-            risk_rate=risk_rate,
-            total_score=total_score,
-            historical_fire_rows=historical_fire_rows,
-            location_of_concern_rows=report_builder._location_of_concern_rows(report_view),
-            assessor_notes=normalized_attrs.get("recommendations"),
-            map_scale=computed.get("map_scale"),
-        )
 
 
 def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run=False):
@@ -99,50 +56,24 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
             output_dir = os.path.join(output_root, building_id)
             image_dir = os.path.join(output_dir, "images")
 
-            parcel_source = "ParcelID match"
-            parcel = geometry.find_feature_by_property(
-                config.PARCELS_GEOJSON_PATH, "PARCEL_ID", attrs["ParcelID"]
-            )
-            if parcel is None:
-                parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
-                parcel_source = "point-in-polygon fallback"
-            if parcel is None:
-                raise RuntimeError(f"no parcel found for ParcelID={attrs['ParcelID']!r}")
-
-            building_source = "nearest-to-point"
-            building = geometry.find_nearest_feature_within(
-                parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
-            )
-            if building is None:
-                building_source = "no footprint found"
+            parcel, building, notes = generation.locate_eagle_cove(attrs, lat, lon)
 
             os.makedirs(image_dir, exist_ok=True)
-
             if dry_run:
-                computed = {
-                    "parcel_acres": None, "building_sqft": None, "in_wui_zone": None,
-                    "fire_station_distance_mi": None, "fire_station_name": None,
-                    "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
-                    "map_image_path": None, "streetview_image_path": None,
-                    "streetview_status": None, "locations_of_concern": [],
-                    "notes": ["dry run: images/lookups skipped"],
-                }
+                computed = DRY_RUN_COMPUTED
             else:
                 computed = report_builder.compute_report(
                     lat, lon, parcel["geometry"], building["geometry"] if building else None, image_dir,
                 )
-
+            notes += [n for n in computed["notes"] if n not in notes]
             report_builder.copy_report_assets(image_dir)
 
-            html = render_report_html(building_id, attrs, computed, output_dir)
+            html = render_report_html(attrs, computed, lat)
             with open(os.path.join(output_dir, "index.html"), "w", encoding="utf-8") as f:
                 f.write(html)
 
-            details = [f"parcel: {parcel_source}", f"building: {building_source}"]
-            if computed.get("notes"):
-                details.append(f"notes: {computed['notes']}")
             succeeded.append(building_id)
-            print(f"[{i}/{len(features)}] BuildingID {building_id} -> {output_dir}/ (ok; {'; '.join(details)})")
+            print(f"[{i}/{len(features)}] BuildingID {building_id} -> {output_dir}/ (ok; {'; '.join(notes) or 'no notes'})")
         except Exception as exc:
             failed.append({"building_id": building_id, "error": str(exc)})
             print(f"[{i}/{len(features)}] BuildingID {building_id} (failed: {exc})")

@@ -1,4 +1,5 @@
-"""The batch_summary job (#10): parity with scripts/generate_eagle_cove_summary, storage layout,
+"""The batch_summary job (#10): parity with the live-layer sheet of
+scripts/generate_eagle_cove_summary, storage layout,
 snapshot semantics, errors and import hygiene."""
 import json
 import os
@@ -24,7 +25,7 @@ BATCHES = "/api/v1/batches"
 
 
 def make_services(ha_features, failing_related=(1,)):
-    """One set of fakes shared (identically) by summary_sheet and the script."""
+    """Fakes for summary_sheet's services (the script calls summary_sheet too)."""
     related_urls = [url for _, url in config.EAGLE_COVE_RELATED_LAYERS]
 
     def fetch_all_features(token, url, **kw):
@@ -58,6 +59,7 @@ def make_services(ha_features, failing_related=(1,)):
         geometry=SimpleNamespace(
             find_feature_by_property=find_feature_by_property,
             find_containing_feature=lambda lat, lon, p: None,
+            find_nearest_feature=lambda lat, lon, p: None,
             find_nearest_feature_within=find_nearest_feature_within,
             bbox_with_padding=bbox_with_padding),
         arcgis_public=SimpleNamespace(fetch_world_imagery_crop=fetch_world_imagery_crop),
@@ -98,7 +100,7 @@ def summary_file(root, batch_id, jid):
     return os.path.join(root, "batches", str(batch_id), "summary", str(jid), "summary.html")
 
 
-# --- parity with the script ---------------------------------------------------------------------
+# --- parity with the live-layer sheet ---------------------------------------------------------------------
 
 def test_summary_html_is_byte_identical_to_script_output(
         client, path, root, tmp_path, monkeypatch, wildwood):
@@ -107,7 +109,6 @@ def test_summary_html_is_byte_identical_to_script_output(
     features = parity_features()
     svc = make_services(features)
     install(monkeypatch, summary_sheet, svc)
-    install(monkeypatch, script, svc)
     monkeypatch.setattr("time.sleep", lambda s: None)
 
     expected_path = str(tmp_path / "script.html")
