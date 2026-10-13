@@ -132,10 +132,16 @@ describe("report detail", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Export" }));
     const menu = within(screen.getByRole("menu", { name: "Export" }));
-    expect(menu.getByRole("menuitem", { name: "PDF" })).toHaveAttribute(
+    const view = menu.getByRole("menuitem", { name: "View PDF" });
+    expect(view).toHaveAttribute(
       "href",
-      "/api/v1/reports/4/versions/2/export?format=pdf",
+      "/api/v1/reports/4/versions/2/export?format=pdf&disposition=inline",
     );
+    expect(view).toHaveAttribute("target", "_blank");
+    expect(view).not.toHaveAttribute("download");
+    const download = menu.getByRole("menuitem", { name: "Download PDF" });
+    expect(download).toHaveAttribute("href", "/api/v1/reports/4/versions/2/export?format=pdf");
+    expect(download).toHaveAttribute("download");
     expect(menu.getByRole("menuitem", { name: "HTML zip" })).toHaveAttribute(
       "href",
       "/api/v1/reports/4/versions/2/export?format=html",

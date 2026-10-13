@@ -17,6 +17,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN playwright install --with-deps chromium
 
+# Summit County parcels (~50 MB, too large for git). Docker re-downloads it when the
+# object changes. The path matches config.PARCELS_GEOJSON_PATH's default.
+ARG PARCELS_URL=https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Summit_County-1708208589039504075.geojson
+ADD ${PARCELS_URL} data/Parcels_Summit_County-1708208589039504075.geojson
+
 COPY . .
 COPY --from=frontend /frontend/dist frontend/dist
 
@@ -24,9 +29,11 @@ ARG GIT_SHA=unknown
 ARG DEPLOY_TIME=unknown
 ENV GIT_SHA=${GIT_SHA}
 ENV DEPLOY_TIME=${DEPLOY_TIME}
-ENV PYTHONUNBUFFERED=1
 
 EXPOSE 5050
 
-# The web process. Run the job worker from the same image with `python -m worker`.
-CMD ["gunicorn", "--bind=0.0.0.0:5050", "--workers=3", "--timeout=300", "--access-logfile=-", "app:app"]
+# Web process. The job worker runs from the same image as a second container with
+# `python -m worker` (see .github/workflows/staging-deploy.yml).
+# --preload runs create_app() (and its migrations) once, before forking workers.
+CMD ["gunicorn", "--bind", "0.0.0.0:5050", "--workers", "4", "--timeout", "120", \
+     "--preload", "--access-logfile", "-", "app:app"]

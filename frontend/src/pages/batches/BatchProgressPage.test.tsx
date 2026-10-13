@@ -174,6 +174,9 @@ describe("BatchProgressPage", () => {
       "href",
       "/files/batches/3/summary.html",
     );
+    const view = summary.getByRole("link", { name: "View PDF" });
+    expect(view).toHaveAttribute("href", "/api/v1/batches/3/summary?format=pdf&disposition=inline");
+    expect(view).toHaveAttribute("target", "_blank");
     expect(summary.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
       "href",
       "/api/v1/batches/3/summary?format=pdf",

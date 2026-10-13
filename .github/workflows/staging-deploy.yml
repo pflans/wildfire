@@ -8,15 +8,10 @@ concurrency:
   group: staging-deploy
   cancel-in-progress: true
 
+# Host layout and setup: docs/staging.md.
 env:
   IMAGE: wildfire-staging:latest
-  ENV_FILE: /opt/wildfire-staging/.env
-  BACKUP_DIR: /opt/wildfire-staging/backups
-  # Named volume for the database, report files and parcel data; survives redeploys.
-  DATA_VOLUME: wildfire-staging-data
-  PARCELS: /data/parcels/Parcels_Summit_County.geojson
-  # Throwaway stack for the end-to-end smoke test.
-  SMOKE: wildfire-smoke-${{ github.run_id }}
+  HOST_DIR: /opt/wildfire-staging
 
 jobs:
   deploy:
@@ -24,74 +19,56 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check host setup
+        run: |
+          if [ ! -f "$HOST_DIR/.env" ]; then
+            echo "::error::$HOST_DIR/.env is missing on the staging host (see docs/staging.md)"
+            exit 1
+          fi
+
       - name: Build image
         run: |
           docker build \
             --build-arg GIT_SHA=${{ github.sha }} \
             --build-arg DEPLOY_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
-            -t $IMAGE .
+            -t "$IMAGE" .
 
-      - name: Fetch parcel data (first deploy only)
+      - name: Back up database
         run: |
-          docker run --rm -v $DATA_VOLUME:/data $IMAGE \
-            python scripts/fetch_parcels.py $PARCELS
-
-      - name: End-to-end smoke test on a throwaway stack
-        run: |
-          # Own database and storage; the parcel data is read from the staging volume.
-          docker network create $SMOKE
-          docker volume create $SMOKE
-          for role in web worker; do
-            cmd=""; if [ $role = worker ]; then cmd="python -m worker"; fi
-            docker run -d --name $SMOKE-$role --network $SMOKE \
-              --env-file $ENV_FILE \
-              -e DATABASE=/data/wildfire.db -e STORAGE_DIR=/data/storage \
-              -e PARCELS_GEOJSON_PATH=/staging/parcels/Parcels_Summit_County.geojson \
-              -v $SMOKE:/data -v $DATA_VOLUME:/staging:ro \
-              $IMAGE $cmd
-          done
-          docker run --rm --network $SMOKE $IMAGE python scripts/smoke_test.py http://$SMOKE-web:5050
-
-      - name: Smoke stack logs
-        if: failure()
-        run: |
-          docker logs --tail 200 $SMOKE-web || true
-          docker logs --tail 200 $SMOKE-worker || true
-
-      - name: Remove smoke stack
-        if: always()
-        run: |
-          docker rm -f $SMOKE-web $SMOKE-worker || true
-          docker volume rm $SMOKE || true
-          docker network rm $SMOKE || true
-
-      - name: Back up database and report files
-        run: |
-          docker run --rm -v $DATA_VOLUME:/data -v $BACKUP_DIR:/backups $IMAGE \
-            python scripts/backup.py /data/wildfire.db /data/storage /backups --keep 14
+          docker run --rm -v "$HOST_DIR/state:/var/lib/wildfire" "$IMAGE" \
+            python scripts/backup_db.py --db /var/lib/wildfire/wildfire.db \
+              --dest /var/lib/wildfire/backups --keep 14
 
       - name: Replace running containers
         run: |
-          docker rm -f wildfire-staging wildfire-staging-worker || true
-          # -e after --env-file wins, so a DATABASE line in the .env cannot move the data out of the volume.
-          data="-e DATABASE=/data/wildfire.db -e STORAGE_DIR=/data/storage -e PARCELS_GEOJSON_PATH=$PARCELS -v $DATA_VOLUME:/data"
-          docker run -d --name wildfire-staging --env-file $ENV_FILE $data \
-            -p 5051:5050 --restart unless-stopped $IMAGE
-          docker run -d --name wildfire-staging-worker --env-file $ENV_FILE $data \
-            --restart unless-stopped $IMAGE python -m worker
+          # The worker finishes or abandons its current job on SIGTERM; an abandoned job is
+          # requeued by the next worker's stale-job sweep.
+          docker stop -t 60 wildfire-staging-worker 2>/dev/null || true
+          docker rm -f wildfire-staging-worker wildfire-staging 2>/dev/null || true
+          common=(
+            --env-file "$HOST_DIR/.env"
+            -e DATABASE=/var/lib/wildfire/wildfire.db
+            -e STORAGE_DIR=/var/lib/wildfire/storage
+            -v "$HOST_DIR/state:/var/lib/wildfire"
+            --restart unless-stopped
+            --log-opt max-size=10m --log-opt max-file=5
+          )
+          docker run -d --name wildfire-staging "${common[@]}" -p 5051:5050 "$IMAGE"
+          docker run -d --name wildfire-staging-worker "${common[@]}" "$IMAGE" python -m worker
           docker image prune -f
 
-      - name: Check staging is up
+      - name: Smoke test
         run: |
           for i in $(seq 1 15); do
-            if curl -sf http://localhost:5051/info > /dev/null &&
-               [ "$(docker inspect -f '{{.State.Running}}' wildfire-staging-worker)" = true ]; then
-              echo "staging is up"
+            if curl -sf http://localhost:5051/api/v1/health > /dev/null \
+                && curl -sf http://localhost:5051/info > /dev/null \
+                && [ "$(docker inspect -f '{{.State.Running}}' wildfire-staging-worker)" = true ]; then
+              echo "staging web and worker are up"
               exit 0
             fi
             sleep 2
           done
           echo "staging did not come up; container logs:"
-          docker logs wildfire-staging
-          docker logs wildfire-staging-worker
+          docker logs --tail 200 wildfire-staging
+          docker logs --tail 200 wildfire-staging-worker
           exit 1

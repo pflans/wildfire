@@ -541,11 +541,13 @@ def regenerate_report(body, report_id):
 EXPORT_DESCRIPTION = (
     "Download the report as a zipped HTML bundle (index.html plus images/, the same page as "
     "the on-screen report without the toolbar) or as a PDF printed from that page. Values "
-    "are the version's source data; overrides are not applied yet (#17)."
+    "are the version's source data; overrides are not applied yet (#17). With "
+    "disposition=inline the browser shows the file instead of downloading it; that is a view, "
+    "so it is not audited as an export."
 )
 
 
-def _export(report_id, version, fmt):
+def _export(report_id, version, fmt, inline=False):
     path, root = _db(), storage.root()
     try:
         if fmt == "pdf":
@@ -557,8 +559,10 @@ def _export(report_id, version, fmt):
     except report_render.NoFiles as exc:
         abort(409, str(exc))
     kind = "pdf" if fmt == "pdf" else "zip"
-    db.record_export(path, report_id, version, kind, actor=_actor())
-    return downloads.send(data, kind, f"{report_export.report_basename(report_id, version)}.{kind}")
+    if not inline:
+        db.record_export(path, report_id, version, kind, actor=_actor())
+    return downloads.send(data, kind, f"{report_export.report_basename(report_id, version)}.{kind}",
+                          inline=inline)
 
 
 @blp.route("/<int:report_id>/export")
@@ -575,7 +579,8 @@ def export_report(args, report_id):
         _not_found(report_id)
     if summary["current_version"] is None:
         abort(409, f"Report {report_id} has no version yet; generate it first.")
-    return _export(report_id, summary["current_version"], args["format"])
+    return _export(report_id, summary["current_version"], args["format"],
+                   args["disposition"] == "inline")
 
 
 @blp.route("/<int:report_id>/versions/<int:version>/export")
@@ -588,7 +593,7 @@ def export_report(args, report_id):
 @blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="The PDF renderer failed")
 def export_report_version(args, report_id, version):
     _require_report(report_id)
-    return _export(report_id, version, args["format"])
+    return _export(report_id, version, args["format"], args["disposition"] == "inline")
 
 
 # --- Preview (#16) ----------------------------------------------------------------------------

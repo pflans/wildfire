@@ -224,7 +224,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). Exports the current (latest) version. */
+        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export. Exports the current (latest) version. */
         get: operations["exportReport"];
         put?: never;
         post?: never;
@@ -244,7 +244,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). */
+        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export. */
         get: operations["exportReportVersion"];
         put?: never;
         post?: never;
@@ -434,7 +434,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary. */
+        /** @description Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary. With disposition=inline the browser shows it instead of downloading it. */
         get: operations["downloadBatchSummary"];
         put?: never;
         /** @description Generate the summary sheet from the batch's current report data (Eagle Cove batches only). Poll the job; result.url downloads the HTML. */
@@ -1337,6 +1337,8 @@ export interface operations {
             query?: {
                 /** @description html (default) or pdf */
                 format?: "html" | "pdf";
+                /** @description attachment (default) downloads the file; inline asks the browser to show it, e.g. a PDF in a new tab */
+                disposition?: "attachment" | "inline";
             };
             header?: never;
             path: {
@@ -1349,7 +1351,7 @@ export interface operations {
             /** @description The report file */
             200: {
                 headers: {
-                    /** @description attachment; filename=... */
+                    /** @description attachment; filename=... (or inline; filename=...) */
                     "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
@@ -1370,6 +1372,8 @@ export interface operations {
             query?: {
                 /** @description html (default) or pdf */
                 format?: "html" | "pdf";
+                /** @description attachment (default) downloads the file; inline asks the browser to show it, e.g. a PDF in a new tab */
+                disposition?: "attachment" | "inline";
             };
             header?: never;
             path: {
@@ -1383,7 +1387,7 @@ export interface operations {
             /** @description The report file */
             200: {
                 headers: {
-                    /** @description attachment; filename=... */
+                    /** @description attachment; filename=... (or inline; filename=...) */
                     "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
@@ -1668,6 +1672,8 @@ export interface operations {
             query?: {
                 /** @description html (default) or pdf */
                 format?: "html" | "pdf";
+                /** @description attachment (default) downloads the file; inline asks the browser to show it, e.g. a PDF in a new tab */
+                disposition?: "attachment" | "inline";
             };
             header?: never;
             path: {
@@ -1680,7 +1686,7 @@ export interface operations {
             /** @description The summary sheet */
             200: {
                 headers: {
-                    /** @description attachment; filename=... */
+                    /** @description attachment; filename=... (or inline; filename=...) */
                     "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
@@ -1736,7 +1742,7 @@ export interface operations {
             /** @description The batch zip */
             200: {
                 headers: {
-                    /** @description attachment; filename=... */
+                    /** @description attachment; filename=... (or inline; filename=...) */
                     "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };

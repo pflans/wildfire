@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-export type MenuItem = { label: string; href?: string; onSelect?: () => void };
+/** A link item downloads `href`, or opens it in a new tab when `newTab` is set. */
+export type MenuItem = { label: string; href?: string; newTab?: boolean; onSelect?: () => void };
 
 /** A button that opens a list of links or actions. Closes on select, Escape, or a click outside. */
 export function Menu({
@@ -58,7 +59,12 @@ export function Menu({
           {items.map((item) => (
             <li key={item.label} role="none">
               {item.href ? (
-                <a role="menuitem" href={item.href} download onClick={() => setOpen(false)}>
+                <a
+                  role="menuitem"
+                  href={item.href}
+                  {...(item.newTab ? { target: "_blank", rel: "noreferrer" } : { download: true })}
+                  onClick={() => setOpen(false)}
+                >
                   {item.label}
                 </a>
               ) : (

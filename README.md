@@ -27,7 +27,14 @@ Fill in `.env`:
 
 ### Parcel data
 
-`data/Parcels_Summit_County-1708208589039504075.geojson` is Summit County, UT parcel polygon data (visible via the `CoParcel_URL` field in the file: `maps.summitcounty.org`). This file is large and gitignored — not committed. To download it (or an updated copy) from Utah UGRC's public `Parcels_Summit` layer, run `python scripts/fetch_parcels.py data/Parcels_Summit_County-1708208589039504075.geojson --force`.
+`data/Parcels_Summit_County-1708208589039504075.geojson` is Summit County, UT parcel polygon data (visible via the `CoParcel_URL` field in the file: `maps.summitcounty.org`). This file is large and gitignored — not committed. Download it with:
+
+```bash
+curl -fL -o data/Parcels_Summit_County-1708208589039504075.geojson \
+  https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Summit_County-1708208589039504075.geojson
+```
+
+The Docker image downloads the same file at build time. To update it, upload a newer copy from Summit County GIS / Utah AGRC open data to that S3 object.
 
 ### Building footprint data
 
@@ -60,7 +67,7 @@ Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK
 
 The dev server listens on all interfaces (`FLASK_RUN_HOST=0.0.0.0` in `.flaskenv`), so when it runs inside a Docker container you can reach it from other machines at `http://<docker-host-ip>:5050/`, provided the container publishes port 5050 (e.g. `-p 5050:5050`). Debug mode exposes the Werkzeug debugger, so keep this port on a trusted LAN only — never forward it to the internet.
 
-Staging runs the app under gunicorn with a separate worker container; see [docs/staging.md](docs/staging.md).
+Staging does not use the dev server: it runs gunicorn plus a separate job worker container, with the database and report files on a host volume. See [docs/staging.md](docs/staging.md).
 
 ## JSON API
 
@@ -190,7 +197,7 @@ Without a worker, the queued and generating demo reports never finish, so the Re
 
 ### Production build
 
-`npm run build` writes `frontend/dist/`. Flask then serves the app itself (`spa.py`) at `/reports`, `/batches`, `/jobs` and `/login` (and their sub-paths), with its bundles under `/assets/`. Without a build those paths are 404s. The legacy page at `/`, the API and `/files` are unchanged. `FRONTEND_DIST` in the Flask config overrides the build directory. New top-level client routes in `frontend/src/routes.tsx` must also be added to `spa.CLIENT_ROUTES`.
+`npm run build` writes `frontend/dist/`. Flask then serves the app itself (`spa.py`) at `/reports`, `/batches` and `/login` (and their sub-paths), with its bundles under `/assets/`. Without a build those paths are 404s. The legacy page at `/`, the API and `/files` are unchanged. `FRONTEND_DIST` in the Flask config overrides the build directory. New top-level client routes in `frontend/src/routes.tsx` must also be added to `spa.CLIENT_ROUTES`.
 
 ### Pages
 
@@ -231,6 +238,22 @@ pip install -r requirements-dev.txt
 pytest
 cd frontend && npm test          # frontend unit tests; see "Frontend" for lint and format
 ```
+
+### End-to-end tests
+
+`e2e/` drives the built frontend in headless Chromium (Playwright) through the core flows: the reports list and search, editing a field, regenerating a report, and exporting it as PDF and HTML zip. Each run seeds a fresh database (`scripts/seed_demo_reports.py` plus one property at the fixture report's location), starts Flask on a free port and the job worker with every external service faked (`e2e/fake_worker.py`, which reuses the fixture report's stand-ins). No network access or API keys are needed.
+
+```bash
+python -m playwright install chromium   # once
+cd frontend && npm ci && npm run build && cd ..
+pytest e2e
+```
+
+Plain `pytest` runs only `tests/`. Server and worker logs, and a screenshot of each failed test, go to `E2E_OUTPUT_DIR` (default: a temporary directory, printed at the end of the run).
+
+### CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`: `pytest` (with Chromium, so the PDF tests run), the frontend checks (`tsc -b`, ESLint, Prettier, `check:api`, Vitest, `npm run build`) and the end-to-end tests. Its `CI passed` job fails when any of them fails, so it is the one check to require on `main`.
 
 ## Fixture report (layout preview)
 

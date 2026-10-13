@@ -1,80 +1,82 @@
 # Staging
 
-Every push to `main` redeploys staging on the self-hosted runner host
-(`.github/workflows/staging-deploy.yml`). Staging is at `http://<server-ip>:5051/`, and
-`http://<server-ip>:5051/info` shows the deployed commit and time.
+Every push to `main` deploys to staging with `.github/workflows/staging-deploy.yml`, on a
+self-hosted GitHub Actions runner that has Docker. The app is served at port 5051 on that host.
 
-## Containers
+## What runs
 
-Both containers run the `wildfire-staging:latest` image with the same `.env` and data volume.
+Two containers from the same image (`wildfire-staging:latest`):
 
-| Container | Command | Role |
+| Container | Command | Purpose |
 |---|---|---|
-| `wildfire-staging` | `gunicorn app:app` (image default) | Web app and API, host port 5051 |
+| `wildfire-staging` | `gunicorn ... app:app` (the image's default) | Web app and API, published on host port 5051 |
 | `wildfire-staging-worker` | `python -m worker` | Runs queued jobs: batch sync, report generation, summary sheets |
 
-Logs: `docker logs -f wildfire-staging` and `docker logs -f wildfire-staging-worker`.
-Gunicorn writes an access log line per request; the worker logs each job failure with
-its traceback.
+Both use `--restart unless-stopped`, read the same env file, and share the same mounted
+`state/` directory. SQLite handles the concurrent access; both run on the same host.
 
-## Data
+## Host setup (one time)
 
-The named Docker volume `wildfire-staging-data` is mounted at `/data` in both containers
-and survives redeploys:
+Everything lives under `/opt/wildfire-staging` on the runner host:
 
-- `/data/wildfire.db`: the SQLite database (`DATABASE`).
-- `/data/storage/`: report images and summary sheets (`STORAGE_DIR`).
-- `/data/parcels/Parcels_Summit_County.geojson`: the Summit County parcels
-  (`PARCELS_GEOJSON_PATH`). The file is too large for git, so the first deploy downloads it
-  from UGRC's public `Parcels_Summit` layer with `scripts/fetch_parcels.py`. Later deploys
-  reuse it. To refresh it, delete the file from the volume and redeploy.
-
-The workflow sets these three paths with `-e`, which overrides any `DATABASE` line in the
-`.env` file.
-
-## Backups
-
-Before it replaces the containers, each deploy runs `scripts/backup.py`. The script writes
-`/opt/wildfire-staging/backups/wildfire-<UTC time>.tar.gz` with the database and the
-storage directory, and keeps the newest 14 archives.
-
-To restore an archive:
-
-```bash
-docker stop wildfire-staging wildfire-staging-worker
-docker run --rm -v wildfire-staging-data:/data -v /opt/wildfire-staging/backups:/backups \
-  wildfire-staging:latest tar -xzf /backups/wildfire-<time>.tar.gz -C /data
-docker start wildfire-staging wildfire-staging-worker
 ```
+/opt/wildfire-staging/
+  .env                     # app secrets, passed with --env-file
+  state/                   # created by Docker on the first deploy if missing
+    wildfire.db            # DATABASE
+    storage/               # STORAGE_DIR (report versions, maps, photos, summary sheets)
+    backups/               # database backups, one per deploy
+```
+
+1. Create `.env` with the variables from the README's Setup section (`ARCGIS_*`,
+   `AZURE_MAPS_KEY`, `GOOGLE_MAPS_KEY`, `GPXZ_API_KEY`, `FLASK_SECRET_KEY`), plus
+   `WILDWOODRISK_CLIENT_ID` and `WILDWOODRISK_CLIENT_SECRET` for the Eagle Cove import.
+   Do not set `DATABASE` or `STORAGE_DIR` there; the workflow sets them to the mounted
+   paths and overrides the env file.
+
+The deploy fails at "Check host setup" if `.env` is missing.
+
+The Summit County parcel file is not in git. The image build downloads it from S3
+(build arg `PARCELS_URL`, see the `Dockerfile`) into `data/`, so the host needs no copy. Leave
+`PARCELS_GEOJSON_PATH` unset in `.env` so the app uses that file.
 
 ## Deploy steps
 
-1. Build the image.
-2. Download the parcel data into the volume if it is missing.
-3. Smoke test on a throwaway stack: start a web and a worker container with an empty
-   database on a private network, then run `scripts/smoke_test.py`. The script creates the
-   Eagle Cove batch, waits for its sync, generates the first report and downloads its PDF.
-   The live containers are still running. If this step fails, the deploy stops and the
-   workflow prints the smoke stack's logs.
-4. Back up the live data.
-5. Replace the live web and worker containers.
-6. Check that `/info` responds and the worker container is running.
+1. Check that `.env` exists.
+2. Build the image (this downloads the parcel file).
+3. Back up the database (see below).
+4. Stop the worker (60 s grace period), remove both containers, and start new ones.
+   A job that was running is requeued by the new worker's stale-job sweep.
+5. Smoke test: `/api/v1/health` and `/info` respond, and the worker container is running.
 
-The smoke test uses its own database because an Eagle Cove property can only be in one
-batch. A new Eagle Cove batch on the live database would have no reports. The smoke test
-calls the real ArcGIS, imagery and elevation services, so an outage of one of them stops
-the deploy. Rerun the workflow when the service is back.
+`state/` is a host directory, so the database and report files survive every redeploy.
 
-## One-time host setup
+## Backups
 
-Create `/opt/wildfire-staging/.env` with the keys that `config.py` reads:
-`ARCGIS_CLIENT_ID`, `ARCGIS_CLIENT_SECRET`, `ARCGIS_FEATURE_LAYER_URL`, `FLASK_SECRET_KEY`,
-`AZURE_MAPS_KEY`, `GOOGLE_MAPS_KEY` and `GPXZ_API_KEY`. Also add
-`WILDWOODRISK_CLIENT_ID` and `WILDWOODRISK_CLIENT_SECRET`; the Eagle Cove batch sync needs
-them. Docker creates the volume and the backups directory on the first deploy.
+Before each deploy, `scripts/backup_db.py` copies `state/wildfire.db` to
+`state/backups/wildfire-<UTC timestamp>.db` with SQLite's online backup API, and keeps the
+14 newest. To take one by hand while the app runs:
 
-## Not covered yet
+```bash
+docker exec wildfire-staging python scripts/backup_db.py \
+  --db /var/lib/wildfire/wildfire.db --dest /var/lib/wildfire/backups
+```
 
-- Authentication. Staging is open to anyone on the LAN until #12.
-- Error monitoring and alerts. Check the container logs.
-- Off-host backups. The archives are on the same host as the volume.
+To restore, stop both containers, copy a backup over `state/wildfire.db` (and delete any
+`wildfire.db-wal` and `wildfire.db-shm` next to it), then start them again with
+`docker start wildfire-staging wildfire-staging-worker`.
+
+The backups are on the same disk as the database, so they protect against bad deploys and
+mistakes, not disk loss. `state/storage/` is not backed up by the deploy; reports can be
+regenerated from the database, but copy `state/` off the host if older report versions
+must be kept.
+
+## Logs
+
+```bash
+docker logs -f wildfire-staging          # gunicorn access and error log
+docker logs -f wildfire-staging-worker   # job claims, failures and retries
+```
+
+Docker keeps up to 5 log files of 10 MB per container. There is no error monitoring or
+auth yet.
