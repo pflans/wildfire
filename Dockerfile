@@ -17,6 +17,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN playwright install --with-deps chromium
 
+# Summit County parcels (~50 MB, too large for git). Docker re-downloads it when the
+# object changes. The path matches config.PARCELS_GEOJSON_PATH's default.
+ARG PARCELS_URL=https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Summit_County-1708208589039504075.geojson
+ADD ${PARCELS_URL} data/Parcels_Summit_County-1708208589039504075.geojson
+
 COPY . .
 COPY --from=frontend /frontend/dist frontend/dist
 

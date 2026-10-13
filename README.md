@@ -27,7 +27,14 @@ Fill in `.env`:
 
 ### Parcel data
 
-`data/Parcels_Summit_County-1708208589039504075.geojson` is Summit County, UT parcel polygon data (visible via the `CoParcel_URL` field in the file: `maps.summitcounty.org`). Re-download an updated copy from Summit County GIS / Utah AGRC open data if needed. This file is large and gitignored — not committed.
+`data/Parcels_Summit_County-1708208589039504075.geojson` is Summit County, UT parcel polygon data (visible via the `CoParcel_URL` field in the file: `maps.summitcounty.org`). This file is large and gitignored — not committed. Download it with:
+
+```bash
+curl -fL -o data/Parcels_Summit_County-1708208589039504075.geojson \
+  https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Summit_County-1708208589039504075.geojson
+```
+
+The Docker image downloads the same file at build time. To update it, upload a newer copy from Summit County GIS / Utah AGRC open data to that S3 object.
 
 ### Building footprint data
 
@@ -60,7 +67,7 @@ Both start the server with debug mode and hot reload on (`.flaskenv` sets `FLASK
 
 The dev server listens on all interfaces (`FLASK_RUN_HOST=0.0.0.0` in `.flaskenv`), so when it runs inside a Docker container you can reach it from other machines at `http://<docker-host-ip>:5050/`, provided the container publishes port 5050 (e.g. `-p 5050:5050`). Debug mode exposes the Werkzeug debugger, so keep this port on a trusted LAN only — never forward it to the internet.
 
-Staging does not use the dev server: it runs gunicorn plus a separate job worker container, with the database, report files and parcel data on host volumes. See [docs/staging.md](docs/staging.md).
+Staging does not use the dev server: it runs gunicorn plus a separate job worker container, with the database and report files on a host volume. See [docs/staging.md](docs/staging.md).
 
 ## JSON API
 

@@ -13,7 +13,7 @@ Two containers from the same image (`wildfire-staging:latest`):
 | `wildfire-staging-worker` | `python -m worker` | Runs queued jobs: batch sync, report generation, summary sheets |
 
 Both use `--restart unless-stopped`, read the same env file, and share the same mounted
-directories. SQLite handles the concurrent access; both run on the same host.
+`state/` directory. SQLite handles the concurrent access; both run on the same host.
 
 ## Host setup (one time)
 
@@ -22,8 +22,6 @@ Everything lives under `/opt/wildfire-staging` on the runner host:
 ```
 /opt/wildfire-staging/
   .env                     # app secrets, passed with --env-file
-  parcels/
-    Parcels_Summit_County-1708208589039504075.geojson
   state/                   # created by Docker on the first deploy if missing
     wildfire.db            # DATABASE
     storage/               # STORAGE_DIR (report versions, maps, photos, summary sheets)
@@ -33,18 +31,19 @@ Everything lives under `/opt/wildfire-staging` on the runner host:
 1. Create `.env` with the variables from the README's Setup section (`ARCGIS_*`,
    `AZURE_MAPS_KEY`, `GOOGLE_MAPS_KEY`, `GPXZ_API_KEY`, `FLASK_SECRET_KEY`), plus
    `WILDWOODRISK_CLIENT_ID` and `WILDWOODRISK_CLIENT_SECRET` for the Eagle Cove import.
-   Do not set `DATABASE`, `STORAGE_DIR` or `PARCELS_GEOJSON_PATH` there; the workflow
-   sets them to the mounted paths and overrides the env file.
-2. Copy the Summit County parcel file (see "Parcel data" in the README) to
-   `/opt/wildfire-staging/parcels/`. It is too large for git and is not in the image.
-   It is mounted read-only at `/app/data/parcels`.
+   Do not set `DATABASE` or `STORAGE_DIR` there; the workflow sets them to the mounted
+   paths and overrides the env file.
 
-The deploy fails at "Check host setup" if `.env` or the parcel file is missing.
+The deploy fails at "Check host setup" if `.env` is missing.
+
+The Summit County parcel file is not in git. The image build downloads it from S3
+(build arg `PARCELS_URL`, see the `Dockerfile`) into `data/`, so the host needs no copy. Leave
+`PARCELS_GEOJSON_PATH` unset in `.env` so the app uses that file.
 
 ## Deploy steps
 
-1. Check that `.env` and the parcel file exist.
-2. Build the image.
+1. Check that `.env` exists.
+2. Build the image (this downloads the parcel file).
 3. Back up the database (see below).
 4. Stop the worker (60 s grace period), remove both containers, and start new ones.
    A job that was running is requeued by the new worker's stale-job sweep.

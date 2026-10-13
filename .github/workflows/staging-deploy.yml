@@ -12,7 +12,6 @@ concurrency:
 env:
   IMAGE: wildfire-staging:latest
   HOST_DIR: /opt/wildfire-staging
-  PARCELS_FILE: Parcels_Summit_County-1708208589039504075.geojson
 
 jobs:
   deploy:
@@ -22,14 +21,10 @@ jobs:
 
       - name: Check host setup
         run: |
-          missing=0
-          for f in "$HOST_DIR/.env" "$HOST_DIR/parcels/$PARCELS_FILE"; do
-            if [ ! -f "$f" ]; then
-              echo "::error::$f is missing on the staging host (see docs/staging.md)"
-              missing=1
-            fi
-          done
-          exit $missing
+          if [ ! -f "$HOST_DIR/.env" ]; then
+            echo "::error::$HOST_DIR/.env is missing on the staging host (see docs/staging.md)"
+            exit 1
+          fi
 
       - name: Build image
         run: |
@@ -54,9 +49,7 @@ jobs:
             --env-file "$HOST_DIR/.env"
             -e DATABASE=/var/lib/wildfire/wildfire.db
             -e STORAGE_DIR=/var/lib/wildfire/storage
-            -e PARCELS_GEOJSON_PATH="/app/data/parcels/$PARCELS_FILE"
             -v "$HOST_DIR/state:/var/lib/wildfire"
-            -v "$HOST_DIR/parcels:/app/data/parcels:ro"
             --restart unless-stopped
             --log-opt max-size=10m --log-opt max-file=5
           )
