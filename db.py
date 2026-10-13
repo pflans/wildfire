@@ -301,7 +301,9 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     """Append a version inside an open write transaction and set the report 'ready'.
 
     `data` maps every column in migrations.DATA_COLUMNS to its value (named, never positional,
-    so columns cannot be swapped). Creates the report if the property has none.
+    so columns cannot be swapped). Creates the report if the property has none. The version
+    snapshots the source attributes and the report's saved overrides, so it always renders
+    the same way (#89).
     Returns (report_id, version).
     """
     missing = set(_DATA_COLS) - set(data)
@@ -323,15 +325,22 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     feat = conn.execute(
         "SELECT attributes FROM features WHERE objectid = ?", (objectid,)
     ).fetchone()
+    overrides = {
+        r["field"]: json.loads(r["value_json"]) for r in conn.execute(
+            "SELECT field, value_json FROM report_overrides WHERE report_id = ? ORDER BY field",
+            (report_id,),
+        )
+    }
     now = _now()
     placeholders = ", ".join("?" for _ in _DATA_COLS)
     conn.execute(
         f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
-        f"source_attributes_json, storage_path, created_by, created_at) "
-        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?)",
+        f"source_attributes_json, overrides_json, storage_path, created_by, created_at) "
+        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?)",
         (
             report_id, version, *(data[c] for c in _DATA_COLS),
-            feat["attributes"] if feat else None, storage_path, actor, now,
+            feat["attributes"] if feat else None,
+            json.dumps(overrides) if overrides else None, storage_path, actor, now,
         ),
     )
     conn.execute(
@@ -394,7 +403,7 @@ _REPORT_SELECT = (
 
 
 def get_report(db_path, objectid):
-    """Latest version of the report for objectid (overrides not applied), or None."""
+    """Latest version of the report for objectid (source columns, overrides not applied), or None."""
     conn = get_connection(db_path)
     try:
         return conn.execute(
@@ -1138,7 +1147,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
 
     `finalize_storage(version) -> storage_path` runs under the write lock (it moves the staged
     files into place); if anything later fails the transaction rolls back and no row points
-    at the files. Overrides are not touched.
+    at the files. Overrides are not changed; the new version snapshots them.
     """
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
@@ -1609,8 +1618,8 @@ def get_batch_progress(db_path, batch_id):
 def list_batch_summary_rows(db_path, batch_id):
     """One row per non-archived report in the batch, for the summary sheet.
 
-    attrs is the latest version's source snapshot, else the synced feature's attributes
-    (overrides are not applied). Raises NotFoundError.
+    attrs is the latest version's source snapshot, else the synced feature's attributes;
+    overrides is that version's override snapshot ({} without a version). Raises NotFoundError.
     """
     conn = get_connection(db_path)
     try:
@@ -1619,7 +1628,7 @@ def list_batch_summary_rows(db_path, batch_id):
         rows = conn.execute(
             "SELECT r.id AS report_id, r.objectid AS objectid, f.lat AS lat, f.lon AS lon, "
             "v.version AS version, v.source_attributes_json AS snapshot, "
-            "f.attributes AS live FROM reports r "
+            "v.overrides_json AS overrides, f.attributes AS live FROM reports r "
             "LEFT JOIN features f ON f.objectid = r.objectid "
             "LEFT JOIN report_versions v ON v.report_id = r.id AND v.version = "
             "  (SELECT MAX(version) FROM report_versions WHERE report_id = r.id) "
@@ -1633,6 +1642,7 @@ def list_batch_summary_rows(db_path, batch_id):
         result.append({
             "report_id": r["report_id"], "objectid": r["objectid"],
             "attrs": json.loads(raw) if raw else {}, "lat": r["lat"], "lon": r["lon"],
+            "overrides": json.loads(r["overrides"] or "{}"),
             "has_version": r["version"] is not None,
         })
     return result

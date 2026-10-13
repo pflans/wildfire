@@ -207,7 +207,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Queue a background regeneration (new version). Poll the returned job with getJob. Saved overrides are kept and apply on top of the new data. */
+        /** @description Queue a background regeneration (new version). Poll the returned job with getJob. Saved overrides are kept, and the new version's report shows them on top of the new data. */
         post: operations["regenerateReport"];
         delete?: never;
         options?: never;
@@ -224,7 +224,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export. Exports the current (latest) version. */
+        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data with the overrides saved when the version was generated; edits saved later show from the next regeneration. With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export. Exports the current (latest) version. */
         get: operations["exportReport"];
         put?: never;
         post?: never;
@@ -244,7 +244,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data; overrides are not applied yet (#17). With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export. */
+        /** @description Download the report as a zipped HTML bundle (index.html plus images/, the same page as the on-screen report without the toolbar) or as a PDF printed from that page. Values are the version's source data with the overrides saved when the version was generated; edits saved later show from the next regeneration. With disposition=inline the browser shows the file instead of downloading it; that is a view, so it is not audited as an export. */
         get: operations["exportReportVersion"];
         put?: never;
         post?: never;
@@ -264,7 +264,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The version's report page: the same index.html as in the HTML export, so the preview matches the export. Its relative images/... URLs resolve to files served under this path. Values are the version's source data (#17). */
+        /** @description The version's report page: the same index.html as in the HTML export, so the preview matches the export. Its relative images/... URLs resolve to files served under this path. Values are the version's source data with the overrides saved when the version was generated. */
         get: operations["previewReportVersion"];
         put?: never;
         post?: never;

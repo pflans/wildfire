@@ -1,7 +1,7 @@
 """The Eagle Cove summary sheet. Flask-free; never imports `app`.
 
 The 'batch_summary' job builds it from a batch's committed report data (latest version
-snapshot, else the synced feature; overrides are not applied). layer_summary builds the same
+snapshot with its overrides applied, else the synced feature). layer_summary builds the same
 sheet from a live fetch of the HA layer, for scripts/generate_eagle_cove_summary.py.
 """
 import base64
@@ -19,6 +19,7 @@ import config
 import db
 import geometry
 import report_builder
+import report_fields
 import storage
 from arcgis_public import ImageryFetchError
 
@@ -217,7 +218,10 @@ def batch_summary(job, ctx):
     )
     related_counts = _fetch_related_counts(token)
 
-    source_rows = db.list_batch_summary_rows(ctx.db_path, batch_id)
+    source_rows = [
+        {**s, "attrs": report_fields.apply(s["overrides"], s["attrs"])[0]}
+        for s in db.list_batch_summary_rows(ctx.db_path, batch_id)
+    ]
     total = len(source_rows)
     ctx.progress("rows", 0, total)
     rows = build_rows(source_rows, related_counts,

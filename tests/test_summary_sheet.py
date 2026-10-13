@@ -252,13 +252,20 @@ def test_archived_reports_are_excluded(client, path, root, world):
     assert job_result(path, sid)["rows"] == 2
 
 
-def test_overrides_are_not_applied(client, path, root, world):
+def test_overrides_apply_from_the_next_version(client, path, root, world, fakes):
     batch_id = new_ec_batch(client, path)
     rid = batch_reports(path, batch_id)[0]["id"]
     resp = client.patch(f"/api/v1/reports/{rid}", json={"overrides": {"risk_rate": "OVERRIDDEN"}})
     assert resp.status_code == 200, resp.get_data(as_text=True)
+    # Saved but not regenerated: the sheet shows what the report shows, the source value.
     sid = run_summary(client, path, root, batch_id)
     assert b"OVERRIDDEN" not in open(summary_file(root, batch_id, sid), "rb").read()
+
+    jid = client.post(f"/api/v1/reports/{rid}/regenerate").get_json()["id"]
+    assert run(path, root) == jid and job_row(path, jid)["status"] == "succeeded"
+    sid = run_summary(client, path, root, batch_id)
+    html = open(summary_file(root, batch_id, sid), encoding="utf-8").read()
+    assert html.count(">OVERRIDDEN<") == 1
 
 
 def test_html_in_attributes_is_escaped(client, path, root, world):

@@ -1101,3 +1101,27 @@ def test_db_score_component_fields_match_report_builder():
     import report_builder
 
     assert tuple(db.SCORE_COMPONENT_FIELDS) == tuple(report_builder.SCORE_COMPONENT_FIELDS)
+
+
+# --- override snapshot (#89) -------------------------------------------------------------------
+
+def test_version_snapshots_the_overrides_saved_when_it_was_created(db_path):
+    report_id, v1 = _save(db_path)
+    db.set_override(db_path, report_id, "risk_rate", "High")
+    db.set_override(db_path, report_id, "score_z1", 9)
+    _, v2 = _save(db_path)
+    db.set_override(db_path, report_id, "risk_rate", "Extreme")
+    db.clear_override(db_path, report_id, "score_z1")
+    _, v3 = _save(db_path)
+
+    snapshots = [db.get_version(db_path, report_id, v)["overrides_json"] for v in (v1, v2, v3)]
+    assert snapshots[0] is None
+    assert json.loads(snapshots[1]) == {"risk_rate": "High", "score_z1": 9}
+    assert json.loads(snapshots[2]) == {"risk_rate": "Extreme"}
+
+
+def test_override_snapshot_belongs_to_its_own_report(db_path):
+    report_id, _ = _save(db_path, objectid=1)
+    db.set_override(db_path, report_id, "risk_rate", "High")
+    other_id, version = _save(db_path, objectid=2)
+    assert db.get_version(db_path, other_id, version)["overrides_json"] is None

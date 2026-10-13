@@ -158,3 +158,38 @@ def test_bundle_has_no_download_pdf_button_without_a_pdf():
     assert without == with_link.replace(
         '\n    <div class="toolbar">\n      <a class="ghost-button" href="report.pdf" download>'
         'Download PDF</a>\n    </div>\n  ', '')
+
+
+# --- overrides (#89) ---------------------------------------------------------------------------
+
+OVERRIDES = {
+    "risk_rate": "Extreme", "score_z1": 12, "comments": "OVERRIDE-MARKER comment",
+    "recommendations": "OVERRIDE-MARKER recommendation", "parcel_acres": 3.5,
+    "fire_station_name": "Override Station", "in_wui_zone": False, "notes": "INTERNAL-ONLY",
+}
+
+
+def test_version_bundle_applies_the_versions_override_snapshot(tmp_path):
+    path, root = str(tmp_path / "r.db"), str(tmp_path / "storage")
+    db.init_db(path)
+    report_id = _seed_version(path, root, 7, FIXTURE_ATTRS)
+    for name, value in OVERRIDES.items():
+        db.set_override(path, report_id, name, value)
+    os.makedirs(os.path.join(root, f"reports/{report_id}/v2/images"))
+    db.save_report(path, 7, **_data("images/"), storage_path=f"reports/{report_id}/v2")
+
+    html = report_render.version_bundle(path, root, report_id, 2).html
+
+    attrs = {**FIXTURE_ATTRS, "OBJECTID": 7, "risk_rate": "Extreme", "score_z1": 12,
+             "comments": "OVERRIDE-MARKER comment",
+             "recommendations": "OVERRIDE-MARKER recommendation"}
+    data = _data("images/", parcel_acres=3.5, fire_station_name="Override Station", in_wui_zone=0)
+    assert html == _version_html(attrs, data, "default", pdf_link=None)
+    # The total score is recomputed from the overridden component: 12 + 7 + 3 + 2 + 2.
+    assert "HAZARD RATING: 26<br>(Extreme)" in html
+    assert "OVERRIDE-MARKER comment" in html and "OVERRIDE-MARKER recommendation" in html
+    assert "3.50 ac" in html and "Override Station" in html
+    assert "INTERNAL-ONLY" not in html
+    # Version 1 was generated before the edits and still renders its source values.
+    v1 = report_render.version_bundle(path, root, report_id, 1).html
+    assert "HAZARD RATING: 19<br>(Moderate)" in v1 and "OVERRIDE-MARKER" not in v1

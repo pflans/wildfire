@@ -1,8 +1,8 @@
 """Job handlers run by the worker (worker.py). Flask-free; never imports `app`.
 
 regenerate_report re-computes a report's data and images into a staging directory and
-publishes them as the next version. Saved overrides are keyed on the report and are never read
-or changed here.
+publishes them as the next version. Saved overrides are keyed on the report and are never
+changed here; db.complete_regeneration snapshots them into the new version (#89).
 
 sync_batch_source imports the Eagle Cove HA layer into a batch (features stored under negated
 objectids, see db.source_of); batch_summary lives in summary_sheet.

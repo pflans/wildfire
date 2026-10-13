@@ -309,7 +309,7 @@ export function ReportEditPage() {
             <span className="i i-info" aria-hidden="true"></span>
             <div className="body small-body">
               Edited values replace the source data and are kept on every regeneration. The preview
-              and export do not show edited values yet.
+              and export show them after you regenerate the report.
             </div>
           </div>
         </aside>
