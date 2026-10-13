@@ -272,3 +272,22 @@ def test_features_within_bbox_includes_features_partially_overlapping_edge(tmp_p
     result = geometry.features_within_bbox(path, (-0.01, 0.01, -0.01, 0.01))
 
     assert [f["properties"]["OBJECTID"] for f in result] == [1]
+
+
+def test_load_features_parses_each_file_once(tmp_path, monkeypatch):
+    path = _write_geojson(tmp_path, [_square_feature(1, 0.0, 0.0, 0.01)])
+    parses = []
+    real_load = json.load
+    monkeypatch.setattr(geometry.json, "load", lambda f: parses.append(f.name) or real_load(f))
+
+    assert geometry.find_containing_feature(0.0, 0.0, path)["properties"]["OBJECTID"] == 1
+    assert geometry.find_feature_by_property(path, "OBJECTID", 1) is not None
+    assert parses == [path]
+
+
+def test_load_features_rereads_a_changed_file(tmp_path):
+    path = _write_geojson(tmp_path, [_square_feature(1, 0.0, 0.0, 0.01)])
+    assert geometry.find_containing_feature(0.0, 0.0, path)["properties"]["OBJECTID"] == 1
+
+    _write_geojson(tmp_path, [_square_feature(22, 0.0, 0.0, 0.01)])
+    assert geometry.find_containing_feature(0.0, 0.0, path)["properties"]["OBJECTID"] == 22

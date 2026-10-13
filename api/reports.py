@@ -2,7 +2,7 @@
 import json
 
 import marshmallow as ma
-from flask import current_app, make_response, send_file
+from flask import make_response, send_file
 
 import db
 import report_builder
@@ -12,6 +12,7 @@ import report_render
 import storage
 from api import downloads
 from api.blueprint import Blueprint
+from api.context import database, not_found, request_actor
 from api.errors import abort
 from api.jobs import BulkEnqueueSchema, JobSchema, job_body
 from api.pagination import ListArgsSchema, offset, page_envelope, page_schema, parse_sort
@@ -26,21 +27,8 @@ SORT_FIELDS = tuple(db.REPORT_SORT_COLUMNS)
 DEFAULT_SORT = "-updated_at"
 
 
-def _actor():
-    # Hook for #12 (auth): return the signed-in user. The API never trusts a client-sent actor.
-    return None
-
-
-def _db():
-    return current_app.config["DATABASE"]
-
-
 def _split_statuses(raw):
     return [s.strip() for s in raw.split(",")]
-
-
-def _not_found(report_id):
-    abort(404, f"Report {report_id} not found.")
 
 
 # --- Schemas ---------------------------------------------------------------------------------
@@ -289,10 +277,10 @@ def _source_attrs(feature, version_row):
 
 
 def _detail(report_id):
-    path = _db()
+    path = database()
     summary = db.get_report_summary(path, report_id)
     if summary is None:
-        _not_found(report_id)
+        not_found("Report", report_id)
     version_row = (
         db.get_version(path, report_id, summary["current_version"])
         if summary["current_version"] is not None else None
@@ -334,8 +322,8 @@ def _detail(report_id):
 
 
 def _require_report(report_id):
-    if db.get_report_summary(_db(), report_id) is None:
-        _not_found(report_id)
+    if db.get_report_summary(database(), report_id) is None:
+        not_found("Report", report_id)
 
 
 def _single_sort(raw, field, default):
@@ -357,7 +345,7 @@ def list_reports(args):
     sort = parse_sort(args["sort"], SORT_FIELDS, DEFAULT_SORT)
     statuses = _split_statuses(args["status"]) if args.get("status") else None
     rows, total = db.list_reports_page(
-        _db(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
+        database(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
         risk_rate=args.get("risk_rate"), total_score_min=args.get("total_score_min"),
         total_score_max=args.get("total_score_max"), generated_from=args.get("generated_from"),
         generated_to=args.get("generated_to"), sort=sort, limit=args["per_page"],
@@ -378,7 +366,7 @@ def list_reports(args):
 def count_reports(args):
     statuses = _split_statuses(args["status"]) if args.get("status") else None
     body = db.count_reports(
-        _db(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
+        database(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
         risk_rate=args.get("risk_rate"), total_score_min=args.get("total_score_min"),
         total_score_max=args.get("total_score_max"), generated_from=args.get("generated_from"),
         generated_to=args.get("generated_to"),
@@ -412,9 +400,9 @@ def update_report(body, report_id):
     if errors:
         abort(422, details={"json": {"overrides": errors}})
     try:
-        db.apply_overrides(_db(), report_id, changes, actor=_actor())
+        db.apply_overrides(database(), report_id, changes, actor=request_actor())
     except db.NotFoundError:
-        _not_found(report_id)
+        not_found("Report", report_id)
     except db.ConflictError as exc:
         _conflict(exc)
     return _detail(report_id)
@@ -427,9 +415,9 @@ def update_report(body, report_id):
 @blp.alt_response(409, response="CONFLICT", description="The report is queued or generating")
 def archive_report(report_id):
     try:
-        db.archive_report(_db(), report_id, actor=_actor())
+        db.archive_report(database(), report_id, actor=request_actor())
     except db.NotFoundError:
-        _not_found(report_id)
+        not_found("Report", report_id)
     except db.ConflictError as exc:
         _conflict(exc)
     return _detail(report_id)
@@ -442,9 +430,9 @@ def archive_report(report_id):
 @blp.alt_response(409, response="CONFLICT", description="The report is not archived")
 def restore_report(report_id):
     try:
-        db.restore_report(_db(), report_id, actor=_actor())
+        db.restore_report(database(), report_id, actor=request_actor())
     except db.NotFoundError:
-        _not_found(report_id)
+        not_found("Report", report_id)
     except db.ConflictError as exc:
         _conflict(exc)
     return _detail(report_id)
@@ -459,7 +447,7 @@ def list_report_versions(args, report_id):
     _require_report(report_id)
     desc = _single_sort(args["sort"], "version", "-version")
     rows, total = db.list_versions_page(
-        _db(), report_id, descending=desc, limit=args["per_page"], offset=offset(args),
+        database(), report_id, descending=desc, limit=args["per_page"], offset=offset(args),
     )
     return page_envelope([_version_summary(r) for r in rows], args, total)
 
@@ -470,7 +458,7 @@ def list_report_versions(args, report_id):
 @blp.alt_response(404, response="NOT_FOUND")
 def get_report_version(report_id, version):
     _require_report(report_id)
-    row = db.get_version(_db(), report_id, version)
+    row = db.get_version(database(), report_id, version)
     if row is None:
         abort(404, f"Report {report_id} has no version {version}.")
     return _version_body(row)
@@ -485,7 +473,7 @@ def list_report_audit_events(args, report_id):
     _require_report(report_id)
     desc = _single_sort(args["sort"], "id", "-id")
     rows, total = db.list_audit_events_page(
-        _db(), report_id, descending=desc, limit=args["per_page"], offset=offset(args),
+        database(), report_id, descending=desc, limit=args["per_page"], offset=offset(args),
     )
     items = []
     for r in rows:
@@ -506,7 +494,7 @@ def list_report_audit_events(args, report_id):
 @blp.response(202, BulkEnqueueSchema)
 def regenerate_reports(body):
     outcome = db.enqueue_bulk_regeneration(
-        _db(), body["report_ids"], resync=body["resync"], actor=_actor()
+        database(), body["report_ids"], resync=body["resync"], actor=request_actor()
     )
     return outcome, 202
 
@@ -526,9 +514,9 @@ def regenerate_reports(body):
 def regenerate_report(body, report_id):
     resync = (body or {}).get("resync", False)
     try:
-        job = db.enqueue_regeneration(_db(), report_id, resync=resync, actor=_actor())
+        job = db.enqueue_regeneration(database(), report_id, resync=resync, actor=request_actor())
     except db.NotFoundError:
-        _not_found(report_id)
+        not_found("Report", report_id)
     except db.ActiveJobError as exc:
         abort(409, str(exc), details={"job_id": exc.job["id"], "status": exc.job["status"]})
     except db.ConflictError as exc:
@@ -548,7 +536,7 @@ EXPORT_DESCRIPTION = (
 
 
 def _export(report_id, version, fmt, inline=False):
-    path, root = _db(), storage.root()
+    path, root = database(), storage.root()
     try:
         if fmt == "pdf":
             data = downloads.pdf_or_503(report_export.report_pdf, path, root, report_id, version)
@@ -560,7 +548,7 @@ def _export(report_id, version, fmt, inline=False):
         abort(409, str(exc))
     kind = "pdf" if fmt == "pdf" else "zip"
     if not inline:
-        db.record_export(path, report_id, version, kind, actor=_actor())
+        db.record_export(path, report_id, version, kind, actor=request_actor())
     return downloads.send(data, kind, f"{report_export.report_basename(report_id, version)}.{kind}",
                           inline=inline)
 
@@ -574,9 +562,9 @@ def _export(report_id, version, fmt, inline=False):
     "The report has no version yet, or its version has no stored files (legacy page output)"))
 @blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="The PDF renderer failed")
 def export_report(args, report_id):
-    summary = db.get_report_summary(_db(), report_id)
+    summary = db.get_report_summary(database(), report_id)
     if summary is None:
-        _not_found(report_id)
+        not_found("Report", report_id)
     if summary["current_version"] is None:
         abort(409, f"Report {report_id} has no version yet; generate it first.")
     return _export(report_id, summary["current_version"], args["format"],
@@ -601,7 +589,7 @@ def export_report_version(args, report_id, version):
 def _bundle_version(report_id, version):
     """The version row, if it exists and has stored files; else 404 or 409 as in export."""
     _require_report(report_id)
-    row = db.get_version(_db(), report_id, version)
+    row = db.get_version(database(), report_id, version)
     if row is None:
         abort(404, f"Report {report_id} has no version {version}.")
     if not row["storage_path"]:
@@ -624,7 +612,7 @@ def _bundle_version(report_id, version):
     "The version has no stored files (legacy page output)"))
 def preview_report_version(report_id, version):
     _bundle_version(report_id, version)
-    html = report_render.version_bundle(_db(), storage.root(), report_id, version).html
+    html = report_render.version_bundle(database(), storage.root(), report_id, version).html
     response = make_response(html)
     response.mimetype = "text/html"
     response.headers["Cache-Control"] = "no-cache"

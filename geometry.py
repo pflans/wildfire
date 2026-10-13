@@ -1,5 +1,6 @@
 import json
 import math
+import os
 
 from pyproj import Geod
 from shapely.geometry import Point, shape
@@ -12,9 +13,22 @@ METERS_PER_SQUARE_FOOT = 0.09290304
 METERS_PER_DEGREE_LAT = 111_320
 
 
+# Parsed GeoJSON files, keyed by path. The parcel file is about 52 MB and takes about 0.7 s to
+# parse, and a report looks it up several times. An entry is reused while the file's mtime and
+# size are unchanged. Callers must not mutate the returned features.
+_features_cache = {}
+
+
 def _load_features(geojson_path):
+    stat = os.stat(geojson_path)
+    signature = (stat.st_mtime_ns, stat.st_size)
+    cached = _features_cache.get(geojson_path)
+    if cached is not None and cached[0] == signature:
+        return cached[1]
     with open(geojson_path) as f:
-        return json.load(f)["features"]
+        features = json.load(f)["features"]
+    _features_cache[geojson_path] = (signature, features)
+    return features
 
 
 def _bbox_contains(geometry_dict, lon, lat):
