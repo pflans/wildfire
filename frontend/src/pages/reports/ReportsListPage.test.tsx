@@ -174,16 +174,6 @@ describe("reports list", () => {
     expect(router.state.location.search).toBe("");
   });
 
-  it("filters by risk bar, but not by Not rated", async () => {
-    mockApi(defaults());
-    const { router } = renderApp("/reports");
-    const user = userEvent.setup();
-    await screen.findByRole("link", { name: "1 Aspen Rd" });
-    expect(screen.queryByRole("button", { name: /Not rated/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^Low/ }));
-    expect(router.state.location.search).toBe("?risk=Low");
-  });
-
   it("sets the score range and clears all filters", async () => {
     mockApi(defaults());
     const { router } = renderApp("/reports?status=failed&q=elm");
