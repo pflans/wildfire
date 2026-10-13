@@ -3,13 +3,13 @@ progress, retry failures, source re-sync, the summary sheet and export."""
 import tempfile
 
 import marshmallow as ma
-from flask import current_app
 
 import db
 import report_export
 import storage
 from api import downloads
 from api.blueprint import Blueprint
+from api.context import database, not_found, request_actor
 from api.errors import abort
 from api.jobs import BulkEnqueueSchema, JobSchema, job_body
 from api.pagination import ListArgsSchema, offset, page_envelope, page_schema, parse_sort
@@ -25,19 +25,6 @@ MAX_SELECTION = 1000
 SORT_FIELDS = tuple(db.BATCH_SORT_COLUMNS)
 DEFAULT_SORT = "-created_at"
 LOCATION = {"Location": {"description": "URL of the job", "schema": {"type": "string"}}}
-
-
-def _actor():
-    # Hook for #12 (auth); same as api.reports._actor.
-    return None
-
-
-def _db():
-    return current_app.config["DATABASE"]
-
-
-def _not_found(batch_id):
-    abort(404, f"Batch {batch_id} not found.")
 
 
 # --- Schemas ---------------------------------------------------------------------------------
@@ -185,9 +172,9 @@ def _active_job_conflict(exc):
 
 def _enqueue_batch_job(batch_id, type, payload):
     try:
-        job = db.enqueue_batch_job(_db(), batch_id, type, payload, actor=_actor())
+        job = db.enqueue_batch_job(database(), batch_id, type, payload, actor=request_actor())
     except db.NotFoundError:
-        _not_found(batch_id)
+        not_found("Batch", batch_id)
     except db.ActiveJobError as exc:
         _active_job_conflict(exc)
     except db.ConflictError as exc:
@@ -198,7 +185,7 @@ def _enqueue_batch_job(batch_id, type, payload):
 def _resolve_filter(flt):
     statuses = [s.strip() for s in flt["status"].split(",")] if flt.get("status") else None
     rows, total = db.list_reports_page(
-        _db(), q=flt.get("q"), statuses=statuses, risk_rate=flt.get("risk_rate"),
+        database(), q=flt.get("q"), statuses=statuses, risk_rate=flt.get("risk_rate"),
         total_score_min=flt.get("total_score_min"), total_score_max=flt.get("total_score_max"),
         generated_from=flt.get("generated_from"), generated_to=flt.get("generated_to"),
         sort=(("id", False),), limit=MAX_SELECTION + 1,
@@ -244,7 +231,7 @@ def create_batch(body):
         kwargs["report_ids"] = _resolve_filter(body["filter"])
     try:
         batch_id, _ = db.create_batch_with_reports(
-            _db(), body["name"], profile, actor=_actor(), **kwargs
+            database(), body["name"], profile, actor=request_actor(), **kwargs
         )
     except db.SelectionError as exc:
         abort(422, str(exc), details=exc.details or None)
@@ -252,7 +239,7 @@ def create_batch(body):
         abort(409, str(exc), details={"report_ids": exc.report_ids})
     except db.ConflictError as exc:
         abort(409, str(exc))
-    return _batch_body(db.get_batch(_db(), batch_id)), 201, {
+    return _batch_body(db.get_batch(database(), batch_id)), 201, {
         "Location": f"/api/v1/batches/{batch_id}"}
 
 
@@ -263,7 +250,7 @@ def create_batch(body):
 def list_batches(args):
     sort = parse_sort(args["sort"], SORT_FIELDS, DEFAULT_SORT)
     views, total = db.list_batches_page(
-        _db(), sort=sort, limit=args["per_page"], offset=offset(args)
+        database(), sort=sort, limit=args["per_page"], offset=offset(args)
     )
     return page_envelope([_batch_body(v) for v in views], args, total)
 
@@ -273,9 +260,9 @@ def list_batches(args):
 @blp.response(200, BatchSchema)
 @blp.alt_response(404, response="NOT_FOUND")
 def get_batch(batch_id):
-    view = db.get_batch(_db(), batch_id)
+    view = db.get_batch(database(), batch_id)
     if view is None:
-        _not_found(batch_id)
+        not_found("Batch", batch_id)
     return _batch_body(view)
 
 
@@ -310,11 +297,11 @@ def regenerate_batch(body, batch_id):
     body = body or {}
     try:
         outcome = db.enqueue_batch_regeneration(
-            _db(), batch_id, report_ids=body.get("report_ids"), statuses=body.get("statuses"),
-            resync=body.get("resync", False), actor=_actor(),
+            database(), batch_id, report_ids=body.get("report_ids"), statuses=body.get("statuses"),
+            resync=body.get("resync", False), actor=request_actor(),
         )
     except db.NotFoundError:
-        _not_found(batch_id)
+        not_found("Batch", batch_id)
     except db.SelectionError as exc:
         abort(422, str(exc), details=exc.details or None)
     return _bulk_body(batch_id, outcome), 202
@@ -331,9 +318,9 @@ def regenerate_batch(body, batch_id):
 @blp.alt_response(409, response="CONFLICT", description="The batch has no failed reports")
 def retry_failed(batch_id):
     try:
-        outcome = db.retry_failed_batch(_db(), batch_id, actor=_actor())
+        outcome = db.retry_failed_batch(database(), batch_id, actor=request_actor())
     except db.NotFoundError:
-        _not_found(batch_id)
+        not_found("Batch", batch_id)
     except db.ConflictError as exc:
         abort(409, str(exc))
     return _bulk_body(batch_id, outcome), 202
@@ -345,9 +332,9 @@ def retry_failed(batch_id):
 @blp.alt_response(404, response="NOT_FOUND")
 def get_batch_progress(batch_id):
     try:
-        progress = db.get_batch_progress(_db(), batch_id)
+        progress = db.get_batch_progress(database(), batch_id)
     except db.NotFoundError:
-        _not_found(batch_id)
+        not_found("Batch", batch_id)
     return progress, 200, {"Cache-Control": "no-store"}
 
 
@@ -378,9 +365,9 @@ def generate_batch_summary(batch_id):
 @blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="The PDF renderer failed")
 def download_batch_summary(args, batch_id):
     try:
-        html_path = report_export.summary_path(_db(), storage.root(), batch_id)
+        html_path = report_export.summary_path(database(), storage.root(), batch_id)
     except db.NotFoundError:
-        _not_found(batch_id)
+        not_found("Batch", batch_id)
     if html_path is None:
         abort(404, f"Batch {batch_id} has no summary sheet yet; generate one first.")
     inline = args["disposition"] == "inline"
@@ -406,9 +393,9 @@ def export_batch(batch_id):
     # A batch is about 55 reports of a few MB each: spool the zip to disk, not memory.
     fileobj = tempfile.TemporaryFile()
     try:
-        report_export.batch_zip(_db(), storage.root(), batch_id, fileobj)
+        report_export.batch_zip(database(), storage.root(), batch_id, fileobj)
     except db.NotFoundError:
         fileobj.close()
-        _not_found(batch_id)
+        not_found("Batch", batch_id)
     fileobj.seek(0)
     return downloads.send(fileobj, "zip", f"batch-{batch_id}.zip")

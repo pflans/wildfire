@@ -20,6 +20,8 @@ BATCH_JOB_TYPES = ("sync_batch_source", "batch_summary")
 # two namespaces; use these helpers.
 DEFAULT_SOURCE = "default"
 EAGLE_COVE_SOURCE = "eagle_cove_ha"
+# Audit actor of events the worker writes (the worker id stays on the job row).
+WORKER_ACTOR = "system:worker"
 
 
 def source_of(objectid):
@@ -1113,7 +1115,7 @@ def claim_next_job(db_path, worker_id, now=None):
         )
         if job["report_id"] is not None:
             _set_report_status(conn, job["report_id"], job["batch_id"], "generating", job["id"],
-                               actor=worker_id)
+                               actor=WORKER_ACTOR)
         return _fetch_job(conn, job["id"])
 
 
@@ -1405,7 +1407,7 @@ def complete_batch_job(db_path, job_id, worker_id, result, finalize_storage=None
         )
         if job["type"] == "batch_summary":
             _audit(conn, "batch.summary_generated", "batch", job["batch_id"],
-                   batch_id=job["batch_id"], details={"job_id": job_id}, actor=worker_id)
+                   batch_id=job["batch_id"], details={"job_id": job_id}, actor=WORKER_ACTOR)
 
 
 def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field, synced_at,

@@ -749,22 +749,12 @@
 
     /* ---------- App chrome (screen only) ---------- */
 
-    .flash, .toolbar {
-      width: 8.5in;
-      margin-left: auto;
-      margin-right: auto;
-    }
-    .flash {
-      background: #fff4e5;
-      border: 1pt solid var(--rule);
-      padding: 0.6rem 0.9rem;
-      margin-bottom: 1rem;
-      font-size: 11pt;
-    }
-
     .toolbar {
       display: flex;
       gap: 0.6rem;
+      width: 8.5in;
+      margin-left: auto;
+      margin-right: auto;
       margin-bottom: 1rem;
     }
 
@@ -790,7 +780,7 @@
         padding: 0;
         background: #fff;
       }
-      .toolbar, .flash { display: none; }
+      .toolbar { display: none; }
       .page {
         width: auto;
         min-height: 0;
@@ -812,28 +802,10 @@
   </style>
 </head>
 <body>
-  {% if not is_export %}
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        {% for message in messages %}
-          <div class="flash">{{ message }}</div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
-    <div class="toolbar">
-      <form method="post" action="{{ url_for('sync') }}"><button class="ghost-button" type="submit">Sync Now</button></form>
-      {% if header %}
-        <form method="post" action="{{ url_for('generate_report') }}"><button class="ghost-button" type="submit">Generate Report</button></form>
-        <form method="post" action="{{ url_for('export_report') }}"><button class="ghost-button" type="submit">Export Report</button></form>
-        <a class="ghost-button" href="{{ url_for('report_pdf') }}">Download PDF</a>
-      {% endif %}
-    </div>
-  {% endif %}
   {# pdf_link: the exported PDF next to index.html; None when the bundle has no PDF. #}
-  {% set export_pdf_link = pdf_link if pdf_link is defined else "report.pdf" %}
-  {% if is_export and export_pdf_link %}
+  {% if pdf_link %}
     <div class="toolbar">
-      <a class="ghost-button" href="{{ export_pdf_link }}" download>Download PDF</a>
+      <a class="ghost-button" href="{{ pdf_link }}" download>Download PDF</a>
     </div>
   {% endif %}
 

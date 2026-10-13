@@ -1,11 +1,12 @@
 """Generate a property report from fake data, offline, for checking styling and layout.
 
-Runs the app's real Generate Report and Export Report routes with stubbed data sources:
-a fake assessment record, parcel, building footprint, surrounding parcels, fire station,
-historical fire perimeter, locations of concern (treatment polygons and hazard markers,
-some with photos), a synthetic basemap, and a synthetic street view photo. Only the
-network calls are faked. Geometry, map overlays, report building, the template and the
-PDF printing are the production code paths.
+Runs the production generation and render path (report_builder.compute_report,
+generation.version_data, report_render and pdf_export) with stubbed data sources: a fake
+assessment record, parcel, building footprint, surrounding parcels, fire station, historical
+fire perimeter, locations of concern (treatment polygons and hazard markers, some with
+photos), a synthetic basemap, and a synthetic street view photo. Only the network calls are
+faked. Geometry, map overlays, report building, the template and the PDF printing are the
+production code paths.
 
 Writes OUTPUT_DIR/index.html, OUTPUT_DIR/images/, OUTPUT_DIR/report.pdf and, with
 --pages, OUTPUT_DIR/pages/page-NN.png (one PNG per PDF page, needs pymupdf).
@@ -91,7 +92,7 @@ LOCATIONS_OF_CONCERN = [
     },
 ]
 ATTRIBUTES = {
-    "OBJECTID": None,  # set to app.DISPLAY_OBJECTID
+    "OBJECTID": 1,
     "UTAddPtID": "PARK CITY | 1234 FIXTURE RIDGE RD",
     "ZipCode": "84060",
     "State": "UT",
@@ -249,39 +250,39 @@ def generate(output_dir, pages=False):
         "BUILDING_FOOTPRINTS_PATH": footprints_path,
     })
     os.chdir(ROOT)
-    import app as app_module
-    import db
+    import generation
+    import geometry
+    import locations_of_concern
+    import mapping
+    import pdf_export
+    import report_builder
+    import report_render
 
-    app_module.GENERATED_DIR = os.path.join(work_dir, "generated")
-    app_module.EXPORT_DIR = output_dir
-    os.makedirs(app_module.GENERATED_DIR, exist_ok=True)
-    os.makedirs(output_dir, exist_ok=True)
-    app_module.mapping = _fixture_mapping(app_module.mapping)
-    app_module.locations_of_concern = _fixture_locations_of_concern(app_module.locations_of_concern)
-    app_module.arcgis_public = _fixture_arcgis_public()
-    app_module.elevation = SimpleNamespace(compute_site_slope_degrees=lambda *args, **kwargs: (8.4, 12.6))
-    app_module.streetview = SimpleNamespace(fetch_streetview_image=lambda *args, **kwargs: (
-        _image_bytes((640, 400), (128, 142, 160), 2, "JPEG"), "OK",
-    ))
-
-    attrs = {**ATTRIBUTES, "OBJECTID": app_module.DISPLAY_OBJECTID}
-    db.upsert_features(
-        os.environ["DATABASE"], "OBJECTID",
-        [{"attributes": attrs, "geometry": {"x": LON, "y": LAT}}], "2026-01-01T00:00:00+00:00",
+    image_dir = os.path.join(output_dir, "images")
+    os.makedirs(image_dir, exist_ok=True)
+    computed = report_builder.compute_report(
+        LAT, LON, PARCEL, BUILDING, image_dir,
+        geometry=geometry,
+        mapping=_fixture_mapping(mapping),
+        elevation=SimpleNamespace(compute_site_slope_degrees=lambda *args, **kwargs: (8.4, 12.6)),
+        streetview=SimpleNamespace(fetch_streetview_image=lambda *args, **kwargs: (
+            _image_bytes((640, 400), (128, 142, 160), 2, "JPEG"), "OK",
+        )),
+        arcgis_public=_fixture_arcgis_public(),
+        locations_of_concern=_fixture_locations_of_concern(locations_of_concern),
+        parcels_path=parcels_path,
     )
+    print(f"generated report ({'; '.join(computed['notes']) or 'no notes'})")
+    report_builder.copy_report_assets(image_dir)
 
-    client = app_module.app.test_client()
-    for route in ("/generate-report", "/export-report"):
-        response = client.post(route)
-        with client.session_transaction() as session:
-            messages = [message for _, message in session.pop("_flashes", [])]
-        print(f"{route}: {'; '.join(messages)}")
-        if response.status_code != 302:
-            raise SystemExit(f"{route} returned {response.status_code}")
+    report = report_render.version_report_view(generation.version_data(computed))
+    context = report_render.build_context(ATTRIBUTES, report, lat=LAT, pdf_link="report.pdf")
+    html_path = os.path.join(output_dir, "index.html")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(report_render.render_html(context))
 
-    pdf_path = os.path.join(output_dir, app_module.EXPORT_PDF_FILENAME)
-    if not os.path.exists(pdf_path):
-        raise SystemExit("report.pdf was not written; see the export message above")
+    pdf_path = os.path.join(output_dir, "report.pdf")
+    pdf_export.html_file_to_pdf(html_path, pdf_path)
     print(f"wrote {pdf_path}")
     if pages:
         page_paths = render_pages(pdf_path, os.path.join(output_dir, "pages"))

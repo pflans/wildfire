@@ -2,7 +2,7 @@
 one zip, and the batch summary sheet as a PDF. Flask-free; never imports `app`.
 
 Everything is built in memory or a temporary directory; version directories stay immutable
-(D5). PDFs are the bundle's index.html printed by pdf_export, as /report.pdf does.
+(D5). PDFs are the bundle's index.html printed by pdf_export.
 """
 import io
 import json

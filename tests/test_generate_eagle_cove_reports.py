@@ -39,7 +39,7 @@ def _computed_stub():
         "fire_station_distance_mi": 1.2, "fire_station_name": "Station 1",
         "historical_fires": [], "site_slope_building_deg": 10, "site_slope_parcel_deg": 8,
         "map_image_path": "images/map.png", "streetview_image_path": "images/streetview.jpg",
-        "streetview_status": "OK", "notes": [],
+        "streetview_status": "OK", "locations_of_concern": [], "notes": [],
     }
 
 
@@ -51,7 +51,7 @@ def _extract_section(html, anchor_id):
 
 def test_render_report_html_renders_real_attrs_without_error():
     attrs = _eagle_cove_attrs()
-    html = batch.render_report_html("2-23", attrs, _computed_stub(), "/tmp/fake-output-dir")
+    html = batch.render_report_html(attrs, _computed_stub())
     assert "2691 EAGLE COVE DR" in html
     assert "Roof coverings damaged or not intact" in html  # confirms Fix 1 landed
 
@@ -62,7 +62,7 @@ def test_render_report_html_roof_intact_zero_reads_as_a_risk():
     # regression test that would have caught Fix 1's backwards label and Fix 4's
     # hardcoded-global bug together.
     attrs = _eagle_cove_attrs(st_roof_intact=0)
-    html = batch.render_report_html("2-23", attrs, _computed_stub(), "/tmp/fake-output-dir")
+    html = batch.render_report_html(attrs, _computed_stub())
     structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
     assert "Roof coverings damaged or not intact" in structural_section
 
@@ -76,7 +76,7 @@ def test_render_report_html_roof_intact_zero_reads_as_a_risk():
 def test_render_report_html_roof_intact_one_reads_as_no_risk():
     # st_roof_intact=1 (raw ArcGIS value) means "is intact" -- no defect. Must render "N".
     attrs = _eagle_cove_attrs(st_roof_intact=1)
-    html = batch.render_report_html("2-23", attrs, _computed_stub(), "/tmp/fake-output-dir")
+    html = batch.render_report_html(attrs, _computed_stub())
     structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
 
     roof_row_start = structural_section.index("Roof coverings damaged or not intact")
@@ -95,7 +95,7 @@ def _recommendations_box_after(html, anchor_id):
 
 def test_render_report_html_shows_triggered_recommendations_and_empty_state():
     attrs = _eagle_cove_attrs(ac_slope_score=3, z1_mulch=1, st_roof_intact=1)
-    html = batch.render_report_html("2-23", attrs, _computed_stub(), "/tmp/fake-output-dir")
+    html = batch.render_report_html(attrs, _computed_stub())
     assert "Steep slope: increase defensible space distances downslope" in _recommendations_box_after(html, "site-and-access")
     assert "Zone 1: replace combustible mulch" in _recommendations_box_after(html, "zone-1")
     assert "No priority recommendations triggered by scored items." in _recommendations_box_after(html, "zone-3")
@@ -103,7 +103,7 @@ def test_render_report_html_shows_triggered_recommendations_and_empty_state():
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
-@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
 def test_generates_one_output_dir_per_building_id(mock_client, mock_geometry, mock_report_builder, tmp_path):
     mock_client.get_access_token.return_value = "fake-token"
@@ -119,7 +119,7 @@ def test_generates_one_output_dir_per_building_id(mock_client, mock_geometry, mo
         "fire_station_distance_mi": 1.0, "fire_station_name": "Station 1",
         "historical_fires": [], "site_slope_building_deg": 10, "site_slope_parcel_deg": 8,
         "map_image_path": "images/map.png", "streetview_image_path": "images/streetview.jpg",
-        "streetview_status": "OK", "notes": [],
+        "streetview_status": "OK", "locations_of_concern": [], "notes": [],
     }
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
@@ -132,7 +132,7 @@ def test_generates_one_output_dir_per_building_id(mock_client, mock_geometry, mo
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
-@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
 def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_report_builder, tmp_path):
     mock_client.get_access_token.return_value = "fake-token"
@@ -141,6 +141,7 @@ def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_re
     }
     mock_geometry.find_feature_by_property.side_effect = [None, {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}]
     mock_geometry.find_containing_feature.return_value = None
+    mock_geometry.find_nearest_feature.return_value = None
     mock_geometry.find_nearest_feature_within.return_value = None
     mock_report_builder.compute_report.return_value = {
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
@@ -159,7 +160,7 @@ def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_re
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
-@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
 def test_only_flag_generates_a_single_building(mock_client, mock_geometry, mock_report_builder, tmp_path):
     mock_client.get_access_token.return_value = "fake-token"
@@ -186,7 +187,7 @@ def test_only_flag_generates_a_single_building(mock_client, mock_geometry, mock_
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
-@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
 def test_dry_run_never_calls_compute_report(mock_client, mock_geometry, mock_report_builder, tmp_path):
     mock_client.get_access_token.return_value = "fake-token"
@@ -203,7 +204,7 @@ def test_dry_run_never_calls_compute_report(mock_client, mock_geometry, mock_rep
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
-@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
 def test_parcel_fallback_to_point_in_polygon_is_used_when_parcel_id_match_fails(mock_client, mock_geometry, mock_report_builder, tmp_path):
     # Safety-critical ordering: ParcelID exact match is tried first; point-in-polygon is
@@ -232,7 +233,7 @@ def test_parcel_fallback_to_point_in_polygon_is_used_when_parcel_id_match_fails(
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
-@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
 def test_no_footprint_in_parcel_passes_no_building_geometry(mock_client, mock_geometry, mock_report_builder, tmp_path):
     # When no footprint intersects the parcel, the report is still generated, with no
@@ -261,7 +262,7 @@ def test_no_footprint_in_parcel_passes_no_building_geometry(mock_client, mock_ge
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")
-@patch("scripts.generate_eagle_cove_reports.geometry")
+@patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
 def test_success_print_surfaces_point_in_polygon_fallback(mock_client, mock_geometry, mock_report_builder, tmp_path, capsys):
     # This is the exact wrong-parcel bug this feature exists to fix: if the fallback lookup
@@ -294,7 +295,7 @@ def test_render_report_html_includes_locations_of_concern():
          "recommendations": "Screen it", "photos": ["concern_1_1.jpg"]},
     ]
 
-    html = batch.render_report_html("2-23", _eagle_cove_attrs(), computed, "/tmp/fake-output-dir")
+    html = batch.render_report_html(_eagle_cove_attrs(), computed)
 
     assert "Unscreened vent" in html
     assert 'src="images/concern_1_1.jpg"' in html

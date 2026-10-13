@@ -1,18 +1,4 @@
-import { Link, useSearchParams } from "react-router";
-import { ApiStatus } from "./ApiStatus";
-import { Placeholder } from "./Placeholder";
-
-export function ReportsPage() {
-  const [params] = useSearchParams();
-  const q = params.get("q");
-  return (
-    <Placeholder title="Reports" aside={<ApiStatus />}>
-      The reports list and dashboard go here: status scorecards, generations per day, and the
-      reports table.
-      {q && <> Search for “{q}” will work once the list is built.</>}
-    </Placeholder>
-  );
-}
+import { Link } from "react-router";
 
 export function NotFoundPage() {
   return (

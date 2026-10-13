@@ -61,9 +61,37 @@ def test_create_app_uses_its_own_database(tmp_path):
     assert db.schema_version(path) is not None
 
 
-def test_create_app_keeps_legacy_endpoint_names(api_app):
-    endpoints = {rule.endpoint for rule in api_app.url_map.iter_rules()}
-    assert {"index", "sync", "generate_report", "export_report"} <= endpoints
+def test_legacy_page_routes_are_gone(api_app):
+    rules = {rule.rule for rule in api_app.url_map.iter_rules()}
+    assert not rules & {"/sync", "/generate-report", "/export-report", "/report.pdf"}
+
+
+def test_root_redirects_to_the_reports_app(api_app):
+    resp = api_app.test_client().get("/")
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "/reports"
+
+
+def test_info_route_reports_commit_and_deploy_time(api_app, monkeypatch):
+    monkeypatch.setenv("GIT_SHA", "abc123")
+    monkeypatch.setenv("DEPLOY_TIME", "2026-10-10T12:00:00Z")
+
+    resp = api_app.test_client().get("/info")
+
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "deployed commit: abc123" in body
+    assert "deployed at: 2026-10-10T12:00:00Z" in body
+
+
+def test_info_route_defaults_to_unknown(api_app, monkeypatch):
+    monkeypatch.delenv("GIT_SHA", raising=False)
+    monkeypatch.delenv("DEPLOY_TIME", raising=False)
+
+    body = api_app.test_client().get("/info").get_data(as_text=True)
+
+    assert "deployed commit: unknown" in body
+    assert "deployed at: unknown" in body
 
 
 # --- health ------------------------------------------------------------------

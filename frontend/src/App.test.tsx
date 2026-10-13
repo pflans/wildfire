@@ -1,7 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ApiStatus } from "./pages/ApiStatus";
 import { jsonResponse, renderApp } from "./test/render";
 
 const healthy = {
@@ -58,40 +57,6 @@ describe("app shell", () => {
   it("shows a not-found page for unknown routes", () => {
     renderApp("/nope");
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-  });
-});
-
-describe("API status", () => {
-  it("shows connected when the health check passes", async () => {
-    const fetch = mockFetch(() => jsonResponse(healthy));
-    render(<ApiStatus />);
-    expect(await screen.findByText("API connected")).toBeInTheDocument();
-    expect(screen.getByText(/database schema v3/)).toBeInTheDocument();
-    const request = fetch.mock.calls[0]![0] as Request;
-    expect(new URL(request.url).pathname).toBe("/api/v1/health");
-    expect(request.credentials).toBe("same-origin");
-  });
-
-  it("shows the API error and retries", async () => {
-    let calls = 0;
-    mockFetch(() =>
-      ++calls === 1
-        ? jsonResponse({ error: { code: "internal_error", message: "Internal server error" } }, 500)
-        : jsonResponse(healthy),
-    );
-    render(<ApiStatus />);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The API returned an error. Internal server error (HTTP 500).");
-    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("API connected")).toBeInTheDocument();
-  });
-
-  it("shows network failures", async () => {
-    mockFetch(() => Promise.reject(new TypeError("Failed to fetch")));
-    render(<ApiStatus />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Cannot reach the API. Failed to fetch. Check that the Flask server is running.",
-    );
   });
 });
 

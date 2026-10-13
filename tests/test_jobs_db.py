@@ -154,6 +154,8 @@ def test_claim_sets_running_report_generating_and_audits(path, rid):
     assert claimed["heartbeat_at"] and claimed["started_at"]
     assert report_status(path, rid) == "generating"
     assert status_changes(path, rid)[-2:] == [("ready", "queued"), ("queued", "generating")]
+    # The audit log names the worker role, not its host:pid id.
+    assert actions(path, rid, "report.status_changed")[-1]["actor"] == db.WORKER_ACTOR
 
 
 def test_claim_none_when_empty(path):

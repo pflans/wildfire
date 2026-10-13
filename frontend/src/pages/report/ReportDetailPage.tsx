@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { Menu } from "./Menu";
 import { ReportTabs } from "./ReportTabs";
-import { addressOf, errorMessage, formatDateTime, statusLabel } from "./format";
+import { addressOf, errorMessage, formatDateTime, statusLabel } from "../../lib/format";
 import { exportUrl, previewUrl, viewPdfUrl } from "./urls";
 
 type Report = Schemas["ReportDetail"];

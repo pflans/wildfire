@@ -250,6 +250,7 @@ def test_no_parcel_fails_with_locate_error(client, path, root, ec, fakes):
     _, rid = ec
     fakes.geometry.find_feature_by_property.return_value = None
     fakes.geometry.find_containing_feature.return_value = None
+    fakes.geometry.find_nearest_feature.return_value = None
     jid = regenerate(client, path, root, rid[-1])
     job = job_row(path, jid)
     assert job["status"] == "failed" and job["attempts"] == 1
@@ -301,6 +302,35 @@ def test_missing_parcel_id_attribute_goes_straight_to_point_in_polygon(
     fakes.geometry.find_feature_by_property.assert_not_called()
     fakes.geometry.find_containing_feature.assert_called_once()
     assert job_row(path, resp.get_json()["id"])["status"] == "succeeded"
+
+
+def test_blank_parcel_id_falls_back_to_the_nearest_parcel(client, path, root, fakes, wildwood):
+    # BuildingID 1-1 has ParcelID " " and its point lies outside every parcel.
+    feat = ha_feature(9, "1-1")
+    feat["attributes"]["ParcelID"] = " "
+    batch_id = new_ec_batch(client, path, features=[feat])
+    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE batch_id=?", (batch_id,))]
+    fakes.geometry.find_containing_feature.return_value = None
+    fakes.geometry.find_nearest_feature.return_value = {"geometry": PARCEL_GEOM}
+    jid = regenerate(client, path, root, rid)
+    assert job_row(path, jid)["status"] == "succeeded", job_row(path, jid)["error"]
+    fakes.geometry.find_feature_by_property.assert_not_called()
+    fakes.geometry.find_nearest_feature.assert_called_once_with(
+        40.68, -111.50, config.PARCELS_GEOJSON_PATH)
+    assert "parcel: nearest parcel fallback" in job_result(path, jid)["notes"]
+
+
+def test_blank_parcel_id_without_any_parcel_says_so(client, path, root, fakes, wildwood):
+    feat = ha_feature(9, "1-1")
+    feat["attributes"]["ParcelID"] = " "
+    batch_id = new_ec_batch(client, path, features=[feat])
+    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE batch_id=?", (batch_id,))]
+    fakes.geometry.find_containing_feature.return_value = None
+    fakes.geometry.find_nearest_feature.return_value = None
+    jid = regenerate(client, path, root, rid)
+    assert job_row(path, jid)["error"] == (
+        "locate: Could not find a parcel: the property has no ParcelID and no parcel contains "
+        "or is near its point.")
 
 
 def test_default_source_regeneration_still_uses_default_lookup(client, path, root, fakes):

@@ -13,18 +13,19 @@ export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-const DATE_TIME = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** "Oct 9, 2:41 PM" in the browser's time zone; "–" when missing or invalid. */
-export function formatDateTime(value: string | null | undefined): string {
+/** "Oct 9, 2:41 PM" in the browser's time zone, with the year when it is not the current year;
+ * "–" when missing. */
+export function formatDateTime(value: string | null | undefined, now = new Date()): string {
   if (!value) return "–";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : DATE_TIME.format(date);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 /** The list's `address` is the raw UTAddPtID, "COUNTY|123 Main St". Drop the county prefix. */

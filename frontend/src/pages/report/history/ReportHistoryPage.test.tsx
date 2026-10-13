@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
 import { jsonResponse, renderApp } from "../../../test/render";
-import { formatDateTime } from "../format";
+import { formatDateTime } from "../../../lib/format";
 
 type AuditEvent = Schemas["AuditEvent"];
 
@@ -36,7 +36,7 @@ function ev(
 const EVENTS = [
   ev(10, "report.exported", { version: 3, format: "pdf" }, "A. Lee"),
   ev(9, "override.set", { field: "score_z2", before: 9, after: 6 }, "P. Murray"),
-  ev(8, "version.created", { version: 3, job_id: 839 }),
+  ev(8, "version.created", { version: 3, job_id: 839 }, "system:worker"),
   ev(7, "job.failed", { error: "GPXZ timeout", attempt: 3, job_id: 702 }),
   ev(1, "report.created", { objectid: 410 }),
 ];
@@ -73,6 +73,7 @@ describe("ReportHistoryPage", () => {
       "Report created",
     ]);
     expect(items[0]).toHaveTextContent(`${formatDateTime(EVENTS[0]!.occurred_at)} · A. Lee`);
+    expect(items[2]).toHaveTextContent(`${formatDateTime(EVENTS[2]!.occurred_at)} · System`);
     expect(items[3]).toHaveTextContent("System · attempt 3 · job #702");
     expect(queries[0]).toContain("sort=-id");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("9828 N SummitView Dr");

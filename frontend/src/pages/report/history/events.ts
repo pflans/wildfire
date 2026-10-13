@@ -1,5 +1,5 @@
 import type { Schemas } from "../../../api/client";
-import { statusLabel } from "../format";
+import { statusLabel } from "../../../lib/format";
 import { display } from "../editor/fields";
 
 export type AuditEvent = Schemas["AuditEvent"];
@@ -112,7 +112,8 @@ export function describe(event: AuditEvent, labels: Record<string, string> = {})
   }
 }
 
-/** Who did it: the signed-in user, or "System" for the worker and events without a user. */
+/** Who did it: the signed-in user, or "System" for the worker ("system:worker") and events
+ * without a user. */
 export function actorText(event: AuditEvent): string {
-  return event.actor || "System";
+  return !event.actor || event.actor.startsWith("system:") ? "System" : event.actor;
 }

@@ -1,11 +1,8 @@
-"""The 'batch_summary' job: the Eagle Cove summary sheet for a batch. Flask-free; never imports `app`.
+"""The Eagle Cove summary sheet. Flask-free; never imports `app`.
 
-The row, related-count, sort and imagery logic is copied from
-scripts/generate_eagle_cove_summary.py (the script stays untouched; a follow-up should retire
-it once per-report export lands). Differences from the script: rows come from the batch's
-committed report data (latest version snapshot, else the synced feature; overrides are not
-applied) instead of a live layer fetch, and the HTML is rendered with a plain Jinja
-environment over the same template.
+The 'batch_summary' job builds it from a batch's committed report data (latest version
+snapshot, else the synced feature; overrides are not applied). layer_summary builds the same
+sheet from a live fetch of the HA layer, for scripts/generate_eagle_cove_summary.py.
 """
 import base64
 import logging
@@ -134,15 +131,9 @@ def _build_row(attrs, lat, lon):
         # Only the point-in-polygon and nearest-building steps need the point, so a null
         # geometry must not stop the ParcelID match from producing a thumbnail.
         point = _point(lat, lon)
-        parcel_id = (attrs.get("ParcelID") or "").strip()
-
-        parcel = None
-        if parcel_id:
-            parcel = geometry.find_feature_by_property(
-                config.PARCELS_GEOJSON_PATH, "PARCEL_ID", parcel_id
-            )
-        if parcel is None and point is not None:
-            parcel = geometry.find_containing_feature(*point, config.PARCELS_GEOJSON_PATH)
+        parcel, _ = report_builder.find_eagle_cove_parcel(
+            attrs.get("ParcelID"), point, geometry=geometry
+        )
         if parcel is None:
             row["thumbnail_note"] = "No parcel found"
             return row
@@ -172,6 +163,48 @@ def _build_row(attrs, lat, lon):
     return row
 
 
+def build_rows(sources, related_counts, progress=None):
+    """One summary row per source ({"attrs", "lat", "lon"}), sorted by BuildingID.
+    progress(completed, total, row) is called after each row."""
+    rows = []
+    for i, source in enumerate(sources, 1):
+        row = _build_row(source["attrs"], source["lat"], source["lon"])
+        building_id = (row["building_id"] or "").strip()
+        row["related_counts"] = [
+            None if layer_counts is None else layer_counts[building_id]
+            for layer_counts in related_counts.values()
+        ]
+        rows.append(row)
+        if progress is not None:
+            progress(i, len(sources), row)
+    rows.sort(key=lambda r: _building_id_sort_key(r["building_id"]))
+    return rows
+
+
+def render(rows, related_counts):
+    return _env.get_template(TEMPLATE_NAME).render(rows=rows, related_labels=list(related_counts))
+
+
+def layer_summary(progress=None):
+    """The summary sheet for the whole live Eagle Cove HA layer, as (html, rows). Used by
+    scripts/generate_eagle_cove_summary.py; the batch job reads its rows from the database."""
+    token = arcgis_client.get_access_token(
+        config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
+    )
+    features = arcgis_client.fetch_all_features(
+        token, config.EAGLE_COVE_HA_LAYER_URL, where="1=1"
+    )["features"]
+    related_counts = _fetch_related_counts(token)
+    sources = [
+        {"attrs": feature.get("attributes"),
+         "lat": (feature.get("geometry") or {}).get("y"),
+         "lon": (feature.get("geometry") or {}).get("x")}
+        for feature in features
+    ]
+    rows = build_rows(sources, related_counts, progress)
+    return render(rows, related_counts), rows
+
+
 def batch_summary(job, ctx):
     """Handler for 'batch_summary' jobs. Returns the job's result dict."""
     batch_id = job["batch_id"]
@@ -186,22 +219,12 @@ def batch_summary(job, ctx):
 
     source_rows = db.list_batch_summary_rows(ctx.db_path, batch_id)
     total = len(source_rows)
-    rows = []
     ctx.progress("rows", 0, total)
-    for i, source in enumerate(source_rows, 1):
-        row = _build_row(source["attrs"], source["lat"], source["lon"])
-        building_id = (row["building_id"] or "").strip()
-        row["related_counts"] = [
-            None if layer_counts is None else layer_counts[building_id]
-            for layer_counts in related_counts.values()
-        ]
-        rows.append(row)
-        ctx.progress("rows", i, total)
-
-    rows.sort(key=lambda r: _building_id_sort_key(r["building_id"]))
+    rows = build_rows(source_rows, related_counts,
+                      progress=lambda i, total, row: ctx.progress("rows", i, total))
 
     ctx.progress("render", total, total)
-    html = _env.get_template(TEMPLATE_NAME).render(rows=rows, related_labels=list(related_counts))
+    html = render(rows, related_counts)
     with open(os.path.join(ctx.staging, "summary.html"), "w", encoding="utf-8") as f:
         f.write(html)
 
