@@ -239,6 +239,22 @@ pytest
 cd frontend && npm test          # frontend unit tests; see "Frontend" for lint and format
 ```
 
+### End-to-end tests
+
+`e2e/` drives the built frontend in headless Chromium (Playwright) through the core flows: the reports list and search, editing a field, regenerating a report, and exporting it as PDF and HTML zip. Each run seeds a fresh database (`scripts/seed_demo_reports.py` plus one property at the fixture report's location), starts Flask on a free port and the job worker with every external service faked (`e2e/fake_worker.py`, which reuses the fixture report's stand-ins). No network access or API keys are needed.
+
+```bash
+python -m playwright install chromium   # once
+cd frontend && npm ci && npm run build && cd ..
+pytest e2e
+```
+
+Plain `pytest` runs only `tests/`. Server and worker logs, and a screenshot of each failed test, go to `E2E_OUTPUT_DIR` (default: a temporary directory, printed at the end of the run).
+
+### CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`: `pytest` (with Chromium, so the PDF tests run), the frontend checks (`tsc -b`, ESLint, Prettier, `check:api`, Vitest, `npm run build`) and the end-to-end tests. Its `CI passed` job fails when any of them fails, so it is the one check to require on `main`.
+
 ## Fixture report (layout preview)
 
 `scripts/generate_fixture_report.py` builds a full report from fake data with no network access or API keys: a fake assessment, parcel, building, neighbors, fire station, fire perimeter, and locations of concern (treatment polygons and hazard markers, some with photos). It runs the real Generate Report and Export Report routes, so the HTML and PDF come from the production template and PDF code.
