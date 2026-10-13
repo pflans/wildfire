@@ -12,6 +12,8 @@ concurrency:
 env:
   IMAGE: wildfire-staging:latest
   HOST_DIR: /opt/wildfire-staging
+  # Throwaway containers, volume and network for the end-to-end smoke test.
+  SMOKE: wildfire-smoke-${{ github.run_id }}
 
 jobs:
   deploy:
@@ -32,6 +34,38 @@ jobs:
             --build-arg GIT_SHA=${{ github.sha }} \
             --build-arg DEPLOY_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
             -t "$IMAGE" .
+
+      # Runs the new image on its own empty database before the live containers are touched:
+      # an Eagle Cove property can only be in one batch, so the live database can't host a
+      # fresh Eagle Cove batch. A failure stops the deploy with the old staging still up.
+      - name: End-to-end smoke test on a throwaway stack
+        run: |
+          docker network create "$SMOKE"
+          docker volume create "$SMOKE"
+          common=(
+            --network "$SMOKE"
+            --env-file "$HOST_DIR/.env"
+            -e DATABASE=/var/lib/wildfire/wildfire.db
+            -e STORAGE_DIR=/var/lib/wildfire/storage
+            -v "$SMOKE:/var/lib/wildfire"
+          )
+          docker run -d --name "$SMOKE-web" "${common[@]}" "$IMAGE"
+          docker run -d --name "$SMOKE-worker" "${common[@]}" "$IMAGE" python -m worker
+          docker run --rm --network "$SMOKE" "$IMAGE" \
+            python scripts/smoke_test.py "http://$SMOKE-web:5050"
+
+      - name: Smoke stack logs
+        if: failure()
+        run: |
+          docker logs --tail 200 "$SMOKE-web" || true
+          docker logs --tail 200 "$SMOKE-worker" || true
+
+      - name: Remove smoke stack
+        if: always()
+        run: |
+          docker rm -f "$SMOKE-web" "$SMOKE-worker" 2>/dev/null || true
+          docker volume rm "$SMOKE" 2>/dev/null || true
+          docker network rm "$SMOKE" 2>/dev/null || true
 
       - name: Back up database
         run: |
@@ -57,7 +91,7 @@ jobs:
           docker run -d --name wildfire-staging-worker "${common[@]}" "$IMAGE" python -m worker
           docker image prune -f
 
-      - name: Smoke test
+      - name: Check staging is up
         run: |
           for i in $(seq 1 15); do
             if curl -sf http://localhost:5051/api/v1/health > /dev/null \
