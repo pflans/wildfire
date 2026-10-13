@@ -44,12 +44,28 @@ The Summit County parcel file is not in git. The image build downloads it from S
 
 1. Check that `.env` exists.
 2. Build the image (this downloads the parcel file).
-3. Back up the database (see below).
-4. Stop the worker (60 s grace period), remove both containers, and start new ones.
+3. End-to-end smoke test on a throwaway stack (see below).
+4. Back up the database (see below).
+5. Stop the worker (60 s grace period), remove both containers, and start new ones.
    A job that was running is requeued by the new worker's stale-job sweep.
-5. Smoke test: `/api/v1/health` and `/info` respond, and the worker container is running.
+6. Check that `/api/v1/health` and `/info` respond, and the worker container is running.
 
 `state/` is a host directory, so the database and report files survive every redeploy.
+
+## Smoke test
+
+Before it touches the live containers, the deploy starts a web and a worker container
+from the new image with an empty database in a throwaway Docker volume and network.
+`scripts/smoke_test.py` then creates the Eagle Cove batch, waits for its sync, generates
+the batch's first report and downloads its PDF. If any step fails, the deploy stops, the
+workflow prints the job error and both containers' logs, and the old staging keeps running.
+The throwaway stack is removed either way.
+
+The smoke test cannot use the live database: an Eagle Cove property can only be in one
+batch, so a new Eagle Cove batch there would have no reports. It calls the real ArcGIS,
+imagery and elevation services, so an outage of one of them also stops the deploy. Rerun
+the workflow once the service is back. To run it by hand against any deployment with a
+fresh database: `python scripts/smoke_test.py http://<host>:<port>`.
 
 ## Backups
 
