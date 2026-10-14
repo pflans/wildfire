@@ -13,7 +13,8 @@ SUMMARY_KEYS = {
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
     "created_at", "updated_at", "last_error",
 }
-DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at"}
+DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at",
+                              "cover"}
 FIELD_KEYS = {
     "label", "origin", "kind", "source", "override", "value", "overridden",
     "min", "max", "min_length", "max_length",
@@ -431,6 +432,7 @@ def test_detail_shape(client, path):
     assert body["current_version"] == 1
     assert body["version"]["version"] == 1
     assert body["overrides"] == []
+    assert body["cover"] == {"source": "streetview", "upload_url": None}
     assert list(body["fields"]) == list(report_fields.FIELDS)
     for name, f in body["fields"].items():
         assert set(f) == FIELD_KEYS, name
@@ -795,7 +797,7 @@ def test_version_detail_returns_that_versions_values(client, path):
     assert v1["map_image_path"] == "images/map.png"
     assert v1["fire_station_name"] == "Station 1"
     assert v1["site_slope_building_deg"] == 10.0
-    assert set(v1["assets"]) == {"map_image", "streetview_image"}
+    assert set(v1["assets"]) == {"map_image", "streetview_image", "cover_image"}
     for key in ("storage_path", "created_by", "created_at", "generated_at", "streetview_status"):
         assert key in v1
 
@@ -823,7 +825,7 @@ def test_assets_null_without_storage_path(client, path):
     detail = client.get(f"/api/v1/reports/{rid}").get_json()
 
     for body in (v, detail["version"]):
-        assert body["assets"] == {"map_image": None, "streetview_image": None}
+        assert body["assets"] == {"map_image": None, "streetview_image": None, "cover_image": None}
         assert body["locations_of_concern"][0]["photo_urls"] == [None, None]
         assert body["map_image_path"] == "images/map.png"
 
@@ -849,9 +851,10 @@ def test_assets_use_storage_path(client, path):
     assert v1["assets"] == {
         "map_image": "/files/reports/1/v1/images/map.png",
         "streetview_image": "/files/reports/1/v1/images/streetview.jpg",
+        "cover_image": "/files/reports/1/v1/images/streetview.jpg",
     }
     assert v2["assets"]["map_image"] == "/files/reports/1/v2/images/map.png"
-    assert v2["assets"]["streetview_image"] is None
+    assert v2["assets"]["streetview_image"] is None and v2["assets"]["cover_image"] is None
     assert v2["locations_of_concern"][0]["photo_urls"] == [
         "/files/reports/1/v2/images/a.jpg", "/files/reports/1/v2/images/b.jpg",
     ]

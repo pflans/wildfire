@@ -60,6 +60,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
       }),
       notes: fieldValue("Internal notes", "annotation", "text", null, { max_length: 10000 }),
     },
+    cover: { source: "streetview", upload_url: null },
     overrides: [
       {
         field: "score_z2",

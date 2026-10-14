@@ -106,6 +106,44 @@ export interface paths {
         patch: operations["updateReport"];
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/cover/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Upload a cover image (multipart field `image`) and select it as the cover. It replaces an earlier upload. Like saved edits, it shows in the report from the next regeneration on, and later regenerations keep it until Street View is selected again. */
+        put: operations["uploadReportCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Select the cover: `streetview` (the default) or `upload` (the uploaded image, which switching to Street View keeps). Shows from the next regeneration on. */
+        put: operations["selectReportCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{report_id}/restore": {
         parameters: {
             query?: never;
@@ -558,6 +596,8 @@ export interface components {
         Assets: {
             map_image?: string | null;
             streetview_image?: string | null;
+            /** @description The version's cover: its uploaded cover image, else its street view photo */
+            cover_image?: string | null;
         };
         ReportVersion: {
             version: number;
@@ -605,6 +645,12 @@ export interface components {
             created_at: string;
             updated_at: string;
         };
+        Cover: {
+            /** @description Selected cover: streetview (default) or upload. Versions use it from the next regeneration on */
+            source: string;
+            /** @description The uploaded cover image, kept while Street View is selected (null: none) */
+            upload_url?: string | null;
+        };
         ReportDetail: {
             id: number;
             objectid: number;
@@ -636,12 +682,24 @@ export interface components {
                 [key: string]: components["schemas"]["FieldValue"];
             };
             overrides: components["schemas"]["Override"][];
+            cover: components["schemas"]["Cover"];
         };
         UpdateReport: {
             /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes */
             overrides: {
                 [key: string]: unknown;
             };
+        };
+        CoverUpload: {
+            /**
+             * Format: binary
+             * @description JPEG or PNG, at most 10 MB
+             */
+            image: string;
+        };
+        SelectCover: {
+            /** @enum {string} */
+            source: "streetview" | "upload";
         };
         ReportVersionSummary: {
             version: number;
@@ -1142,6 +1200,66 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateReport"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDetail"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    uploadReportCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CoverUpload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDetail"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    selectReportCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectCover"];
             };
         };
         responses: {

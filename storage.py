@@ -7,6 +7,7 @@ static/generated/) have no attributable files and get null URLs.
 import json
 import os
 import shutil
+import uuid
 from urllib.parse import quote
 
 from flask import current_app, send_from_directory
@@ -79,6 +80,36 @@ def promote_summary(root_dir, staging, batch_id, job_id):
     return relpath
 
 
+def save_cover_upload(root_dir, report_id, data, ext):
+    """Write an uploaded cover image next to the report's versions; returns its relpath.
+
+    Each upload gets a new name, so a version being generated never sees a half-written file.
+    """
+    relpath = f"reports/{report_id}/cover/{uuid.uuid4().hex}.{ext}"
+    target = os.path.join(os.path.abspath(root_dir), relpath)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "wb") as f:
+        f.write(data)
+    return relpath
+
+
+def remove_file(root_dir, relpath):
+    if relpath:
+        try:
+            os.remove(os.path.join(os.path.abspath(root_dir), relpath))
+        except FileNotFoundError:
+            pass
+
+
+def stage_cover(root_dir, staging, upload_relpath):
+    """Copy the report's uploaded cover into a staging directory; returns its version relpath."""
+    ext = os.path.splitext(upload_relpath)[1]
+    relpath = f"images/cover{ext}"
+    shutil.copyfile(os.path.join(os.path.abspath(root_dir), upload_relpath),
+                    os.path.join(staging, relpath))
+    return relpath
+
+
 def discard(path):
     shutil.rmtree(path, ignore_errors=True)
 
@@ -89,7 +120,10 @@ def serve_file(path):
 
 
 def version_assets(version_row):
-    """URLs for a version's map and street view images (null without a storage_path)."""
+    """URLs for a version's map, street view and cover images (null without a storage_path).
+
+    The cover is the version's uploaded cover if it has one, else its street view photo.
+    """
     storage_path = version_row["storage_path"]
     streetview = None
     if version_row["streetview_status"] == "OK":
@@ -97,7 +131,16 @@ def version_assets(version_row):
     return {
         "map_image": asset_url(storage_path, version_row["map_image_path"]),
         "streetview_image": streetview,
+        "cover_image": asset_url(storage_path, version_row["cover_image_path"]) or streetview,
     }
+
+
+def cover_upload_url(upload_relpath):
+    """URL of a report's uploaded cover image (under STORAGE_DIR), or None."""
+    if not upload_relpath:
+        return None
+    directory, name = upload_relpath.rsplit("/", 1)
+    return asset_url(directory, name)
 
 
 def version_locations(version_row):
