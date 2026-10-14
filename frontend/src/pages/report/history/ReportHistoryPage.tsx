@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
 import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
 import { FILTERS, actorText, describe, type AuditEvent, type Category } from "./events";
+import { CompareCard } from "./CompareCard";
+import { parseCompare } from "./compare";
 import { VersionsCard } from "./VersionsCard";
 
 type Report = Schemas["ReportDetail"];
@@ -46,6 +48,27 @@ export function ReportHistoryPage() {
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Category | "all">("all");
   const [more, setMore] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const [params, setParams] = useSearchParams();
+  const compare = parseCompare(params.get("compare"));
+  // A single ticked version waits here for the second; two go to `?compare=`.
+  const [picked, setPicked] = useState<number[]>([]);
+  const selected = compare ?? picked;
+
+  function toggleVersion(version: number) {
+    const next = selected.includes(version)
+      ? selected.filter((v) => v !== version)
+      : [...selected.slice(-1), version];
+    setPicked(next.length < 2 ? next : []);
+    setParams(
+      (prev) => {
+        const out = new URLSearchParams(prev);
+        if (next.length === 2) out.set("compare", `${Math.min(...next)}..${Math.max(...next)}`);
+        else out.delete("compare");
+        return out;
+      },
+      { replace: true },
+    );
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -207,7 +230,16 @@ export function ReportHistoryPage() {
           </div>
         </section>
         <div className="stack">
-          <VersionsCard id={id} current={report.current_version} versions={versions} />
+          <VersionsCard
+            id={id}
+            current={report.current_version}
+            versions={versions}
+            selected={selected}
+            onToggle={toggleVersion}
+          />
+          {compare && (
+            <CompareCard key={compare.join("..")} id={id} from={compare[0]} to={compare[1]} />
+          )}
         </div>
       </div>
     </>

@@ -389,6 +389,37 @@ button.chip {
 .versions .tag {
   margin-left: var(--s2);
 }
+.compare-hint {
+  padding-right: var(--s3);
+}
+.versions .pick {
+  width: 48px;
+}
+.toggle button {
+  padding: 0 var(--s3);
+  height: 32px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.toggle button:first-child {
+  border-left: 0;
+}
+.toggle button.on {
+  background: var(--primary-tint);
+  color: #174ea6;
+  font-weight: 500;
+}
+.card-head .toggle {
+  margin-right: var(--s3);
+}
+.diff td {
+  white-space: pre-wrap;
+}
 .card-head .history-filter {
   width: 180px;
   height: 36px;
