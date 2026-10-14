@@ -60,6 +60,9 @@ class ReportVersionSummarySchema(ma.Schema):
     generated_at = ma.fields.String(allow_none=True)
     created_at = ma.fields.String(required=True)
     created_by = ma.fields.String(allow_none=True)
+    requested_by = ma.fields.String(allow_none=True, metadata={
+        "description": "Who asked for the version: the user who queued its generation, else "
+                       "created_by"})
     storage_path = ma.fields.String(allow_none=True)
 
 

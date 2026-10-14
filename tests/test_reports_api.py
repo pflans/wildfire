@@ -759,12 +759,33 @@ def test_versions_list_paginated_newest_first(client, path):
 
     body = resp.get_json()
     assert [v["version"] for v in body["data"]] == [3, 2, 1]
-    assert set(body["data"][0]) == {"version", "generated_at", "created_at", "created_by", "storage_path"}
+    assert set(body["data"][0]) == {
+        "version", "generated_at", "created_at", "created_by", "requested_by", "storage_path"}
     assert body["meta"]["total"] == 3
     asc = client.get(f"/api/v1/reports/{rid}/versions?sort=version")
     assert [v["version"] for v in asc.get_json()["data"]] == [1, 2, 3]
     page = client.get(f"/api/v1/reports/{rid}/versions?per_page=2&page=2")
     assert [v["version"] for v in page.get_json()["data"]] == [1]
+
+
+def test_versions_requested_by_is_who_queued_the_job(client, path):
+    feature(path, 1)
+    rid = save(path, 1, actor="alice@example.com")[0]
+    job = db.enqueue_regeneration(path, rid, actor="bob@example.com")
+    db.claim_next_job(path, "w1")
+    data = {c: None for c in db._DATA_COLS}
+    data.update(generated_at="g")
+    db.complete_regeneration(path, job["id"], "w1", 1, data, lambda n: None, notes=[],
+                             actor=db.WORKER_ACTOR)
+
+    rows = client.get(f"/api/v1/reports/{rid}/versions").get_json()["data"]
+    v2 = client.get(f"/api/v1/reports/{rid}/versions/2").get_json()
+
+    assert [(v["version"], v["created_by"], v["requested_by"]) for v in rows] == [
+        (2, db.WORKER_ACTOR, "bob@example.com"),
+        (1, "alice@example.com", "alice@example.com"),
+    ]
+    assert v2["requested_by"] == "bob@example.com"
 
 
 def test_versions_other_sort_is_422_and_missing_report_404(client, path):

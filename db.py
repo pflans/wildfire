@@ -414,6 +414,19 @@ def get_report(db_path, objectid):
         conn.close()
 
 
+# Version rows plus requested_by: who asked for the version, i.e. the actor of the job.enqueued
+# event of the job that produced it (the worker is created_by), else created_by.
+_VERSION_SELECT = (
+    "SELECT v.*, COALESCE(("
+    "  SELECT q.actor FROM audit_events c JOIN audit_events q"
+    "    ON q.report_id = c.report_id AND q.action = 'job.enqueued'"
+    "   AND json_extract(q.details_json, '$.job_id') = json_extract(c.details_json, '$.job_id')"
+    "  WHERE c.report_id = v.report_id AND c.action = 'version.created'"
+    "    AND json_extract(c.details_json, '$.version') = v.version LIMIT 1"
+    "), v.created_by) AS requested_by FROM report_versions v "
+)
+
+
 def list_versions(db_path, report_id):
     conn = get_connection(db_path)
     try:
@@ -429,7 +442,7 @@ def get_version(db_path, report_id, version):
     conn = get_connection(db_path)
     try:
         return conn.execute(
-            "SELECT * FROM report_versions WHERE report_id = ? AND version = ?",
+            _VERSION_SELECT + "WHERE v.report_id = ? AND v.version = ?",
             (report_id, version),
         ).fetchone()
     finally:
@@ -642,7 +655,7 @@ def _page_order(sort, columns, tiebreaker):
 
 
 def list_versions_page(db_path, report_id, *, descending=True, limit=25, offset=0):
-    """One page of a report's versions (all columns) plus the total, ordered by version."""
+    """One page of a report's versions (all columns and requested_by) plus the total, by version."""
     direction = "DESC" if descending else "ASC"
     conn = get_connection(db_path)
     try:
@@ -650,8 +663,8 @@ def list_versions_page(db_path, report_id, *, descending=True, limit=25, offset=
             "SELECT COUNT(*) FROM report_versions WHERE report_id = ?", (report_id,)
         ).fetchone()[0]
         rows = conn.execute(
-            "SELECT * FROM report_versions WHERE report_id = ? "
-            f"ORDER BY version {direction} LIMIT ? OFFSET ?",
+            _VERSION_SELECT + "WHERE v.report_id = ? "
+            f"ORDER BY v.version {direction} LIMIT ? OFFSET ?",
             (report_id, limit, offset),
         ).fetchall()
     finally:
