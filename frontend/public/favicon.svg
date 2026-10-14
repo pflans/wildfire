@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect x="1" y="16" width="7" height="11" rx="2" fill="#8ab4f8"/><rect x="10.5" y="8" width="7" height="19" rx="2" fill="#4285f4"/><rect x="20" y="1" width="7" height="26" rx="2" fill="#1a73e8"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Wildfire risk shield</title>
+  <desc id="desc">Orange flame inside a blue outlined shield on an off-white background.</desc>
+  <rect width="512" height="512" rx="112" fill="#F8F9FA"/>
+  <path d="M256 66 414 112V239c0 101-65 164-158 207C163 403 98 340 98 239V112Z" fill="none" stroke="#1A73E8" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M256 143c-8 45-41 67-60 100-17 29-20 61-5 87 10 18 28 29 48 31-18-23-13-48 2-67 13-17 31-30 37-53 28 25 52 54 52 88 0 19-7 35-20 47 33-9 57-37 57-75 0-57-43-92-70-123-17-19-29-35-41-61Z" fill="#E8590C"/>
+  <path d="M255 244c-4 27-26 42-37 62-10 19-9 37 2 49 8 9 18 14 31 15-8-12-5-25 4-36 8-10 17-18 20-32 16 15 27 30 27 49 0 8-2 15-7 22 21-7 34-24 34-46 0-34-27-55-44-74-11-12-21-25-30-40Z" fill="#F8F9FA"/>
+</svg>
