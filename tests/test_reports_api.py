@@ -759,12 +759,41 @@ def test_versions_list_paginated_newest_first(client, path):
 
     body = resp.get_json()
     assert [v["version"] for v in body["data"]] == [3, 2, 1]
-    assert set(body["data"][0]) == {"version", "generated_at", "created_at", "created_by", "storage_path"}
+    assert set(body["data"][0]) == {
+        "version", "generated_at", "created_at", "created_by", "storage_path", "total_score",
+    }
     assert body["meta"]["total"] == 3
     asc = client.get(f"/api/v1/reports/{rid}/versions?sort=version")
     assert [v["version"] for v in asc.get_json()["data"]] == [1, 2, 3]
     page = client.get(f"/api/v1/reports/{rid}/versions?per_page=2&page=2")
     assert [v["version"] for v in page.get_json()["data"]] == [1]
+
+
+def test_version_total_score_uses_that_versions_source_and_edits(client, path):
+    scores = {"score_z1": 1, "score_z2": 2, "score_z3": 3, "score_str": 4, "score_acc": 5}
+    rid = make(path, 1, scores)
+    feature(path, 1, **{**scores, "score_z1": 6})
+    db.set_override(path, rid, "score_z2", 10)
+    save(path, 1)
+    db.set_override(path, rid, "score_z2", 0)  # after version 2: not in any version
+    feature(path, 1, **{**scores, "score_z1": 9})  # not regenerated
+
+    data = client.get(f"/api/v1/reports/{rid}/versions").get_json()["data"]
+
+    assert [(v["version"], v["total_score"]) for v in data] == [(2, 28), (1, 15)]
+    assert client.get(f"/api/v1/reports/{rid}/versions/2").get_json()["total_score"] == 28
+
+
+def test_legacy_version_total_score_uses_live_attributes(client, path):
+    rid = make(path, 1, {"score_z1": 4})
+    conn = db.get_connection(path)
+    conn.execute("UPDATE report_versions SET source_attributes_json = NULL")
+    conn.commit()
+    conn.close()
+
+    data = client.get(f"/api/v1/reports/{rid}/versions").get_json()["data"]
+
+    assert data[0]["total_score"] == 4
 
 
 def test_versions_other_sort_is_422_and_missing_report_404(client, path):

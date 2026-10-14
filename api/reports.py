@@ -61,6 +61,8 @@ class ReportVersionSummarySchema(ma.Schema):
     created_at = ma.fields.String(required=True)
     created_by = ma.fields.String(allow_none=True)
     storage_path = ma.fields.String(allow_none=True)
+    total_score = ma.fields.Float(allow_none=True, metadata={
+        "description": "Sum of the score components, with the edits saved in this version"})
 
 
 class AssetsSchema(ma.Schema):
@@ -247,12 +249,30 @@ class RegenerateReportsSchema(ma.Schema):
 
 # --- Serialization helpers --------------------------------------------------------------------
 
-def _version_summary(row):
-    return {k: row[k] for k in ReportVersionSummarySchema().fields}
+def _version_attrs(row, live_attrs=None):
+    """The version's source attributes with its saved edits applied (#89).
+
+    Versions without a snapshot (legacy) fall back to `live_attrs`, as their preview does.
+    """
+    attrs = json.loads(row["source_attributes_json"]) if row["source_attributes_json"] else live_attrs
+    attrs, _ = report_fields.apply(json.loads(row["overrides_json"] or "{}"), attrs)
+    return attrs or {}
 
 
-def _version_body(row):
-    body = {k: row[k] for k in ReportVersionSummarySchema().fields}
+def _version_summary(row, live_attrs=None):
+    body = {k: row[k] for k in ReportVersionSummarySchema().fields if k != "total_score"}
+    body["total_score"] = report_builder._total_score(_version_attrs(row, live_attrs))
+    return body
+
+
+def _live_attrs(report_id):
+    """The property's current ArcGIS attributes, or None."""
+    features = db.list_features(database(), db.get_report_summary(database(), report_id)["objectid"])
+    return json.loads(features[0]["attributes"]) if features else None
+
+
+def _version_body(row, live_attrs=None):
+    body = _version_summary(row, live_attrs)
     for col in (
         "report_id", "parcel_acres", "building_sqft", "map_image_path", "streetview_image_path",
         "streetview_status", "fire_station_distance_mi", "fire_station_name",
@@ -309,7 +329,10 @@ def _detail(report_id):
     body["source_synced_at"] = feature["synced_at"] if feature is not None else None
     body["risk_rate"] = effective_attrs.get("risk_rate")
     body["total_score"] = report_builder._total_score(effective_attrs)
-    body["version"] = _version_body(version_row) if version_row is not None else None
+    body["version"] = (
+        _version_body(version_row, json.loads(feature["attributes"]) if feature else None)
+        if version_row is not None else None
+    )
     body["fields"] = fields
     body["overrides"] = [
         {
@@ -449,7 +472,8 @@ def list_report_versions(args, report_id):
     rows, total = db.list_versions_page(
         database(), report_id, descending=desc, limit=args["per_page"], offset=offset(args),
     )
-    return page_envelope([_version_summary(r) for r in rows], args, total)
+    live = _live_attrs(report_id)
+    return page_envelope([_version_summary(r, live) for r in rows], args, total)
 
 
 @blp.route("/<int:report_id>/versions/<int:version>")
@@ -461,7 +485,7 @@ def get_report_version(report_id, version):
     row = db.get_version(database(), report_id, version)
     if row is None:
         abort(404, f"Report {report_id} has no version {version}.")
-    return _version_body(row)
+    return _version_body(row, _live_attrs(report_id))
 
 
 @blp.route("/<int:report_id>/audit-events")
