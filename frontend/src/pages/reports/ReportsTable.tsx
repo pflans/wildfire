@@ -6,6 +6,7 @@ import {
   formatDateTime,
   formatScore,
   riskClass,
+  shownStatus,
   statusLabel,
   textOrDash,
 } from "../../lib/format";
@@ -183,7 +184,12 @@ export function ReportsTable({
                 {formatScore(report.total_score)}
               </td>
               <td>
-                <span className={`badge ${report.status}`}>{statusLabel(report.status)}</span>
+                <span className={`badge ${shownStatus(report)}`}>
+                  {statusLabel(shownStatus(report))}
+                </span>
+                {shownStatus(report) === "stale" && (
+                  <span className="sub">Ready · source changed since generated</span>
+                )}
                 {report.status === "failed" && report.last_error && (
                   <span className="err" title={report.last_error}>
                     {report.last_error}

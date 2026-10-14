@@ -20,6 +20,7 @@ function report(id: number, extra: Json = {}): Json {
     risk_rate: "High",
     total_score: 71,
     override_count: 0,
+    stale: false,
     created_at: "2026-10-01T00:00:00+00:00",
     updated_at: "2026-10-09T14:41:00+00:00",
     last_error: null,
@@ -145,6 +146,16 @@ describe("reports list", () => {
     const row = (await screen.findByRole("link", { name: "1 Aspen Rd" })).closest("tr")!;
     expect(within(row).getByText("Failed")).toHaveClass("badge", "failed");
     expect(within(row).getByText("Street View: quota exceeded.")).toBeInTheDocument();
+  });
+
+  it("marks a ready report whose source data changed as stale", async () => {
+    mockApi(defaults([report(1, { stale: true }), report(2, { stale: true, status: "failed" })]));
+    renderApp("/reports");
+    const row = (await screen.findByRole("link", { name: "1 Aspen Rd" })).closest("tr")!;
+    expect(within(row).getByText("Stale")).toHaveClass("badge", "stale");
+    expect(within(row).getByText("Ready · source changed since generated")).toBeInTheDocument();
+    const failed = screen.getByRole("link", { name: "2 Aspen Rd" }).closest("tr")!;
+    expect(within(failed).getByText("Failed")).toHaveClass("badge", "failed");
   });
 
   it("requests exactly the URL's parameters", async () => {

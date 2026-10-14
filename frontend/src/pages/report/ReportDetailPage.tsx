@@ -3,7 +3,13 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { Menu } from "./Menu";
 import { ReportTabs } from "./ReportTabs";
-import { addressOf, errorMessage, formatDateTime, statusLabel } from "../../lib/format";
+import {
+  addressOf,
+  errorMessage,
+  formatDateTime,
+  shownStatus,
+  statusLabel,
+} from "../../lib/format";
 import { exportUrl, previewUrl, viewPdfUrl } from "./urls";
 
 type Report = Schemas["ReportDetail"];
@@ -210,7 +216,7 @@ export function ReportDetailPage() {
       <Crumbs current={title} />
       <div className="page-header">
         <h1>{title}</h1>
-        <span className={`badge ${report.status}`}>{statusLabel(report.status)}</span>
+        <span className={`badge ${shownStatus(report)}`}>{statusLabel(shownStatus(report))}</span>
         {report.override_count > 0 && (
           <span className="tag override">
             {report.override_count} {report.override_count === 1 ? "edit" : "edits"}
@@ -270,6 +276,28 @@ export function ReportDetailPage() {
             <div className="acts">
               <button type="button" className="btn text sm" onClick={reload}>
                 Refresh
+              </button>
+            </div>
+          </div>
+        )}
+        {report.stale && !working && !archived && (
+          <div className="banner warn">
+            <span className="i i-warning" aria-hidden="true"></span>
+            <div className="body">
+              <b>Source data changed.</b> The property's ArcGIS record changed after the current
+              version was generated (last synced {formatDateTime(report.source_synced_at)}).
+              Regenerate to include the new data.
+              {report.override_count > 0 &&
+                ` Your ${report.override_count} ${report.override_count === 1 ? "edit is" : "edits are"} kept.`}
+            </div>
+            <div className="acts">
+              <button
+                type="button"
+                className="btn text sm"
+                disabled={busy}
+                onClick={() => regenerate()}
+              >
+                Regenerate
               </button>
             </div>
           </div>
@@ -369,7 +397,9 @@ export function ReportDetailPage() {
               <dl className="meta">
                 <dt>Status</dt>
                 <dd>
-                  <span className={`badge sm ${report.status}`}>{statusLabel(report.status)}</span>
+                  <span className={`badge sm ${shownStatus(report)}`}>
+                    {statusLabel(shownStatus(report))}
+                  </span>
                 </dd>
                 <dt>Version</dt>
                 <dd>

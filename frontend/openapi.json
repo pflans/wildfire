@@ -1883,6 +1883,10 @@
           "override_count": {
             "type": "integer"
           },
+          "stale": {
+            "type": "boolean",
+            "description": "The property's synced source data differs from the latest version's snapshot; regenerate to pick it up"
+          },
           "created_at": {
             "type": "string"
           },
@@ -1901,6 +1905,7 @@
           "objectid",
           "override_count",
           "profile",
+          "stale",
           "status",
           "updated_at"
         ],
@@ -2210,6 +2215,10 @@
           "override_count": {
             "type": "integer"
           },
+          "stale": {
+            "type": "boolean",
+            "description": "The property's synced source data differs from the latest version's snapshot; regenerate to pick it up"
+          },
           "created_at": {
             "type": "string"
           },
@@ -2262,6 +2271,7 @@
           "override_count",
           "overrides",
           "profile",
+          "stale",
           "status",
           "updated_at",
           "version_count"

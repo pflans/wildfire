@@ -11,7 +11,7 @@ from report_builder import _total_score
 SUMMARY_KEYS = {
     "id", "objectid", "address", "parcel_id", "building_id", "batch_id", "profile", "status",
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
-    "created_at", "updated_at", "last_error",
+    "stale", "created_at", "updated_at", "last_error",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at"}
 FIELD_KEYS = {
@@ -158,6 +158,40 @@ def test_list_uses_latest_version_snapshot_not_live_feature(client, path):
     assert item["total_score"] == 9
     assert item["current_version"] == 2
     assert item["id"] == rid
+
+
+def test_stale_when_synced_source_differs_from_latest_snapshot(client, path):
+    rid = make(path, 1, {"score_z1": 5})
+
+    def stale():
+        return (client.get("/api/v1/reports").get_json()["data"][0]["stale"],
+                client.get(f"/api/v1/reports/{rid}").get_json()["stale"])
+
+    assert stale() == (False, False) and all(type(x) is bool for x in stale())
+
+    feature(path, 1, score_z1=5)  # re-synced with the same values: not stale
+    assert stale() == (False, False)
+
+    feature(path, 1, score_z1=9)
+    assert stale() == (True, True) and all(type(x) is bool for x in stale())
+
+    save(path, 1)  # the new version snapshots the new values
+    assert stale() == (False, False)
+
+
+def test_not_stale_without_version_or_snapshot(client, path):
+    draft(path, 1, score_z1=4)
+    rid = make(path, 2)
+    conn = db.get_connection(path)
+    conn.execute("UPDATE report_versions SET source_attributes_json = NULL WHERE report_id = ?", (rid,))
+    conn.commit()
+    conn.close()
+    feature(path, 2, score_z1=9)
+
+    items = client.get("/api/v1/reports").get_json()["data"]
+
+    assert [item["stale"] for item in items] == [False, False]
+    assert all(type(item["stale"]) is bool for item in items)
 
 
 def test_list_null_snapshot_falls_back_to_live_attributes(client, path):
