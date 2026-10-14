@@ -2,7 +2,8 @@
 
 regenerate_report re-computes a report's data and images into a staging directory and
 publishes them as the next version. Saved overrides are keyed on the report and are never
-changed here; db.complete_regeneration snapshots them into the new version (#89).
+changed here; db.complete_regeneration snapshots them into the new version (#89), and copies
+an uploaded cover image into it (#114).
 
 sync_batch_source imports the Eagle Cove HA layer into a batch (features stored under negated
 objectids, see db.source_of); batch_summary lives in summary_sheet.
@@ -216,6 +217,7 @@ def regenerate_report(job, ctx):
             ctx.storage_root, ctx.staging, job["report_id"], version
         ),
         notes=notes, actor=ctx.actor,
+        stage_cover=lambda upload: storage.stage_cover(ctx.storage_root, ctx.staging, upload),
     )
 
 

@@ -297,13 +297,15 @@ def set_report_status(db_path, report_id, status, actor=None):
                actor=actor)
 
 
-def _insert_version(conn, objectid, data, storage_path, actor, extra_details=None):
+def _insert_version(conn, objectid, data, storage_path, actor, extra_details=None,
+                    cover_image_path=None):
     """Append a version inside an open write transaction and set the report 'ready'.
 
     `data` maps every column in migrations.DATA_COLUMNS to its value (named, never positional,
     so columns cannot be swapped). Creates the report if the property has none. The version
     snapshots the source attributes and the report's saved overrides, so it always renders
-    the same way (#89).
+    the same way (#89). `cover_image_path` is the version's own copy of an uploaded cover
+    (relative to its directory), or None for its Street View photo (#114).
     Returns (report_id, version).
     """
     missing = set(_DATA_COLS) - set(data)
@@ -335,12 +337,13 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     placeholders = ", ".join("?" for _ in _DATA_COLS)
     conn.execute(
         f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
-        f"source_attributes_json, overrides_json, storage_path, created_by, created_at) "
-        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?)",
+        f"source_attributes_json, overrides_json, cover_image_path, storage_path, created_by, "
+        f"created_at) VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?, ?)",
         (
             report_id, version, *(data[c] for c in _DATA_COLS),
             feat["attributes"] if feat else None,
-            json.dumps(overrides) if overrides else None, storage_path, actor, now,
+            json.dumps(overrides) if overrides else None, cover_image_path, storage_path,
+            actor, now,
         ),
     )
     conn.execute(
@@ -587,6 +590,70 @@ def record_export(db_path, report_id, version, fmt, actor=None):
         _audit(conn, "report.exported", "report", report_id, report_id=report_id,
                batch_id=report["batch_id"], details={"version": version, "format": fmt},
                actor=actor)
+
+
+def get_cover(db_path, report_id):
+    """The report's cover selection: (cover_source, cover_upload_path), or None (#114)."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT cover_source, cover_upload_path FROM reports WHERE id = ?", (report_id,)
+        ).fetchone()
+        return None if row is None else (row["cover_source"], row["cover_upload_path"])
+    finally:
+        conn.close()
+
+
+def _cover_report(conn, report_id):
+    report = conn.execute(
+        "SELECT id, batch_id, status, cover_source, cover_upload_path FROM reports WHERE id = ?",
+        (report_id,),
+    ).fetchone()
+    if report is None:
+        raise NotFoundError(f"no report with id {report_id}")
+    if report["status"] == "archived":
+        raise ConflictError(f"Report {report_id} is archived.")
+    return report
+
+
+def set_cover_upload(db_path, report_id, upload_path, details, actor=None):
+    """Make an uploaded image (path under STORAGE_DIR) the report's cover (#114).
+
+    Returns the replaced upload's path (the caller deletes that file), or None. `details`
+    (file name, type, size) goes into the audit event.
+    """
+    with _write_txn(db_path) as conn:
+        report = _cover_report(conn, report_id)
+        conn.execute(
+            "UPDATE reports SET cover_source = 'upload', cover_upload_path = ?, updated_at = ? "
+            "WHERE id = ?", (upload_path, _now(), report_id),
+        )
+        _audit(conn, "cover.uploaded", "report", report_id, report_id=report_id,
+               batch_id=report["batch_id"],
+               details={**details, "before": report["cover_source"], "after": "upload"},
+               actor=actor)
+        return report["cover_upload_path"]
+
+
+def set_cover_source(db_path, report_id, source, actor=None):
+    """Select the report's cover: 'streetview' or 'upload' (#114). False if already selected.
+
+    Switching to Street View keeps the uploaded image, so the user can switch back.
+    """
+    with _write_txn(db_path) as conn:
+        report = _cover_report(conn, report_id)
+        if source == report["cover_source"]:
+            return False
+        if source == "upload" and not report["cover_upload_path"]:
+            raise ConflictError(f"Report {report_id} has no uploaded cover image.")
+        conn.execute(
+            "UPDATE reports SET cover_source = ?, updated_at = ? WHERE id = ?",
+            (source, _now(), report_id),
+        )
+        _audit(conn, "cover.selected", "report", report_id, report_id=report_id,
+               batch_id=report["batch_id"],
+               details={"before": report["cover_source"], "after": source}, actor=actor)
+        return True
 
 
 def list_overrides(db_path, report_id):
@@ -1142,12 +1209,15 @@ def heartbeat_job(db_path, job_id, worker_id, progress=None):
 
 
 def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_storage,
-                          notes, actor=None):
+                          notes, actor=None, stage_cover=None):
     """Publish a regenerated version in one transaction. Returns the new version number.
 
     `finalize_storage(version) -> storage_path` runs under the write lock (it moves the staged
     files into place); if anything later fails the transaction rolls back and no row points
     at the files. Overrides are not changed; the new version snapshots them.
+    `stage_cover(upload_path) -> relpath` (optional) also runs under the lock, before
+    finalize_storage, when the report's cover is an upload: it copies that image into the
+    staged files so the version keeps its own cover (#114).
     """
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
@@ -1155,9 +1225,17 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
             "SELECT COALESCE(MAX(version), 0) + 1 FROM report_versions WHERE report_id = ?",
             (job["report_id"],),
         ).fetchone()[0]
+        cover = conn.execute(
+            "SELECT cover_source, cover_upload_path FROM reports WHERE id = ?",
+            (job["report_id"],),
+        ).fetchone()
+        cover_image_path = None
+        if stage_cover is not None and cover["cover_source"] == "upload":
+            cover_image_path = stage_cover(cover["cover_upload_path"])
         storage_path = finalize_storage(next_version)
         report_id, version = _insert_version(
-            conn, objectid, data, storage_path, actor, extra_details={"job_id": job_id}
+            conn, objectid, data, storage_path, actor, extra_details={"job_id": job_id},
+            cover_image_path=cover_image_path,
         )
         if report_id != job["report_id"] or version != next_version:
             raise RuntimeError(f"Job {job_id} produced a version for the wrong report.")

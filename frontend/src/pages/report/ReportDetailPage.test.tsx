@@ -30,6 +30,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     version: null,
     fields: {},
     overrides: [],
+    cover: { source: "streetview", upload_url: null },
     ...overrides,
   };
 }

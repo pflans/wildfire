@@ -1,7 +1,10 @@
-"""Reports: filtered list, detail with effective values, overrides, versions, audit log, archive."""
+"""Reports: filtered list, detail with effective values, overrides, cover image, versions,
+audit log, archive."""
+import io
 import json
 
 import marshmallow as ma
+from PIL import Image
 from flask import make_response, send_file
 
 import db
@@ -66,6 +69,8 @@ class ReportVersionSummarySchema(ma.Schema):
 class AssetsSchema(ma.Schema):
     map_image = ma.fields.String(allow_none=True)
     streetview_image = ma.fields.String(allow_none=True)
+    cover_image = ma.fields.String(allow_none=True, metadata={
+        "description": "The version's cover: its uploaded cover image, else its street view photo"})
 
 
 class ReportVersionSchema(ReportVersionSummarySchema):
@@ -109,6 +114,14 @@ class OverrideSchema(ma.Schema):
     updated_at = ma.fields.String(required=True)
 
 
+class CoverSchema(ma.Schema):
+    source = ma.fields.String(required=True, metadata={
+        "description": "Selected cover: streetview (default) or upload. Versions use it from "
+                       "the next regeneration on"})
+    upload_url = ma.fields.String(allow_none=True, metadata={
+        "description": "The uploaded cover image, kept while Street View is selected (null: none)"})
+
+
 class ReportDetailSchema(ReportSummarySchema):
     version_count = ma.fields.Integer(required=True)
     source_synced_at = ma.fields.String(allow_none=True, metadata={
@@ -119,6 +132,7 @@ class ReportDetailSchema(ReportSummarySchema):
         metadata={"description": "Every editable field by name, in display order"},
     )
     overrides = ma.fields.List(ma.fields.Nested(OverrideSchema), required=True)
+    cover = ma.fields.Nested(CoverSchema, required=True)
 
 
 class AuditEventSchema(ma.Schema):
@@ -215,6 +229,21 @@ class UpdateReportSchema(ma.Schema):
         metadata={"description": "Field name to new value; null clears that override. "
                                  f"Fields: {', '.join(report_fields.FIELDS)}"},
     )
+
+
+COVER_SOURCES = ("streetview", "upload")
+COVER_MAX_BYTES = 10 * 1024 * 1024
+COVER_FORMATS = {"JPEG": ("jpg", "image/jpeg"), "PNG": ("png", "image/png")}
+
+
+class CoverUploadSchema(ma.Schema):
+    image = ma.fields.Raw(required=True, metadata={
+        "type": "string", "format": "binary",
+        "description": f"JPEG or PNG, at most {COVER_MAX_BYTES // (1024 * 1024)} MB"})
+
+
+class SelectCoverSchema(ma.Schema):
+    source = ma.fields.String(required=True, validate=ma.validate.OneOf(COVER_SOURCES))
 
 
 class StrictBoolean(ma.fields.Boolean):
@@ -318,6 +347,8 @@ def _detail(report_id):
         }
         for r in overrides.values()
     ]
+    cover_source, cover_upload = db.get_cover(path, report_id)
+    body["cover"] = {"source": cover_source, "upload_url": storage.cover_upload_url(cover_upload)}
     return body
 
 
@@ -401,6 +432,84 @@ def update_report(body, report_id):
         abort(422, details={"json": {"overrides": errors}})
     try:
         db.apply_overrides(database(), report_id, changes, actor=request_actor())
+    except db.NotFoundError:
+        not_found("Report", report_id)
+    except db.ConflictError as exc:
+        _conflict(exc)
+    return _detail(report_id)
+
+
+# --- Cover image (#114) -----------------------------------------------------------------------
+
+def _read_cover(upload):
+    """The upload's bytes and its COVER_FORMATS entry; 422 unless a JPEG/PNG within the limit."""
+    def invalid(message):
+        abort(422, details={"files": {"image": [message]}})
+
+    data = upload.stream.read(COVER_MAX_BYTES + 1)
+    if len(data) > COVER_MAX_BYTES:
+        invalid(f"The image is larger than {COVER_MAX_BYTES // (1024 * 1024)} MB.")
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            fmt = img.format
+            img.verify()
+    except Exception:
+        fmt = None
+    if fmt not in COVER_FORMATS:
+        invalid("The image must be a JPEG or PNG file.")
+    return data, COVER_FORMATS[fmt]
+
+
+@blp.route("/<int:report_id>/cover/image", methods=["PUT"])
+@blp.doc(
+    operationId="uploadReportCover",
+    description="Upload a cover image (multipart field `image`) and select it as the cover. "
+                "It replaces an earlier upload. Like saved edits, it shows in the report from "
+                "the next regeneration on, and later regenerations keep it until Street View "
+                "is selected again.",
+)
+@blp.arguments(CoverUploadSchema, location="files")
+@blp.response(200, ReportDetailSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description="The report is archived")
+def upload_report_cover(files, report_id):
+    _require_report(report_id)
+    upload = files["image"]
+    data, (ext, content_type) = _read_cover(upload)
+    root = storage.root()
+    relpath = storage.save_cover_upload(root, report_id, data, ext)
+    details = {"filename": upload.filename or None, "content_type": content_type,
+               "bytes": len(data)}
+    try:
+        replaced = db.set_cover_upload(database(), report_id, relpath, details,
+                                       actor=request_actor())
+    except BaseException as exc:
+        storage.remove_file(root, relpath)
+        if isinstance(exc, db.NotFoundError):
+            not_found("Report", report_id)
+        if isinstance(exc, db.ConflictError):
+            _conflict(exc)
+        raise
+    # Versions keep their own copies, so the replaced upload is no longer needed.
+    storage.remove_file(root, replaced)
+    return _detail(report_id)
+
+
+@blp.route("/<int:report_id>/cover", methods=["PUT"])
+@blp.doc(
+    operationId="selectReportCover",
+    description="Select the cover: `streetview` (the default) or `upload` (the uploaded "
+                "image, which switching to Street View keeps). Shows from the next "
+                "regeneration on.",
+)
+@blp.arguments(SelectCoverSchema, location="json")
+@blp.response(200, ReportDetailSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description=(
+    "The report is archived, or `upload` was selected without an uploaded image"))
+def select_report_cover(body, report_id):
+    try:
+        db.set_cover_source(database(), report_id, body["source"], actor=request_actor())
     except db.NotFoundError:
         not_found("Report", report_id)
     except db.ConflictError as exc:

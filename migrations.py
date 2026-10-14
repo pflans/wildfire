@@ -261,10 +261,24 @@ def _version_overrides(conn):
     conn.execute("ALTER TABLE report_versions ADD COLUMN overrides_json TEXT NULL")
 
 
+def _cover_image(conn):
+    # The report's cover selection (#114): 'streetview' (the default) or 'upload', and the
+    # uploaded image's path under STORAGE_DIR (kept when switching back to Street View). Each
+    # version snapshots the uploaded cover as its own file, cover_image_path relative to the
+    # version directory; NULL means the version's cover is its Street View photo.
+    conn.execute(
+        "ALTER TABLE reports ADD COLUMN cover_source TEXT NOT NULL DEFAULT 'streetview' "
+        "CHECK (cover_source IN ('streetview', 'upload'))"
+    )
+    conn.execute("ALTER TABLE reports ADD COLUMN cover_upload_path TEXT NULL")
+    conn.execute("ALTER TABLE report_versions ADD COLUMN cover_image_path TEXT NULL")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
     (3, "version_overrides", _version_overrides),
+    (4, "cover_image", _cover_image),
 ]
 
 

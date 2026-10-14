@@ -65,12 +65,18 @@ def version_report_view(version_row):
     streetview_url = None
     if version_row["streetview_status"] == "OK" and version_row["streetview_image_path"]:
         streetview_url = version_row["streetview_image_path"]
+    # The version's own copy of an uploaded cover (#114); computed data has none.
+    cover_upload = (
+        version_row["cover_image_path"] if "cover_image_path" in version_row.keys() else None
+    )
     return {
         "parcel_acres": version_row["parcel_acres"],
         "building_sqft": version_row["building_sqft"],
         "map_image_url": version_row["map_image_path"] or None,
         "streetview_image_url": streetview_url,
         "streetview_status": version_row["streetview_status"],
+        "cover_image_url": cover_upload or streetview_url,
+        "cover_is_upload": bool(cover_upload),
         "generated_at": version_row["generated_at"],
         "in_wui_zone": version_row["in_wui_zone"],
         "fire_station_distance_mi": version_row["fire_station_distance_mi"],

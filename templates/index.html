@@ -822,9 +822,9 @@
         <h1 class="cover-address">{{ header.street }}</h1>
 
         {% if report %}
-          {% if report.streetview_image_url %}
+          {% if report.cover_image_url %}
             <div class="cover-photo">
-              <img src="{{ report.streetview_image_url }}" alt="Street view of {{ header.street }}">
+              <img src="{{ report.cover_image_url }}" alt="{{ 'Photo' if report.cover_is_upload else 'Street view' }} of {{ header.street }}">
             </div>
           {% else %}
             <p class="no-streetview">No Street View imagery available for this address ({{ report.streetview_status }}).</p>
