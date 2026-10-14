@@ -211,6 +211,31 @@ class _AuditListArgsSchema(ListArgsSchema):
     )
 
 
+class _CompareArgsSchema(ma.Schema):
+    from_ = ma.fields.Integer(required=True, data_key="from", metadata={"description": "Older version"})
+    to = ma.fields.Integer(required=True, metadata={"description": "Newer version"})
+
+
+class VersionChangeSchema(ma.Schema):
+    field = ma.fields.String(required=True, metadata={
+        "description": "Field name, or total_score for the derived total"})
+    label = ma.fields.String(required=True)
+    kind = ma.fields.String(required=True)
+    from_ = ma.fields.Raw(allow_none=True, data_key="from")
+    to = ma.fields.Raw(allow_none=True)
+    changed = ma.fields.Boolean(required=True)
+    reason = ma.fields.String(allow_none=True, metadata={
+        "description": "Why it changed: edit, source (ArcGIS data), lookup (regenerated lookup) "
+                       "or derived (total score); null when unchanged"})
+
+
+class VersionComparisonSchema(ma.Schema):
+    from_ = ma.fields.Nested(ReportVersionSummarySchema, required=True, data_key="from")
+    to = ma.fields.Nested(ReportVersionSummarySchema, required=True)
+    fields = ma.fields.List(ma.fields.Nested(VersionChangeSchema), required=True, metadata={
+        "description": "Total score, then every editable field in display order"})
+
+
 class UpdateReportSchema(ma.Schema):
     overrides = ma.fields.Dict(
         keys=ma.fields.String(), values=ma.fields.Raw(allow_none=True), required=True,
@@ -263,6 +288,41 @@ def _version_summary(row, live_attrs=None):
     body = {k: row[k] for k in ReportVersionSummarySchema().fields if k != "total_score"}
     body["total_score"] = report_builder._total_score(_version_attrs(row, live_attrs))
     return body
+
+
+def _version_fields(row, live_attrs):
+    """Each editable field's value in the version (its saved edits applied), and its edits."""
+    attrs = json.loads(row["source_attributes_json"]) if row["source_attributes_json"] else live_attrs
+    edits = json.loads(row["overrides_json"] or "{}")
+    values = {
+        name: edits[name] if name in edits else report_fields.source_value(spec, row, attrs)
+        for name, spec in report_fields.FIELDS.items()
+    }
+    return values, edits
+
+
+def _compare(old, new, live_attrs):
+    """Total score and every editable field of two versions, with why each one changed."""
+    old_summary, new_summary = _version_summary(old, live_attrs), _version_summary(new, live_attrs)
+    old_values, old_edits = _version_fields(old, live_attrs)
+    new_values, new_edits = _version_fields(new, live_attrs)
+    score_changed = old_summary["total_score"] != new_summary["total_score"]
+    rows = [{
+        "field": "total_score", "label": "Total score", "kind": "number",
+        "from_": old_summary["total_score"], "to": new_summary["total_score"],
+        "changed": score_changed, "reason": "derived" if score_changed else None,
+    }]
+    for name, spec in report_fields.FIELDS.items():
+        changed = old_values[name] != new_values[name]
+        reason = None
+        if changed:
+            edited = name in old_edits or name in new_edits
+            reason = "edit" if edited else "source" if spec.origin == "attributes" else "lookup"
+        rows.append({
+            "field": name, "label": spec.label, "kind": spec.kind, "from_": old_values[name],
+            "to": new_values[name], "changed": changed, "reason": reason,
+        })
+    return {"from_": old_summary, "to": new_summary, "fields": rows}
 
 
 def _live_attrs(report_id):
@@ -474,6 +534,24 @@ def list_report_versions(args, report_id):
     )
     live = _live_attrs(report_id)
     return page_envelope([_version_summary(r, live) for r in rows], args, total)
+
+
+@blp.route("/<int:report_id>/versions/compare")
+@blp.doc(operationId="compareReportVersions", description=(
+    "Field-by-field comparison of two versions, using the values each version shows (source "
+    "data with that version's saved edits)."))
+@blp.arguments(_CompareArgsSchema, location="query")
+@blp.response(200, VersionComparisonSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def compare_report_versions(args, report_id):
+    _require_report(report_id)
+    rows = []
+    for number in (args["from_"], args["to"]):
+        row = db.get_version(database(), report_id, number)
+        if row is None:
+            abort(404, f"Report {report_id} has no version {number}.")
+        rows.append(row)
+    return _compare(*rows, _live_attrs(report_id))
 
 
 @blp.route("/<int:report_id>/versions/<int:version>")

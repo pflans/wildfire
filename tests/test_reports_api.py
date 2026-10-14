@@ -796,6 +796,46 @@ def test_legacy_version_total_score_uses_live_attributes(client, path):
     assert data[0]["total_score"] == 4
 
 
+def test_compare_versions_lists_every_field_with_the_reason_it_changed(client, path):
+    scores = {"score_z1": 1, "score_z2": 2, "score_z3": 3, "score_str": 4, "score_acc": 5}
+    rid = make(path, 1, {**scores, "risk_rate": "Moderate"}, parcel_acres=1.0)
+    feature(path, 1, **{**scores, "risk_rate": "Low", "score_z3": 0})  # source data
+    db.set_override(path, rid, "score_z2", 9)  # edit
+    db.set_override(path, rid, "notes", "checked")  # edit of an annotation
+    save(path, 1, parcel_acres=1.5, fire_station_name="Station 2")  # lookups
+    db.set_override(path, rid, "score_z1", 7)  # after version 2: in neither version
+
+    body = client.get(f"/api/v1/reports/{rid}/versions/compare?from=1&to=2").get_json()
+
+    assert (body["from"]["version"], body["to"]["version"]) == (1, 2)
+    rows = {r["field"]: r for r in body["fields"]}
+    assert [r["field"] for r in body["fields"]] == ["total_score", *report_fields.FIELDS]
+    changed = {f: (r["from"], r["to"], r["reason"]) for f, r in rows.items() if r["changed"]}
+    assert changed == {
+        "total_score": (15, 19, "derived"),
+        "risk_rate": ("Moderate", "Low", "source"),
+        "score_z3": (3, 0, "source"),
+        "score_z2": (2, 9, "edit"),
+        "notes": (None, "checked", "edit"),
+        "parcel_acres": (1.0, 1.5, "lookup"),
+        "fire_station_name": ("Station 1", "Station 2", "lookup"),
+    }
+    assert rows["score_z1"] == {
+        "field": "score_z1", "label": report_fields.FIELDS["score_z1"].label, "kind": "integer",
+        "from": 1, "to": 1, "changed": False, "reason": None,
+    }
+    assert rows["in_wui_zone"]["from"] is True
+
+
+def test_compare_same_version_has_no_changes_and_missing_versions_404(client, path):
+    rid = make(path, 1)
+    body = client.get(f"/api/v1/reports/{rid}/versions/compare?from=1&to=1").get_json()
+    assert not any(r["changed"] for r in body["fields"])
+    error(client.get(f"/api/v1/reports/{rid}/versions/compare?from=1&to=5"), 404, "not_found")
+    error(client.get("/api/v1/reports/999/versions/compare?from=1&to=2"), 404, "not_found")
+    error(client.get(f"/api/v1/reports/{rid}/versions/compare?from=1"), 422, "validation_error")
+
+
 def test_versions_other_sort_is_422_and_missing_report_404(client, path):
     rid = make(path, 1)
     error(client.get(f"/api/v1/reports/{rid}/versions?sort=generated_at"), 422, "validation_error")
@@ -984,6 +1024,7 @@ def test_openapi_documents_report_operations(client):
         ("/api/v1/reports/{report_id}/restore", "post"): ("restoreReport", {"404", "409"}),
         ("/api/v1/reports/{report_id}/versions", "get"): ("listReportVersions", {"404", "422"}),
         ("/api/v1/reports/{report_id}/versions/{version}", "get"): ("getReportVersion", {"404"}),
+        ("/api/v1/reports/{report_id}/versions/compare", "get"): ("compareReportVersions", {"404", "422"}),
         ("/api/v1/reports/{report_id}/audit-events", "get"): ("listReportAuditEvents", {"404", "422"}),
     }
     found = {}

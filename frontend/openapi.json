@@ -599,6 +599,67 @@
         }
       ]
     },
+    "/api/v1/reports/{report_id}/versions/compare": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "description": "Older version",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "description": "Newer version",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionComparison"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "compareReportVersions",
+        "description": "Field-by-field comparison of two versions, using the values each version shows (source data with that version's saved edits)."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/reports/{report_id}/versions/{version}": {
       "get": {
         "responses": {
@@ -2338,6 +2399,66 @@
         "required": [
           "data",
           "meta"
+        ],
+        "additionalProperties": false
+      },
+      "VersionChange": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Field name, or total_score for the derived total"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "from": {
+            "nullable": true
+          },
+          "to": {
+            "nullable": true
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it changed: edit, source (ArcGIS data), lookup (regenerated lookup) or derived (total score); null when unchanged",
+            "nullable": true
+          }
+        },
+        "required": [
+          "changed",
+          "field",
+          "kind",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "VersionComparison": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/ReportVersionSummary"
+          },
+          "to": {
+            "$ref": "#/components/schemas/ReportVersionSummary"
+          },
+          "fields": {
+            "type": "array",
+            "description": "Total score, then every editable field in display order",
+            "items": {
+              "$ref": "#/components/schemas/VersionChange"
+            }
+          }
+        },
+        "required": [
+          "fields",
+          "from",
+          "to"
         ],
         "additionalProperties": false
       },

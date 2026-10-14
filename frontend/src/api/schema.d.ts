@@ -142,6 +142,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/versions/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        /** @description Field-by-field comparison of two versions, using the values each version shows (source data with that version's saved edits). */
+        get: operations["compareReportVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{report_id}/versions/{version}": {
         parameters: {
             query?: never;
@@ -657,6 +676,23 @@ export interface components {
         ReportVersionSummaryPage: {
             data: components["schemas"]["ReportVersionSummary"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        VersionChange: {
+            /** @description Field name, or total_score for the derived total */
+            field: string;
+            label: string;
+            kind: string;
+            from?: unknown;
+            to?: unknown;
+            changed: boolean;
+            /** @description Why it changed: edit, source (ArcGIS data), lookup (regenerated lookup) or derived (total score); null when unchanged */
+            reason?: string | null;
+        };
+        VersionComparison: {
+            from: components["schemas"]["ReportVersionSummary"];
+            to: components["schemas"]["ReportVersionSummary"];
+            /** @description Total score, then every editable field in display order */
+            fields: components["schemas"]["VersionChange"][];
         };
         AuditEvent: {
             id: number;
@@ -1214,6 +1250,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportVersionSummaryPage"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    compareReportVersions: {
+        parameters: {
+            query: {
+                /** @description Older version */
+                from: number;
+                /** @description Newer version */
+                to: number;
+            };
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionComparison"];
                 };
             };
             404: components["responses"]["NOT_FOUND"];

@@ -6,20 +6,29 @@ import { actorName } from "./events";
 
 type Version = Schemas["ReportVersionSummary"];
 
-/** The report's versions, newest first (wireframe 06), each linking to its preview. */
+/** The report's versions, newest first (wireframe 06), each linking to its preview. Tick two
+ * to compare them. */
 export function VersionsCard({
   id,
   current,
   versions,
+  selected,
+  onToggle,
 }: {
   id: number;
   current: number | null | undefined;
   versions: Version[];
+  selected: number[];
+  onToggle: (version: number) => void;
 }) {
   return (
     <section className="card" aria-labelledby="versions-title">
       <div className="card-head">
         <h2 id="versions-title">Versions</h2>
+        <span className="spacer"></span>
+        {versions.length > 1 && (
+          <span className="small muted compare-hint">Select two to compare</span>
+        )}
       </div>
       {versions.length === 0 ? (
         <div className="card-body">
@@ -29,6 +38,7 @@ export function VersionsCard({
         <table className="tbl versions">
           <thead>
             <tr>
+              <th className="pick" aria-label="Compare"></th>
               <th>Version</th>
               <th>Generated</th>
               <th>By</th>
@@ -38,7 +48,15 @@ export function VersionsCard({
           </thead>
           <tbody>
             {versions.map((v) => (
-              <tr key={v.version}>
+              <tr key={v.version} className={selected.includes(v.version) ? "selected" : undefined}>
+                <td className="pick">
+                  <input
+                    type="checkbox"
+                    aria-label={`Compare version ${v.version}`}
+                    checked={selected.includes(v.version)}
+                    onChange={() => onToggle(v.version)}
+                  />
+                </td>
                 <td>
                   {v.version}
                   {v.version === current && <span className="tag blue">Current</span>}

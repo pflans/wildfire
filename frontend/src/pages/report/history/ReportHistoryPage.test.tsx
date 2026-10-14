@@ -69,6 +69,49 @@ const VERSIONS = [
   },
 ];
 
+const COMPARISON = {
+  from: VERSIONS[2],
+  to: VERSIONS[0],
+  fields: [
+    {
+      field: "total_score",
+      label: "Total score",
+      kind: "number",
+      from: 31,
+      to: 22,
+      changed: true,
+      reason: "derived",
+    },
+    {
+      field: "risk_rate",
+      label: "Overall rating",
+      kind: "string",
+      from: "Moderate",
+      to: "Low",
+      changed: true,
+      reason: "source",
+    },
+    {
+      field: "score_z2",
+      label: "Zone 2 score",
+      kind: "integer",
+      from: 9,
+      to: 6,
+      changed: true,
+      reason: "edit",
+    },
+    {
+      field: "score_z1",
+      label: "Zone 1 score",
+      kind: "integer",
+      from: 7,
+      to: 7,
+      changed: false,
+      reason: null,
+    },
+  ],
+};
+
 /** Fake the API; audit events come back one page per call from `pages`. */
 function mockApi(pages: { data: AuditEvent[]; total: number }[] = [{ data: EVENTS, total: 5 }]) {
   const eventPages: string[] = [];
@@ -86,6 +129,10 @@ function mockApi(pages: { data: AuditEvent[]; total: number }[] = [{ data: EVENT
       const page = Number(url.searchParams.get("page"));
       const data = page === 1 ? VERSIONS.slice(0, 2) : VERSIONS.slice(2);
       return jsonResponse({ data, meta: { page, per_page: 100, total: 3, total_pages: 2 } });
+    }
+    if (url.pathname === "/api/v1/reports/4/versions/compare") {
+      eventPages.push(url.search);
+      return jsonResponse(COMPARISON);
     }
     return jsonResponse({ error: { code: "not_found", message: "Report 4 not found." } }, 404);
   });
@@ -149,7 +196,7 @@ describe("ReportHistoryPage", () => {
     const table = await screen.findByRole("table");
     const rows = within(table).getAllByRole("row").slice(1);
     expect(
-      rows.map((r) => [...r.querySelectorAll("td")].slice(0, 4).map((td) => td.textContent)),
+      rows.map((r) => [...r.querySelectorAll("td")].slice(1, 5).map((td) => td.textContent)),
     ).toEqual([
       ["3Current", formatDateTime(VERSIONS[0]!.generated_at), "System", "22"],
       ["2", formatDateTime(VERSIONS[1]!.generated_at), "A. Lee", "25.5"],
@@ -178,6 +225,48 @@ describe("ReportHistoryPage", () => {
 
     expect(router.state.location.pathname).toBe("/reports/4");
     expect(router.state.location.search).toBe("?version=2");
+  });
+
+  it("compares the two versions ticked", async () => {
+    const queries = mockApi();
+    const { router } = renderApp("/reports/4/history");
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Compare version 3" }));
+    expect(router.state.location.search).toBe("");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Compare version 1" }));
+
+    expect(router.state.location.search).toBe("?compare=1..3");
+    const card = await screen.findByRole("region", { name: "Compare version 1 and version 3" });
+    const table = await within(card).findByRole("table");
+    const rows = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => r.textContent);
+    expect(rows).toEqual([
+      "Total score3122\u22129Derived",
+      "Overall ratingModerateLowSource data",
+      "Zone 2 score96\u22123Edit",
+    ]);
+    expect(queries).toContain("?from=1&to=3");
+
+    await userEvent.click(within(card).getByRole("button", { name: "All fields" }));
+    expect(within(table).getAllByRole("row")).toHaveLength(5);
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Compare version 1" }));
+    expect(router.state.location.search).toBe("");
+    expect(screen.queryByRole("region", { name: /Compare version/ })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Compare version 3" })).toBeChecked();
+  });
+
+  it("opens with the comparison in the URL", async () => {
+    mockApi();
+    renderApp("/reports/4/history?compare=3..1");
+
+    expect(
+      await screen.findByRole("region", { name: "Compare version 1 and version 3" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("checkbox", { name: "Compare version 1" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Compare version 2" })).not.toBeChecked();
   });
 
   it("shows not found for an unknown report", async () => {
