@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 import app as app_module
@@ -63,6 +65,12 @@ def test_favicon_is_served(client):
     resp = client.get("/favicon.svg")
     assert resp.status_code == 200
     assert resp.get_data(as_text=True) == "<svg/>"
+
+
+def test_every_public_file_is_served():
+    # Vite copies frontend/public to the root of the build; each file needs a ROOT_FILES route.
+    public = os.path.join(os.path.dirname(spa.DEFAULT_DIST_DIR), "public")
+    assert sorted(os.listdir(public)) == sorted(spa.ROOT_FILES)
 
 
 @pytest.mark.parametrize("path", ["/assets/missing.js", "/assets/../index.html", "/assets/%2e%2e/index.html"])

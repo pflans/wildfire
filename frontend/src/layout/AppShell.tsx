@@ -92,11 +92,7 @@ export function AppShell() {
     <>
       <header className="topbar">
         <div className="product">
-          <span className="mark" aria-hidden="true">
-            <span></span>
-            <span></span>
-            <span></span>
-          </span>
+          <img className="mark" src="/favicon.svg" alt="" />
           <span className="name">
             <b>Wildfire</b> Reports
           </span>

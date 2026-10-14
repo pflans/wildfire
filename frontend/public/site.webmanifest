@@ -1,0 +1,11 @@
+{
+  "name": "Wildfire Risk Assessment",
+  "short_name": "Wildfire Risk",
+  "icons": [
+    { "src": "/wildfire-shield-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/wildfire-shield-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "theme_color": "#F8F9FA",
+  "background_color": "#F8F9FA",
+  "display": "standalone"
+}

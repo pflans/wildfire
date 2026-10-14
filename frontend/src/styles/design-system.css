@@ -89,11 +89,7 @@ a:hover { text-decoration: underline; }
   height: 64px; padding: 0 var(--s4); background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .product { display: flex; align-items: center; gap: var(--s3); min-width: 248px; }
-.product .mark { width: 28px; height: 28px; display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: 2px; }
-.product .mark span { background: var(--primary); border-radius: 2px; }
-.product .mark span:nth-child(1) { height: 40%; background: #8ab4f8; }
-.product .mark span:nth-child(2) { height: 70%; background: #4285f4; }
-.product .mark span:nth-child(3) { height: 100%; }
+.product .mark { width: 32px; height: 32px; }
 .product .name { font-size: 18px; color: var(--ink-soft); }
 .product .name b { color: var(--ink); font-weight: 400; }
 .scope { display: flex; flex-direction: column; padding: 0 var(--s3); border-left: 1px solid var(--line); line-height: 16px; }
