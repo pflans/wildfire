@@ -13,6 +13,12 @@ export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
 }
 
+/** A ready report whose ArcGIS record changed after its latest version (#72). Other statuses
+ * already need attention or are on their way to a new version, so they show as they are. */
+export function isStale(report: { status: string; stale: boolean }): boolean {
+  return report.stale && report.status === "ready";
+}
+
 /** "Oct 9, 2:41 PM" in the browser's time zone, with the year when it is not the current year;
  * "–" when missing. */
 export function formatDateTime(value: string | null | undefined, now = new Date()): string {

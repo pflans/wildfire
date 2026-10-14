@@ -712,7 +712,11 @@ base AS (
            l.version AS current_version, l.generated_at AS generated_at,
            COALESCE(l.source_attributes_json, f.attributes) AS attrs,
            (SELECT COUNT(*) FROM report_versions WHERE report_id = r.id) AS version_count,
-           (SELECT COUNT(*) FROM report_overrides WHERE report_id = r.id) AS override_count
+           (SELECT COUNT(*) FROM report_overrides WHERE report_id = r.id) AS override_count,
+           f.synced_at AS source_synced_at,
+           -- Stale (#72): the property's attributes differ from the latest version's snapshot.
+           -- Versions without a snapshot (legacy) are never stale.
+           COALESCE(json(l.source_attributes_json) != json(f.attributes), 0) AS stale
     FROM reports r
     LEFT JOIN latest l ON l.report_id = r.id
     LEFT JOIN features f ON f.objectid = r.objectid
@@ -733,6 +737,7 @@ _REPORTS_QUERY = (
     f"({_total_score_sql()}) AS total_score, "
     "a.override_count AS override_count, a.version_count AS version_count, "
     "a.created_at AS created_at, a.updated_at AS updated_at, "
+    "a.source_synced_at AS source_synced_at, a.stale AS stale, "
     "CASE WHEN a.status = 'failed' THEN (SELECT error FROM jobs j WHERE j.report_id = a.id "
     "AND j.status = 'failed' ORDER BY j.id DESC LIMIT 1) END AS last_error "
     f"FROM base a {_OVERRIDE_JOINS}"

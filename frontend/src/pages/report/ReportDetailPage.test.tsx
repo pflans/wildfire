@@ -27,6 +27,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     updated_at: "2026-10-10T15:03:00+00:00",
     version_count: 3,
     source_synced_at: "2026-10-10T14:59:00+00:00",
+    stale: false,
     version: null,
     fields: {},
     overrides: [],
@@ -425,6 +426,34 @@ describe("report detail", () => {
     expect(requests.filter((r) => r.method === "POST").map((r) => new URL(r.url).pathname)).toEqual(
       ["/api/v1/reports/4/restore"],
     );
+  });
+
+  it("marks a stale report and offers to regenerate it", async () => {
+    mockApi({ report: makeReport({ stale: true }) });
+    renderApp("/reports/4");
+
+    const banner = (await screen.findByText("Source data changed.")).closest(".banner")!;
+    expect(banner).toHaveTextContent(
+      `updated on ${formatDateTime("2026-10-10T14:59:00+00:00")}, after the current version`,
+    );
+    expect(banner).toHaveTextContent("Your 2 edits are kept.");
+    const details = within(screen.getByRole("region", { name: "Details" }));
+    expect(details.getByText("Stale")).toHaveClass("badge", "stale");
+    expect(screen.getAllByText("Stale")).toHaveLength(2); // header and details
+
+    await userEvent.click(
+      within(banner as HTMLElement).getByRole("button", { name: "Regenerate" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Regenerate this report?" })).toBeInTheDocument();
+  });
+
+  it("shows the status, not Stale, while a stale report is generating", async () => {
+    mockApi({ report: makeReport({ stale: true, status: "generating" }) });
+    renderApp("/reports/4");
+
+    expect(await screen.findByText("Regeneration in progress.")).toBeInTheDocument();
+    expect(screen.queryByText("Stale")).toBeNull();
+    expect(screen.queryByText("Source data changed.")).toBeNull();
   });
 
   it("says when there is no version yet", async () => {

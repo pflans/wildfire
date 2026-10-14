@@ -11,9 +11,9 @@ from report_builder import _total_score
 SUMMARY_KEYS = {
     "id", "objectid", "address", "parcel_id", "building_id", "batch_id", "profile", "status",
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
-    "created_at", "updated_at", "last_error",
+    "created_at", "updated_at", "last_error", "source_synced_at", "stale",
 }
-DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at"}
+DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides"}
 FIELD_KEYS = {
     "label", "origin", "kind", "source", "override", "value", "overridden",
     "min", "max", "min_length", "max_length",
@@ -746,6 +746,48 @@ def test_edit_works_again_after_restore(client, path):
     client.delete(f"/api/v1/reports/{rid}")
     client.post(f"/api/v1/reports/{rid}/restore")
     assert patch(client, rid, {"notes": "x"}).status_code == 200
+
+
+# --- stale (#72) ---------------------------------------------------------------
+
+def stale_of(client, rid):
+    listed = {r["id"]: r for r in client.get("/api/v1/reports").get_json()["data"]}
+    detail = client.get(f"/api/v1/reports/{rid}").get_json()
+    assert listed[rid]["stale"] is detail["stale"]
+    return detail["stale"]
+
+
+def test_report_is_stale_when_source_changes_after_the_latest_version(client, path):
+    rid = make(path, 1, {"risk_rate": "Low"})
+    assert stale_of(client, rid) is False
+
+    db.upsert_features(path, "OBJECTID", [{"attributes": {
+        "OBJECTID": 1, "UTAddPtID": "ADDR 1", "risk_rate": "High"}}], "2026-10-12T00:00:00+00:00")
+    assert stale_of(client, rid) is True
+    body = client.get(f"/api/v1/reports/{rid}").get_json()
+    assert body["source_synced_at"] == "2026-10-12T00:00:00+00:00"
+
+    save(path, 1)  # regenerated with the new data
+    assert stale_of(client, rid) is False
+
+
+def test_resync_without_changes_and_edits_do_not_make_a_report_stale(client, path):
+    rid = make(path, 1, {"risk_rate": "Low"})
+    feature(path, 1, risk_rate="Low")  # same attributes, new synced_at
+    db.set_override(path, rid, "risk_rate", "High")
+    assert stale_of(client, rid) is False
+
+
+def test_reports_without_a_snapshot_or_version_are_not_stale(client, path):
+    legacy = make(path, 1)
+    conn = db.get_connection(path)
+    conn.execute("UPDATE report_versions SET source_attributes_json = NULL")
+    conn.commit()
+    conn.close()
+    feature(path, 1, risk_rate="High")
+    drafted = draft(path, 2)
+    assert stale_of(client, legacy) is False
+    assert stale_of(client, drafted) is False
 
 
 # --- versions ----------------------------------------------------------------

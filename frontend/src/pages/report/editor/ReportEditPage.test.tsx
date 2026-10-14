@@ -42,6 +42,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     created_at: "2026-09-30T10:00:00+00:00",
     updated_at: "2026-10-10T15:03:00+00:00",
     version_count: 3,
+    stale: false,
     fields: {
       score_z2: fieldValue("Zone 2", "attributes", "integer", 9, {
         override: 6,

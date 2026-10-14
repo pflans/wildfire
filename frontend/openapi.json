@@ -1893,6 +1893,15 @@
             "type": "string",
             "description": "Error of the latest failed job; set only while status is failed",
             "nullable": true
+          },
+          "source_synced_at": {
+            "type": "string",
+            "description": "When the property's ArcGIS record was last synced (null if it never was)",
+            "nullable": true
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "The property's ArcGIS record changed after the latest version was generated; regenerate to include it"
           }
         },
         "required": [
@@ -1901,6 +1910,7 @@
           "objectid",
           "override_count",
           "profile",
+          "stale",
           "status",
           "updated_at"
         ],
@@ -2221,13 +2231,17 @@
             "description": "Error of the latest failed job; set only while status is failed",
             "nullable": true
           },
-          "version_count": {
-            "type": "integer"
-          },
           "source_synced_at": {
             "type": "string",
             "description": "When the property's ArcGIS record was last synced (null if it never was)",
             "nullable": true
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "The property's ArcGIS record changed after the latest version was generated; regenerate to include it"
+          },
+          "version_count": {
+            "type": "integer"
           },
           "version": {
             "anyOf": [
@@ -2262,6 +2276,7 @@
           "override_count",
           "overrides",
           "profile",
+          "stale",
           "status",
           "updated_at",
           "version_count"

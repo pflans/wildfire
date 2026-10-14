@@ -5,6 +5,7 @@ import {
   addressOf,
   formatDateTime,
   formatScore,
+  isStale,
   riskClass,
   statusLabel,
   textOrDash,
@@ -183,7 +184,16 @@ export function ReportsTable({
                 {formatScore(report.total_score)}
               </td>
               <td>
-                <span className={`badge ${report.status}`}>{statusLabel(report.status)}</span>
+                {isStale(report) ? (
+                  <>
+                    <span className="badge stale">Stale</span>
+                    <span className="sub">
+                      Ready · source changed {formatDateTime(report.source_synced_at)}
+                    </span>
+                  </>
+                ) : (
+                  <span className={`badge ${report.status}`}>{statusLabel(report.status)}</span>
+                )}
                 {report.status === "failed" && report.last_error && (
                   <span className="err" title={report.last_error}>
                     {report.last_error}

@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { Menu } from "./Menu";
 import { ReportTabs } from "./ReportTabs";
-import { addressOf, errorMessage, formatDateTime, statusLabel } from "../../lib/format";
+import { addressOf, errorMessage, formatDateTime, isStale, statusLabel } from "../../lib/format";
 import { exportUrl, previewUrl, viewPdfUrl } from "./urls";
 
 type Report = Schemas["ReportDetail"];
@@ -210,7 +210,7 @@ export function ReportDetailPage() {
       <Crumbs current={title} />
       <div className="page-header">
         <h1>{title}</h1>
-        <span className={`badge ${report.status}`}>{statusLabel(report.status)}</span>
+        <StatusBadge report={report} />
         {report.override_count > 0 && (
           <span className="tag override">
             {report.override_count} {report.override_count === 1 ? "edit" : "edits"}
@@ -292,6 +292,28 @@ export function ReportDetailPage() {
             </div>
           </div>
         )}
+        {isStale(report) && !working && (
+          <div className="banner warn">
+            <span className="i i-warning" aria-hidden="true"></span>
+            <div className="body">
+              <b>Source data changed.</b> The ArcGIS record was updated on{" "}
+              {formatDateTime(report.source_synced_at)}, after the current version was generated.
+              Regenerate to include the new data.
+              {report.override_count > 0 &&
+                ` Your ${report.override_count === 1 ? "edit is" : `${report.override_count} edits are`} kept.`}
+            </div>
+            <div className="acts">
+              <button
+                type="button"
+                className="btn text sm"
+                disabled={busy}
+                onClick={() => setRegenDialog({ resync: false })}
+              >
+                Regenerate
+              </button>
+            </div>
+          </div>
+        )}
         {archived && (
           <div className="banner quiet">
             <span className="i i-archive" aria-hidden="true"></span>
@@ -369,7 +391,7 @@ export function ReportDetailPage() {
               <dl className="meta">
                 <dt>Status</dt>
                 <dd>
-                  <span className={`badge sm ${report.status}`}>{statusLabel(report.status)}</span>
+                  <StatusBadge report={report} small />
                 </dd>
                 <dt>Version</dt>
                 <dd>
@@ -623,5 +645,14 @@ function LoadingDetail() {
         </section>
       </div>
     </div>
+  );
+}
+
+function StatusBadge({ report, small = false }: { report: Report; small?: boolean }) {
+  const stale = isStale(report);
+  return (
+    <span className={`badge${small ? " sm" : ""} ${stale ? "stale" : report.status}`}>
+      {stale ? "Stale" : statusLabel(report.status)}
+    </span>
   );
 }
