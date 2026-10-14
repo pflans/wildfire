@@ -58,10 +58,6 @@ def test_import_db_does_not_import_config_or_report_builder():
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_schema_migrations_still_versions_1_and_2(path):
-    assert [r[0] for r in sql(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2]
-
-
 # --- create_batch_with_reports ---------------------------------------------------------------
 
 def test_create_from_objectids_creates_drafts_and_audit_events(path):

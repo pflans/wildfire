@@ -96,6 +96,14 @@ browser ──> Flask (one process group, one origin)
 - **Owner:** #9, because the worker needs it first; #11 uses it too. The change must keep behavior the same: `test_app.py` and `test_generate_eagle_cove_reports.py` pass unchanged, and output HTML for a sample report is identical or its diff is reviewed. **This touches report generation, so the plan for that issue must set `audit: required`.**
 - **Revisit when:** a report type needs a different template rather than a different profile.
 
+## D7. Overrides apply at generation, as a per-version snapshot
+
+- **Decision:** saved overrides stay keyed on the report (#6). When a version is created, `db._insert_version` copies the report's overrides into `report_versions.overrides_json` (migration 3), next to the attribute snapshot. The render path (`report_render.version_bundle`) and the summary sheet apply that snapshot with `report_fields.apply`. So the preview, HTML and PDF export, batch zip, and summary sheet all show the edits from the next regeneration on (#89).
+- **Options considered:** (a) snapshot at generation; (b) apply the report's current overrides at render time.
+- **Why:** a version is immutable (D5): its preview and exports must not change after it is `ready`, and older versions must keep rendering as they were generated. Applying current overrides at render time would change every past version on each edit. The editor already asks the user to regenerate after a save that affects the report (#64).
+- **Derived values:** the renderer builds the total score, the score breakdown, the score labels and colors, and the assessment recommendations from the attributes after the overrides are applied, so they follow edited inputs. `risk_rate` is entered by the assessor and is not derived from the scores, so an edit to it is shown as entered and does not change the scores. `notes` is internal and is never shown in the report. The item rows of an assessment section are not editable, so an edited section score (`score_z1` and the others) replaces that section's total and its place in the score breakdown, but the item rows keep their source scores. Version fields (parcel size, slope, WUI zone, fire station) replace the generated values in the report view.
+- **Consequences:** an edit is not visible in the output until the report is regenerated. Versions created before migration 3 have no snapshot and render their source values. The reports list and report detail API show the current effective values (override wins) right away.
+
 ## What this means for each issue
 
 | Issue | What this doc fixes |

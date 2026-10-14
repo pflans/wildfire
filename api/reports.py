@@ -503,7 +503,8 @@ def regenerate_reports(body):
 @blp.doc(
     operationId="regenerateReport",
     description="Queue a background regeneration (new version). Poll the returned job "
-                "with getJob. Saved overrides are kept and apply on top of the new data.",
+                "with getJob. Saved overrides are kept, and the new version's report shows "
+                "them on top of the new data.",
 )
 @blp.arguments(RegenerateSchema, location="json", required=False)
 @blp.response(202, JobSchema, headers={"Location": {"description": "URL of the job", "schema": {"type": "string"}}})
@@ -529,7 +530,8 @@ def regenerate_report(body, report_id):
 EXPORT_DESCRIPTION = (
     "Download the report as a zipped HTML bundle (index.html plus images/, the same page as "
     "the on-screen report without the toolbar) or as a PDF printed from that page. Values "
-    "are the version's source data; overrides are not applied yet (#17). With "
+    "are the version's source data with the overrides saved when the version was generated; "
+    "edits saved later show from the next regeneration. With "
     "disposition=inline the browser shows the file instead of downloading it; that is a view, "
     "so it is not audited as an export."
 )
@@ -603,7 +605,8 @@ def _bundle_version(report_id, version):
     operationId="previewReportVersion",
     description="The version's report page: the same index.html as in the HTML export, so the "
                 "preview matches the export. Its relative images/... URLs resolve to files "
-                "served under this path. Values are the version's source data (#17).",
+                "served under this path. Values are the version's source data with the "
+                "overrides saved when the version was generated.",
     responses={"200": {"description": "The report page",
                         "content": {"text/html": {"schema": {"type": "string"}}}}},
 )

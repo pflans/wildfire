@@ -1,7 +1,7 @@
 """The shared render path (D6): a report version -> template context -> standalone HTML bundle.
 
-Flask-free; never imports `app`. Values are the version's source snapshot: overrides are not
-applied (#17).
+Flask-free; never imports `app`. Values are the version's source snapshot with the version's
+override snapshot applied (#89).
 """
 import json
 import os
@@ -13,6 +13,7 @@ import jinja2
 import db
 import mapping
 import report_builder
+import report_fields
 
 TEMPLATE_NAME = "index.html"
 _ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -162,10 +163,11 @@ def version_bundle(db_path, storage_root, report_id, version):
     else:
         attrs = json.loads(features[0]["attributes"]) if features else {}
     lat = features[0]["lat"] if features else None
-
-    context = build_context(
-        attrs, version_report_view(row), db.get_effective_profile(db_path, report_id), lat
+    attrs, report = report_fields.apply(
+        json.loads(row["overrides_json"] or "{}"), attrs, version_report_view(row)
     )
+
+    context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat)
     return Bundle(html=render_html(context), files=version_files(storage_root, row))
 
 

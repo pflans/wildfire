@@ -162,3 +162,30 @@ def test_source_value_missing_version_or_attrs_is_none():
 ])
 def test_constraints_come_from_the_validators(name, expected):
     assert report_fields.constraints(report_fields.FIELDS[name]) == expected
+
+
+# --- apply (#89) -------------------------------------------------------------------------------
+
+def test_apply_puts_each_override_where_its_origin_says():
+    attrs, report = {"risk_rate": "Low", "score_z1": 1}, {"parcel_acres": 0.5, "in_wui_zone": 1}
+    overrides = {"risk_rate": "High", "score_z1": 9, "parcel_acres": 2.0, "in_wui_zone": False,
+                 "notes": "internal", "retired_field": 1}
+
+    new_attrs, new_report = report_fields.apply(overrides, attrs, report)
+
+    assert new_attrs == {"risk_rate": "High", "score_z1": 9}
+    assert new_report == {"parcel_acres": 2.0, "in_wui_zone": False}
+    # Copies: the inputs are unchanged.
+    assert attrs == {"risk_rate": "Low", "score_z1": 1}
+    assert report == {"parcel_acres": 0.5, "in_wui_zone": 1}
+
+
+@pytest.mark.parametrize("attrs", [{}, None])
+def test_apply_leaves_a_missing_record_and_report_alone(attrs):
+    assert report_fields.apply({"risk_rate": "High", "parcel_acres": 2.0}, attrs) == (attrs, None)
+
+
+def test_apply_without_overrides_returns_equal_copies():
+    attrs, report = {"risk_rate": "Low"}, {"parcel_acres": 0.5}
+    assert report_fields.apply(None, attrs, report) == (attrs, report)
+    assert report_fields.apply({}, attrs, report) == (attrs, report)

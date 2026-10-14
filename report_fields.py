@@ -1,6 +1,6 @@
 """Registry of report fields that can be overridden.
 
-Top level (no Flask import) so the renderer (#17) can use it too. `origin` says where the
+Top level (no Flask import) so the renderer and the summary sheet can use it too. `origin` says where the
 source value comes from: a `report_versions` column ("version"), the ArcGIS attribute
 snapshot ("attributes"), or nowhere ("annotation", internal notes with no source value).
 Override field names are the bare registry names; version columns and attribute names
@@ -108,6 +108,28 @@ def source_value(spec, version_row, attrs):
     if spec.origin == "attributes":
         return None if attrs is None else attrs.get(spec.name)
     return None
+
+
+def apply(overrides, attrs, report=None):
+    """A version's override snapshot applied to its source values (#89).
+
+    Returns copies of (attrs, report): "attributes" fields replace values in attrs, "version"
+    fields in report (a report_render.version_report_view dict). Annotation fields and names
+    no longer in the registry are skipped. Empty attrs (no property record) and a None report
+    stay as they are. Values derived from these (total score, score breakdown, recommendations)
+    are recomputed by the renderer from the result.
+    """
+    attrs = dict(attrs) if attrs else attrs
+    report = dict(report) if report is not None else None
+    for name, value in (overrides or {}).items():
+        spec = FIELDS.get(name)
+        if spec is None:
+            continue
+        if spec.origin == "attributes" and attrs:
+            attrs[name] = value
+        elif spec.origin == "version" and report is not None:
+            report[name] = value
+    return attrs, report
 
 
 def constraints(spec):

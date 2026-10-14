@@ -255,9 +255,16 @@ def _report_versions(conn):
     conn.execute("ALTER TABLE property_reports RENAME TO property_reports_legacy")
 
 
+def _version_overrides(conn):
+    # The report's overrides when the version was generated, as a JSON object of field to value
+    # (#89). NULL for older versions and for versions generated without overrides.
+    conn.execute("ALTER TABLE report_versions ADD COLUMN overrides_json TEXT NULL")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
+    (3, "version_overrides", _version_overrides),
 ]
 
 

@@ -378,3 +378,29 @@ def test_export_pdf_with_real_chromium(client, path, root):
     assert resp.status_code == 200
     assert resp.data.startswith(b"%PDF")
     assert int(max(re.findall(rb"/Count (\d+)", resp.data), key=int)) > 1
+
+
+# --- overrides (#89) ---------------------------------------------------------------------------
+
+def test_edits_show_in_preview_and_exports_after_regeneration(client, path, root, fake_pdf,
+                                                               monkeypatch):
+    fake_services(monkeypatch)
+    report_id, _ = add_version(path, root, 7, attrs=FIXTURE_ATTRS)
+    resp = client.patch(f"{REPORTS}/{report_id}", json={"overrides": {
+        "risk_rate": "High", "comments": "E2E-OVERRIDE-MARKER", "score_z2": 20}})
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    resp = client.post(f"{REPORTS}/{report_id}/regenerate")
+    assert resp.status_code == 202
+    assert run(path, root) == resp.get_json()["id"]
+
+    preview = client.get(f"{REPORTS}/{report_id}/versions/2/preview/").get_data(as_text=True)
+    zipped = unzip(client.get(f"{REPORTS}/{report_id}/export")).read(
+        f"report-{report_id}-v2/index.html").decode()
+    assert client.get(f"{REPORTS}/{report_id}/export?format=pdf").status_code == 200
+    for html in (preview, zipped, fake_pdf[-1]["html"]):
+        # 5 + 20 + 3 + 2 + 2: the total follows the edited score.
+        assert "HAZARD RATING: 32<br>(High)" in html
+        assert "E2E-OVERRIDE-MARKER" in html
+    # Version 1 predates the edits.
+    v1 = client.get(f"{REPORTS}/{report_id}/versions/1/preview/").get_data(as_text=True)
+    assert "E2E-OVERRIDE-MARKER" not in v1 and "(Moderate)" in v1
