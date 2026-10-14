@@ -53,6 +53,11 @@ class ReportSummarySchema(ma.Schema):
         allow_none=True,
         metadata={"description": "Error of the latest failed job; set only while status is failed"},
     )
+    source_synced_at = ma.fields.String(allow_none=True, metadata={
+        "description": "When the property's ArcGIS record was last synced (null if it never was)"})
+    stale = ma.fields.Boolean(required=True, metadata={
+        "description": "The property's ArcGIS record changed after the latest version was "
+                       "generated; regenerate to include it"})
 
 
 class ReportVersionSummarySchema(ma.Schema):
@@ -111,8 +116,6 @@ class OverrideSchema(ma.Schema):
 
 class ReportDetailSchema(ReportSummarySchema):
     version_count = ma.fields.Integer(required=True)
-    source_synced_at = ma.fields.String(allow_none=True, metadata={
-        "description": "When the property's ArcGIS record was last synced (null if it never was)"})
     version = ma.fields.Nested(ReportVersionSchema, allow_none=True)
     fields = ma.fields.Dict(
         keys=ma.fields.String(), values=ma.fields.Nested(FieldValueSchema), required=True,
@@ -269,6 +272,12 @@ def _version_body(row):
     return body
 
 
+def _summary(row):
+    body = dict(row)
+    body["stale"] = bool(body["stale"])
+    return body
+
+
 def _source_attrs(feature, version_row):
     """Latest version's snapshot, else the live feature attributes, else {}."""
     if version_row is not None and version_row["source_attributes_json"]:
@@ -305,8 +314,7 @@ def _detail(report_id):
             **report_fields.constraints(spec),
         }
 
-    body = dict(summary)
-    body["source_synced_at"] = feature["synced_at"] if feature is not None else None
+    body = _summary(summary)
     body["risk_rate"] = effective_attrs.get("risk_rate")
     body["total_score"] = report_builder._total_score(effective_attrs)
     body["version"] = _version_body(version_row) if version_row is not None else None
@@ -351,7 +359,7 @@ def list_reports(args):
         generated_to=args.get("generated_to"), sort=sort, limit=args["per_page"],
         offset=offset(args),
     )
-    return page_envelope([dict(r) for r in rows], args, total)
+    return page_envelope([_summary(r) for r in rows], args, total)
 
 
 @blp.route("/counts")

@@ -533,6 +533,10 @@ export interface components {
             updated_at: string;
             /** @description Error of the latest failed job; set only while status is failed */
             last_error?: string | null;
+            /** @description When the property's ArcGIS record was last synced (null if it never was) */
+            source_synced_at?: string | null;
+            /** @description The property's ArcGIS record changed after the latest version was generated; regenerate to include it */
+            stale: boolean;
         };
         ReportSummaryPage: {
             data: components["schemas"]["ReportSummary"][];
@@ -627,9 +631,11 @@ export interface components {
             updated_at: string;
             /** @description Error of the latest failed job; set only while status is failed */
             last_error?: string | null;
-            version_count: number;
             /** @description When the property's ArcGIS record was last synced (null if it never was) */
             source_synced_at?: string | null;
+            /** @description The property's ArcGIS record changed after the latest version was generated; regenerate to include it */
+            stale: boolean;
+            version_count: number;
             version?: (Record<string, never> | null) | components["schemas"]["ReportVersion"];
             /** @description Every editable field by name, in display order */
             fields: {

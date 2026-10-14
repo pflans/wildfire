@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatDateTime } from "../../lib/format";
 import { jsonResponse, renderApp } from "../../test/render";
 
 type Json = Record<string, unknown>;
@@ -23,6 +24,8 @@ function report(id: number, extra: Json = {}): Json {
     created_at: "2026-10-01T00:00:00+00:00",
     updated_at: "2026-10-09T14:41:00+00:00",
     last_error: null,
+    source_synced_at: "2026-10-01T00:00:00+00:00",
+    stale: false,
     ...extra,
   };
 }
@@ -145,6 +148,24 @@ describe("reports list", () => {
     const row = (await screen.findByRole("link", { name: "1 Aspen Rd" })).closest("tr")!;
     expect(within(row).getByText("Failed")).toHaveClass("badge", "failed");
     expect(within(row).getByText("Street View: quota exceeded.")).toBeInTheDocument();
+  });
+
+  it("marks ready reports whose source changed as stale", async () => {
+    mockApi(
+      defaults([
+        report(1, { stale: true, source_synced_at: "2026-10-10T15:58:00+00:00" }),
+        report(2, { stale: true, status: "failed" }),
+      ]),
+    );
+    renderApp("/reports");
+    const row = (await screen.findByRole("link", { name: "1 Aspen Rd" })).closest("tr")!;
+    expect(within(row).getByText("Stale")).toHaveClass("badge", "stale");
+    expect(row).toHaveTextContent(
+      `Ready · source changed ${formatDateTime("2026-10-10T15:58:00+00:00")}`,
+    );
+    const failed = screen.getByRole("link", { name: "2 Aspen Rd" }).closest("tr")!;
+    expect(within(failed).getByText("Failed")).toHaveClass("badge", "failed");
+    expect(within(failed).queryByText("Stale")).toBeNull();
   });
 
   it("requests exactly the URL's parameters", async () => {
