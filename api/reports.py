@@ -205,6 +205,30 @@ class _VersionListArgsSchema(ListArgsSchema):
     )
 
 
+class _VersionDiffArgsSchema(ma.Schema):
+    from_version = ma.fields.Integer(required=True, data_key="from",
+                                     metadata={"description": "The older version"})
+    to_version = ma.fields.Integer(required=True, data_key="to",
+                                   metadata={"description": "The newer version"})
+
+
+class FieldChangeSchema(ma.Schema):
+    field = ma.fields.String(required=True, metadata={
+        "description": "Registry field name, or total_score"})
+    label = ma.fields.String(required=True)
+    kind = ma.fields.String(required=True)
+    before = ma.fields.Raw(allow_none=True)
+    after = ma.fields.Raw(allow_none=True)
+
+
+class VersionDiffSchema(ma.Schema):
+    from_version = ma.fields.Integer(required=True, data_key="from")
+    to_version = ma.fields.Integer(required=True, data_key="to")
+    changes = ma.fields.List(ma.fields.Nested(FieldChangeSchema), required=True, metadata={
+        "description": "Every field and score that differs, in display order, then the total "
+                       "score"})
+
+
 class _AuditListArgsSchema(ListArgsSchema):
     sort = ma.fields.String(
         load_default=None,
@@ -465,6 +489,50 @@ def get_report_version(report_id, version):
     if row is None:
         abort(404, f"Report {report_id} has no version {version}.")
     return _version_body(row)
+
+
+def _rendered_values(row, feature):
+    """The version's field values and total score, as its report page shows them."""
+    attrs = _source_attrs(feature, row)
+    values = report_fields.version_values(row, attrs)
+    effective = dict(attrs)
+    effective.update({n: values[n] for n, s in report_fields.FIELDS.items()
+                      if s.origin == "attributes"})
+    values["total_score"] = report_builder._total_score(effective)
+    return values
+
+
+@blp.route("/<int:report_id>/versions/diff")
+@blp.doc(operationId="diffReportVersions",
+         description="The fields and scores that differ between two versions, with each "
+                     "version's override snapshot applied (as its report page shows them).")
+@blp.arguments(_VersionDiffArgsSchema, location="query")
+@blp.response(200, VersionDiffSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def diff_report_versions(args, report_id):
+    path = database()
+    summary = db.get_report_summary(path, report_id)
+    if summary is None:
+        not_found("Report", report_id)
+    features = db.list_features(path, summary["objectid"])
+    feature = features[0] if features else None
+    values = []
+    for version in (args["from_version"], args["to_version"]):
+        row = db.get_version(path, report_id, version)
+        if row is None:
+            abort(404, f"Report {report_id} has no version {version}.")
+        values.append(_rendered_values(row, feature))
+    before, after = values
+    specs = [(n, s.label, s.kind) for n, s in report_fields.FIELDS.items()]
+    specs.append(("total_score", "Total score", "number"))
+    return {
+        "from_version": args["from_version"], "to_version": args["to_version"],
+        "changes": [
+            {"field": name, "label": label, "kind": kind,
+             "before": before[name], "after": after[name]}
+            for name, label, kind in specs if before[name] != after[name]
+        ],
+    }
 
 
 @blp.route("/<int:report_id>/audit-events")

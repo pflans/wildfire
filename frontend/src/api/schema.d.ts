@@ -161,6 +161,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/versions/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        /** @description The fields and scores that differ between two versions, with each version's override snapshot applied (as its report page shows them). */
+        get: operations["diffReportVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{report_id}/audit-events": {
         parameters: {
             query?: never;
@@ -657,6 +676,20 @@ export interface components {
         ReportVersionSummaryPage: {
             data: components["schemas"]["ReportVersionSummary"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        FieldChange: {
+            /** @description Registry field name, or total_score */
+            field: string;
+            label: string;
+            kind: string;
+            before?: unknown;
+            after?: unknown;
+        };
+        VersionDiff: {
+            from: number;
+            to: number;
+            /** @description Every field and score that differs, in display order, then the total score */
+            changes: components["schemas"]["FieldChange"][];
         };
         AuditEvent: {
             id: number;
@@ -1243,6 +1276,36 @@ export interface operations {
                 };
             };
             404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    diffReportVersions: {
+        parameters: {
+            query: {
+                /** @description The older version */
+                from: number;
+                /** @description The newer version */
+                to: number;
+            };
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDiff"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

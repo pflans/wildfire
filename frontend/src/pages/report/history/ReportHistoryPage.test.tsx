@@ -69,9 +69,13 @@ const VERSIONS = [
   },
 ];
 
+/** The (from, to) of every diff request. */
+const diffs: [number, number][] = [];
+
 /** Fake the API; audit events come back one page per call from `pages`. */
 function mockApi(pages: { data: AuditEvent[]; total: number }[] = [{ data: EVENTS, total: 5 }]) {
   const eventPages: string[] = [];
+  diffs.length = 0;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = new URL((input as Request).url);
     if (url.pathname === "/api/v1/reports/4") return jsonResponse(report);
@@ -86,6 +90,23 @@ function mockApi(pages: { data: AuditEvent[]; total: number }[] = [{ data: EVENT
       eventPages.push(url.search);
       const { data, total } = pages[eventPages.length - 1]!;
       return jsonResponse({ data, meta: { page, per_page: 100, total, total_pages: 2 } });
+    }
+    if (url.pathname === "/api/v1/reports/4/versions/diff") {
+      const from = Number(url.searchParams.get("from"));
+      const to = Number(url.searchParams.get("to"));
+      diffs.push([from, to]);
+      const changes = [
+        {
+          field: "parcel_acres",
+          label: "Parcel size (acres)",
+          kind: "number",
+          before: 0.5,
+          after: 0.61,
+        },
+        { field: "notes", label: "Internal notes", kind: "text", before: null, after: "checked" },
+        { field: "total_score", label: "Total score", kind: "number", before: 1250, after: 18 },
+      ];
+      return jsonResponse({ from, to, changes: from === to ? [] : changes });
     }
     return jsonResponse({ error: { code: "not_found", message: "Report 4 not found." } }, 404);
   });
@@ -119,7 +140,7 @@ describe("ReportHistoryPage", () => {
     mockApi();
     renderApp("/reports/4/history");
 
-    const table = await screen.findByRole("table");
+    const table = await screen.findByRole("table", { name: "Versions" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent))).toEqual([
       ["Version 3", formatDateTime(VERSIONS[0]!.generated_at), "P. Murray", "Current"],
@@ -134,6 +155,35 @@ describe("ReportHistoryPage", () => {
       "href",
       "/reports/4?version=2",
     );
+  });
+
+  it("compares two versions, newest two first", async () => {
+    mockApi();
+    renderApp("/reports/4/history");
+
+    const table = await screen.findByRole("table", {
+      name: "Changes from version 2 to version 3",
+    });
+    const cells = (t: HTMLElement) =>
+      within(t)
+        .getAllByRole("row")
+        .map((r) => [...r.querySelectorAll("th, td")].map((c) => c.textContent));
+    expect(cells(table)).toEqual([
+      ["Field", "Version 2", "Version 3"],
+      ["Parcel size (acres)", "0.5", "0.61"],
+      ["Internal notes", "none", "checked"],
+      ["Total score", "1,250", "18"],
+    ]);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "From" }), "Version 1");
+    await screen.findByRole("table", { name: "Changes from version 1 to version 3" });
+    expect(diffs).toEqual([
+      [2, 3],
+      [1, 3],
+    ]);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "To" }), "Version 1");
+    expect(await screen.findByText("Pick two different versions.")).toBeInTheDocument();
   });
 
   it("filters by kind of event", async () => {
