@@ -6,6 +6,7 @@ snapshot ("attributes"), or nowhere ("annotation", internal notes with no source
 Override field names are the bare registry names; version columns and attribute names
 never collide.
 """
+import json
 from dataclasses import dataclass
 
 import marshmallow as ma
@@ -108,6 +109,16 @@ def source_value(spec, version_row, attrs):
     if spec.origin == "attributes":
         return None if attrs is None else attrs.get(spec.name)
     return None
+
+
+def version_values(version_row, attrs):
+    """Every registry field's value as the version renders it: its override snapshot, else the
+    source value from the version row and `attrs` (its source snapshot)."""
+    overrides = json.loads(version_row["overrides_json"] or "{}")
+    return {
+        name: overrides[name] if name in overrides else source_value(spec, version_row, attrs)
+        for name, spec in FIELDS.items()
+    }
 
 
 def apply(overrides, attrs, report=None):

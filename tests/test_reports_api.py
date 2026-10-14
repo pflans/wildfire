@@ -788,6 +788,39 @@ def test_versions_requested_by_is_who_queued_the_job(client, path):
     assert v2["requested_by"] == "bob@example.com"
 
 
+def test_version_diff_lists_changed_fields_and_scores_with_overrides_applied(client, path):
+    rid = make(path, 1, {"risk_rate": "Low", "score_z1": 5, "score_z2": 3}, parcel_acres=1.0)
+    db.set_override(path, rid, "score_z2", 9)
+    db.set_override(path, rid, "notes", "checked")
+    feature(path, 1, risk_rate="High", score_z1=5, score_z2=3)
+    save(path, 1, parcel_acres=2.0)
+
+    body = client.get(f"/api/v1/reports/{rid}/versions/diff?from=1&to=2").get_json()
+
+    assert body["from"] == 1 and body["to"] == 2
+    assert [(c["field"], c["before"], c["after"]) for c in body["changes"]] == [
+        ("parcel_acres", 1.0, 2.0),
+        ("risk_rate", "Low", "High"),
+        ("score_z2", 3, 9),
+        ("notes", None, "checked"),
+        ("total_score", 8, 14),
+    ]
+    assert body["changes"][0]["label"] == "Parcel size (acres)"
+    assert body["changes"][0]["kind"] == "number"
+    back = client.get(f"/api/v1/reports/{rid}/versions/diff?from=2&to=1").get_json()
+    assert back["changes"][-1] == {"field": "total_score", "label": "Total score",
+                                   "kind": "number", "before": 14, "after": 8}
+    same = client.get(f"/api/v1/reports/{rid}/versions/diff?from=2&to=2").get_json()
+    assert same["changes"] == []
+
+
+def test_version_diff_errors(client, path):
+    rid = make(path, 1)
+    error(client.get(f"/api/v1/reports/{rid}/versions/diff?from=1&to=7"), 404, "not_found")
+    error(client.get("/api/v1/reports/999/versions/diff?from=1&to=1"), 404, "not_found")
+    error(client.get(f"/api/v1/reports/{rid}/versions/diff?from=1"), 422, "validation_error")
+
+
 def test_versions_other_sort_is_422_and_missing_report_404(client, path):
     rid = make(path, 1)
     error(client.get(f"/api/v1/reports/{rid}/versions?sort=generated_at"), 422, "validation_error")

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../../api/client";
 import { errorMessage, formatDateTime } from "../../../lib/format";
 import { actorText } from "./events";
+import { VersionDiff } from "./VersionDiff";
 
 type Version = Schemas["ReportVersionSummary"];
 
@@ -66,7 +67,7 @@ export function VersionsCard({ id, current }: { id: number; current: number | nu
       )}
       {load.kind === "ok" && load.versions.length > 0 && (
         <>
-          <table className="tbl">
+          <table className="tbl" aria-labelledby="versions-title">
             <thead>
               <tr>
                 <th>Version</th>
@@ -105,6 +106,9 @@ export function VersionsCard({ id, current }: { id: number; current: number | nu
                 Showing the newest {load.versions.length} of {load.total} versions.
               </p>
             </div>
+          )}
+          {load.versions.length > 1 && (
+            <VersionDiff id={id} versions={load.versions.map((v) => v.version)} />
           )}
         </>
       )}

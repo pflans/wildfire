@@ -385,6 +385,25 @@ button.chip {
   width: 180px;
   height: 36px;
 }
+.diff-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s4);
+  border-top: 1px solid var(--line);
+  padding-top: var(--s4);
+}
+.diff-head h3 {
+  margin: 0 auto 8px 0;
+}
+.diff-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.diff-pick .input {
+  width: 140px;
+  height: 36px;
+}
 .history-more {
   display: flex;
   align-items: center;
