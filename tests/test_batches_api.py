@@ -118,6 +118,15 @@ def test_wrong_sign_objectids_for_profile_422(client, path):
     err(post_batch(client, name="B", profile="default", objectids=[-4]), 422)
 
 
+def test_profile_inferred_from_objectids(client, path):
+    default_features(path, 1)
+    seed_ec_features(path, [ha_feature(4, "1-1")])
+    assert post_batch(client, name="A", objectids=[-4]).get_json()["profile"] == "eagle_cove"
+    assert post_batch(client, name="B", objectids=[1]).get_json()["profile"] == "default"
+    e = err(post_batch(client, name="C", objectids=[1, -4]), 422)
+    assert e["details"]["objectids"] == [-4]
+
+
 def seed_risk_reports(path, root):
     ids = {}
     for oid, risk in [(1, "High"), (2, "Low"), (3, "High"), (4, "Moderate")]:

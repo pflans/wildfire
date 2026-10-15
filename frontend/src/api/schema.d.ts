@@ -840,11 +840,10 @@ export interface components {
         CreateBatch: {
             name: string;
             /**
-             * @description default (unless source is given) or eagle_cove
-             * @default null
-             * @enum {string|null}
+             * @description default or eagle_cove. Omitted: eagle_cove for a source or all-negative (Eagle Cove) objectids, else default
+             * @enum {string}
              */
-            profile: "default" | "eagle_cove" | null;
+            profile?: "default" | "eagle_cove";
             /** @description Properties with a synced feature; reports are created or attached */
             objectids?: number[];
             /** @description Select the reports GET /reports would list */

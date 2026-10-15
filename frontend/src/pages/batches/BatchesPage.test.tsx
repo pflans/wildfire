@@ -46,29 +46,17 @@ function mockApi(create: () => Response = () => jsonResponse(CREATED, 201)) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("New batch", () => {
-  it("imports the Eagle Cove layer and opens the new batch", async () => {
+  it("creates a batch from objectids without a profile and opens it", async () => {
     const posted = mockApi();
     const { router } = renderApp("/batches");
     await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
-
-    await waitFor(() => expect(router.state.location.pathname).toBe("/batches/7"));
-    expect(posted).toEqual([{ name: "Oct run", profile: "eagle_cove", source: "eagle_cove_ha" }]);
-  });
-
-  it("creates a batch from objectids with the chosen profile", async () => {
-    const posted = mockApi();
-    renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
-    await userEvent.type(screen.getByLabelText("Name"), "Oct run");
-    await userEvent.click(screen.getByLabelText("Choose properties by objectid"));
     await userEvent.type(screen.getByLabelText("Objectids"), "101, 102");
     await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
 
-    await waitFor(() =>
-      expect(posted).toEqual([{ name: "Oct run", profile: "default", objectids: [101, 102] }]),
-    );
+    await waitFor(() => expect(posted).toEqual([{ name: "Oct run", objectids: [101, 102] }]));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/batches/7"));
+    expect(screen.queryByLabelText("Profile")).not.toBeInTheDocument();
   });
 
   it("shows the API error and stays open", async () => {
@@ -78,6 +66,7 @@ describe("New batch", () => {
     renderApp("/batches");
     await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
+    await userEvent.type(screen.getByLabelText("Objectids"), "-1");
     await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Batch name already exists.");
@@ -89,7 +78,6 @@ describe("New batch", () => {
     renderApp("/batches");
     await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
-    await userEvent.click(screen.getByLabelText("Choose properties by objectid"));
     await userEvent.type(screen.getByLabelText("Objectids"), "101, abc");
     await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not an objectid: abc");

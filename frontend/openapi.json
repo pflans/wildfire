@@ -2894,14 +2894,11 @@
           },
           "profile": {
             "type": "string",
-            "default": null,
             "enum": [
               "default",
-              "eagle_cove",
-              null
+              "eagle_cove"
             ],
-            "description": "default (unless source is given) or eagle_cove",
-            "nullable": true
+            "description": "default or eagle_cove. Omitted: eagle_cove for a source or all-negative (Eagle Cove) objectids, else default"
           },
           "objectids": {
             "type": "array",

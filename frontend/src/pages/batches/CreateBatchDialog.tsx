@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api, unwrap, type Schemas } from "../../api/client";
+import { api, unwrap } from "../../api/client";
 import { errorMessage } from "../../lib/format";
-
-type Source = "eagle_cove" | "objectids";
-type Profile = NonNullable<Schemas["CreateBatch"]["profile"]>;
 
 interface Props {
   onClose: () => void;
@@ -21,13 +18,11 @@ function parseObjectids(text: string): number[] | string {
   return ids;
 }
 
-/** Create a batch from an Eagle Cove import or a list of objectids, then open it. */
+/** Create a batch from a list of objectids, then open it. The API infers the profile. */
 export function CreateBatchDialog({ onClose }: Props) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [source, setSource] = useState<Source>("eagle_cove");
   const [objectids, setObjectids] = useState("");
-  const [profile, setProfile] = useState<Profile>("default");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,21 +31,17 @@ export function CreateBatchDialog({ onClose }: Props) {
       setError("Enter a batch name.");
       return;
     }
-    let body: Schemas["CreateBatch"];
-    if (source === "eagle_cove") {
-      body = { name: name.trim(), profile: "eagle_cove", source: "eagle_cove_ha" };
-    } else {
-      const ids = parseObjectids(objectids);
-      if (typeof ids === "string") {
-        setError(ids);
-        return;
-      }
-      body = { name: name.trim(), profile, objectids: ids };
+    const ids = parseObjectids(objectids);
+    if (typeof ids === "string") {
+      setError(ids);
+      return;
     }
     setBusy(true);
     setError(null);
     try {
-      const batch = unwrap(await api.POST("/api/v1/batches", { body }));
+      const batch = unwrap(
+        await api.POST("/api/v1/batches", { body: { name: name.trim(), objectids: ids } }),
+      );
       navigate(`/batches/${batch.id}`);
     } catch (e) {
       setError(errorMessage(e));
@@ -88,63 +79,20 @@ export function CreateBatchDialog({ onClose }: Props) {
             />
           </div>
           <div>
-            <label className="check">
-              <input
-                type="radio"
-                name="batch-source"
-                checked={source === "eagle_cove"}
-                onChange={() => setSource("eagle_cove")}
-              />
-              Import the Eagle Cove HA layer
+            <label className="lbl" htmlFor="batch-objectids">
+              Objectids
             </label>
+            <textarea
+              id="batch-objectids"
+              className="input"
+              placeholder="101, 102, 103"
+              value={objectids}
+              onChange={(event) => setObjectids(event.target.value)}
+            />
             <p className="field-help">
-              Queues a sync job that adds every Eagle Cove property to the batch.
+              Properties must already be synced. Separate with commas or spaces.
             </p>
           </div>
-          <div>
-            <label className="check">
-              <input
-                type="radio"
-                name="batch-source"
-                checked={source === "objectids"}
-                onChange={() => setSource("objectids")}
-              />
-              Choose properties by objectid
-            </label>
-          </div>
-          {source === "objectids" && (
-            <>
-              <div>
-                <label className="lbl" htmlFor="batch-objectids">
-                  Objectids
-                </label>
-                <textarea
-                  id="batch-objectids"
-                  className="input"
-                  placeholder="101, 102, 103"
-                  value={objectids}
-                  onChange={(event) => setObjectids(event.target.value)}
-                />
-                <p className="field-help">
-                  Properties must already be synced. Separate with commas or spaces.
-                </p>
-              </div>
-              <div>
-                <label className="lbl" htmlFor="batch-profile">
-                  Profile
-                </label>
-                <select
-                  id="batch-profile"
-                  className="input"
-                  value={profile}
-                  onChange={(event) => setProfile(event.target.value as Profile)}
-                >
-                  <option value="default">Default</option>
-                  <option value="eagle_cove">Eagle Cove</option>
-                </select>
-              </div>
-            </>
-          )}
           {error && (
             <p className="field-error" role="alert">
               <span className="i xs i-error" aria-hidden="true"></span>

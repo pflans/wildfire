@@ -52,8 +52,9 @@ class BatchFilterSchema(ma.Schema):
 class CreateBatchSchema(ma.Schema):
     name = ma.fields.String(required=True, validate=ma.validate.Length(min=1, max=200))
     profile = ma.fields.String(
-        load_default=None, validate=ma.validate.OneOf(db.PROFILES),
-        metadata={"description": "default (unless source is given) or eagle_cove"},
+        validate=ma.validate.OneOf(db.PROFILES),
+        metadata={"description": "default or eagle_cove. Omitted: eagle_cove for a source or "
+                                 "all-negative (Eagle Cove) objectids, else default"},
     )
     objectids = ma.fields.List(
         ma.fields.Integer(), validate=ma.validate.Length(min=1, max=MAX_SELECTION),
@@ -216,10 +217,13 @@ def _resolve_filter(flt):
     "source with a non-eagle_cove profile)"))
 def create_batch(body):
     source = body.get("source")
-    profile = body["profile"]
+    profile = body.get("profile")
     if source:
         if profile not in (None, "eagle_cove"):
             abort(422, "source 'eagle_cove_ha' requires profile 'eagle_cove'.")
+        profile = "eagle_cove"
+    elif profile is None and "objectids" in body and all(
+            db.source_of(oid) == db.EAGLE_COVE_SOURCE for oid in body["objectids"]):
         profile = "eagle_cove"
     profile = profile or "default"
     kwargs = {}
