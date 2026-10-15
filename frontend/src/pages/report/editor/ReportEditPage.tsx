@@ -3,6 +3,7 @@ import { Link, useBlocker, useNavigate, useParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
 import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
+import { CoverPanel } from "./CoverPanel";
 import { FieldRow } from "./FieldRow";
 import { groupFields, isChange, parseField, type Field } from "./fields";
 
@@ -312,6 +313,15 @@ export function ReportEditPage() {
               and export show them after you regenerate the report.
             </div>
           </div>
+          <CoverPanel
+            report={load.report}
+            disabled={archived || busy}
+            onUpdated={(updated, text) => {
+              setLoad({ kind: "ok", report: updated });
+              setNotice(null);
+              setSnack({ text, regenerate: true });
+            }}
+          />
         </aside>
       </div>
 
