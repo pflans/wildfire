@@ -19,6 +19,15 @@ def get_access_token(client_id, client_secret):
     return data["access_token"]
 
 
+def fetch_layer_info(token, layer_url):
+    """The layer's metadata (name, type, geometryType, fields, ...)."""
+    response = requests.get(layer_url, params={"f": "json", "token": token})
+    data = response.json()
+    if "error" in data:
+        raise RuntimeError(f"Layer lookup failed: {data['error']}")
+    return data
+
+
 def fetch_all_features(token, layer_url, page_size=1000, max_records=None, where="1=1"):
     features = []
     object_id_field = None

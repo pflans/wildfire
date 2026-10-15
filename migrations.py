@@ -12,6 +12,7 @@ The connection passed in must have isolation_level=None (manual transactions).
 """
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 
@@ -39,6 +40,14 @@ _BASELINE_ADDED_COLUMNS = (
     ("site_slope_building_deg", "REAL"),
     ("site_slope_parcel_deg", "REAL"),
     ("locations_of_concern_json", "TEXT"),
+)
+
+
+# Same as config.EAGLE_COVE_HA_LAYER_URL (a test keeps them equal). Copied, not imported, so
+# migrations do not pull in config, which needs every API key set.
+EAGLE_COVE_HA_LAYER_URL = os.environ.get(
+    "EAGLE_COVE_HA_LAYER_URL",
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA/FeatureServer/3",
 )
 
 
@@ -274,11 +283,36 @@ def _cover_image(conn):
     conn.execute("ALTER TABLE report_versions ADD COLUMN cover_image_path TEXT NULL")
 
 
+def _source_layers(conn):
+    # The ArcGIS layers batches import from (#108). A layer's key namespaces its features'
+    # objectids (see db.layer_objectid). The Eagle Cove HA layer has key 0, which keeps its
+    # features' existing objectids, and every existing eagle_cove batch imports from it.
+    conn.execute(
+        """
+        CREATE TABLE source_layers (
+            key        INTEGER PRIMARY KEY,
+            url        TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO source_layers (key, url, created_at) VALUES (0, ?, ?)",
+        (EAGLE_COVE_HA_LAYER_URL.strip().rstrip("/"), _now()),
+    )
+    conn.execute(
+        "ALTER TABLE batches ADD COLUMN source_layer_key INTEGER NULL "
+        "REFERENCES source_layers(key)"
+    )
+    conn.execute("UPDATE batches SET source_layer_key = 0 WHERE profile = 'eagle_cove'")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
     (3, "version_overrides", _version_overrides),
     (4, "cover_image", _cover_image),
+    (5, "source_layers", _source_layers),
 ]
 
 

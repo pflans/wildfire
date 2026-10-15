@@ -1275,6 +1275,9 @@
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
           },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
           "409": {
             "$ref": "#/components/responses/CONFLICT"
           },
@@ -1314,7 +1317,7 @@
           "batches"
         ],
         "operationId": "createBatch",
-        "description": "Create a batch from objectids, from the /reports list filters, or by importing a source layer (source=eagle_cove_ha queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing."
+        "description": "Create a batch from objectids, from the /reports list filters, or by importing a source layer (source is the layer URL, or eagle_cove_ha for the configured Eagle Cove HA layer; queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing."
       },
       "get": {
         "parameters": [
@@ -1449,7 +1452,7 @@
           "batches"
         ],
         "operationId": "syncBatch",
-        "description": "Re-import the Eagle Cove HA layer into the batch (new features create draft reports; existing ones get updated attributes). Poll the job with getJob."
+        "description": "Re-import the batch's source layer (source_url) into the batch (new features create draft reports; existing ones get updated attributes). Poll the job with getJob."
       },
       "parameters": [
         {
@@ -2919,10 +2922,7 @@
           },
           "source": {
             "type": "string",
-            "enum": [
-              "eagle_cove_ha"
-            ],
-            "description": "Import a source layer into the new batch (queues a sync job)"
+            "description": "URL of an ArcGIS point feature layer with the Eagle Cove HA schema to import into the new batch (queues a sync job). eagle_cove_ha is the configured Eagle Cove HA layer"
           }
         },
         "required": [
@@ -2941,6 +2941,11 @@
           },
           "profile": {
             "type": "string"
+          },
+          "source_url": {
+            "type": "string",
+            "description": "URL of the layer the batch imports from (eagle_cove batches)",
+            "nullable": true
           },
           "created_at": {
             "type": "string"

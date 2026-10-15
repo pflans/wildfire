@@ -33,7 +33,7 @@ LEGACY_12 = [
 SHAPES = {"7col": LEGACY_7, "12col": LEGACY_12, "14col": LEGACY_14}
 ALL_TABLES = [
     "features", "property_reports_legacy", "batches", "reports", "report_versions",
-    "report_overrides", "audit_events", "jobs", "schema_migrations",
+    "report_overrides", "audit_events", "jobs", "schema_migrations", "source_layers",
 ]
 OBJECTIDS = [101, 202, 303]
 
@@ -122,7 +122,7 @@ def test_fresh_init_db_creates_all_tables_and_migration_rows(tmp_path):
     rows = _rows(path, "SELECT version, name FROM schema_migrations ORDER BY version")
     assert [tuple(r) for r in rows] == [
         (1, "baseline"), (2, "report_versions"), (3, "version_overrides"),
-        (4, "cover_image")]
+        (4, "cover_image"), (5, "source_layers")]
 
 
 def test_fresh_legacy_table_is_empty_with_the_14_columns(tmp_path):
@@ -298,7 +298,7 @@ def test_init_db_three_times_equals_once_on_fresh_db(tmp_path):
     path = str(tmp_path / "fresh.db")
     db.init_db(path)
     once = _snapshot(path)
-    assert len(once["schema_migrations"]) == 4
+    assert len(once["schema_migrations"]) == 5
 
     db.init_db(path)
     db.init_db(path)
@@ -364,7 +364,7 @@ def test_concurrent_init_db_on_fresh_file(tmp_path, round_):
     rows = _rows(path, "SELECT version, name FROM schema_migrations ORDER BY version")
     assert [tuple(r) for r in rows] == [
         (1, "baseline"), (2, "report_versions"), (3, "version_overrides"),
-        (4, "cover_image")]
+        (4, "cover_image"), (5, "source_layers")]
     assert "property_reports" not in _table_names(path)
 
 
@@ -377,7 +377,7 @@ def test_concurrent_init_db_on_legacy_file_with_data(tmp_path, round_):
 
     assert errors == []
     rows = _rows(path, "SELECT version FROM schema_migrations ORDER BY version")
-    assert [r[0] for r in rows] == [1, 2, 3, 4]
+    assert [r[0] for r in rows] == [1, 2, 3, 4, 5]
     assert _rows(path, "SELECT COUNT(*) FROM reports")[0][0] == len(expected)
     assert _rows(path, "SELECT COUNT(*) FROM report_versions")[0][0] == len(expected)
     assert _rows(path, "SELECT COUNT(*) FROM audit_events")[0][0] == len(expected)
@@ -429,13 +429,13 @@ def test_failing_migration_rolls_back_and_keeps_earlier_ones(tmp_path, monkeypat
         conn.execute("ALTER TABLE reports ADD COLUMN doomed_col TEXT")
         raise RuntimeError("migration exploded")
 
-    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (5, "boom", boom)])
+    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (6, "boom", boom)])
 
     with pytest.raises(RuntimeError, match="exploded"):
         db.init_db(path)
 
     rows = _rows(path, "SELECT version FROM schema_migrations ORDER BY version")
-    assert [r[0] for r in rows] == [1, 2, 3, 4]
+    assert [r[0] for r in rows] == [1, 2, 3, 4, 5]
     assert "doomed" not in _table_names(path)
     cols = {r["name"] for r in _rows(path, "PRAGMA table_info(reports)")}
     assert "doomed_col" not in cols
@@ -455,11 +455,11 @@ def test_failing_migration_leaves_no_row_even_if_it_fails_after_other_pending(tm
         conn.execute("CREATE TABLE doomed (x INTEGER)")
         raise ValueError("nope")
 
-    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (5, "boom", boom)])
+    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (6, "boom", boom)])
     with pytest.raises(ValueError):
         db.init_db(path)
 
-    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations")] == [1, 2, 3, 4]
+    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations")] == [1, 2, 3, 4, 5]
     assert "doomed" not in _table_names(path)
 
 
@@ -499,7 +499,7 @@ def test_database_newer_than_code_raises(tmp_path):
     with pytest.raises(Exception):
         db.init_db(path)
 
-    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2, 3, 4, 999]
+    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2, 3, 4, 5, 999]
 
 
 # --- jobs table ------------------------------------------------------------

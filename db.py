@@ -15,11 +15,15 @@ STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
 JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary")
 BATCH_JOB_TYPES = ("sync_batch_source", "batch_summary")
 
-# Q1(b): Eagle Cove HA features are stored under the negated layer OBJECTID so they can never
-# collide with the (always positive) default-layer OBJECTIDs. Nothing else may map between the
-# two namespaces; use these helpers.
+# Q1(b), #108: features of a source layer (an ArcGIS layer with the Eagle Cove HA schema, see
+# source_layers) are stored under -(layer key * LAYER_OID_SPAN + layer OBJECTID), so they never
+# collide with the (always positive) default-layer OBJECTIDs or with another layer's. The Eagle
+# Cove HA layer has key 0, so its features keep the negated layer OBJECTID. Nothing else may
+# map between the namespaces; use these helpers.
 DEFAULT_SOURCE = "default"
 EAGLE_COVE_SOURCE = "eagle_cove_ha"
+EAGLE_COVE_LAYER_KEY = 0
+LAYER_OID_SPAN = 2 ** 32
 # Audit actor of events the worker writes (the worker id stays on the job row).
 WORKER_ACTOR = "system:worker"
 
@@ -28,11 +32,28 @@ def source_of(objectid):
     return EAGLE_COVE_SOURCE if int(objectid) < 0 else DEFAULT_SOURCE
 
 
+def layer_objectid(layer_key, layer_oid):
+    """The features/reports objectid for OBJECTID layer_oid of source layer layer_key."""
+    if (isinstance(layer_oid, bool) or int(layer_oid) != layer_oid
+            or not 0 < int(layer_oid) < LAYER_OID_SPAN):
+        raise ValueError(
+            f"invalid layer OBJECTID {layer_oid!r}; expected a positive 32-bit integer"
+        )
+    return -(int(layer_key) * LAYER_OID_SPAN + int(layer_oid))
+
+
+def layer_key_of(objectid):
+    """The source layer key of a features/reports objectid, or None for the default layer."""
+    return -int(objectid) // LAYER_OID_SPAN if int(objectid) < 0 else None
+
+
 def eagle_cove_objectid(ha_oid):
     """The features/reports objectid for an Eagle Cove HA layer OBJECTID."""
-    if isinstance(ha_oid, bool) or int(ha_oid) <= 0 or int(ha_oid) != ha_oid:
-        raise ValueError(f"invalid Eagle Cove OBJECTID {ha_oid!r}; expected a positive integer")
-    return -int(ha_oid)
+    return layer_objectid(EAGLE_COVE_LAYER_KEY, ha_oid)
+
+
+def normalize_layer_url(url):
+    return url.strip().rstrip("/")
 
 
 class NotFoundError(ValueError):
@@ -246,17 +267,47 @@ def _check_profile(profile):
         raise ValueError(f"unknown profile {profile!r}; expected one of {PROFILES}")
 
 
-def create_batch(db_path, name, profile="default", actor=None):
-    _check_profile(profile)
-    with _write_txn(db_path) as conn:
-        cur = conn.execute(
-            "INSERT INTO batches (name, profile, created_at) VALUES (?, ?, ?)",
-            (name, profile, _now()),
-        )
-        batch_id = cur.lastrowid
-        _audit(conn, "batch.created", "batch", batch_id, batch_id=batch_id,
-               details={"name": name, "profile": profile}, actor=actor)
+def _insert_batch(conn, name, profile, layer_key, actor):
+    cur = conn.execute(
+        "INSERT INTO batches (name, profile, source_layer_key, created_at) VALUES (?, ?, ?, ?)",
+        (name, profile, layer_key, _now()),
+    )
+    batch_id = cur.lastrowid
+    _audit(conn, "batch.created", "batch", batch_id, batch_id=batch_id,
+           details={"name": name, "profile": profile}, actor=actor)
     return batch_id
+
+
+def create_batch(db_path, name, profile="default", actor=None):
+    """Create an empty batch. An eagle_cove batch imports from the Eagle Cove HA layer."""
+    _check_profile(profile)
+    layer_key = EAGLE_COVE_LAYER_KEY if profile == "eagle_cove" else None
+    with _write_txn(db_path) as conn:
+        return _insert_batch(conn, name, profile, layer_key, actor)
+
+
+def _source_layer_key(conn, url):
+    """The key of the source layer at url, adding the layer if it is new."""
+    url = normalize_layer_url(url)
+    row = conn.execute("SELECT key FROM source_layers WHERE url = ?", (url,)).fetchone()
+    if row is not None:
+        return row["key"]
+    return conn.execute(
+        "INSERT INTO source_layers (url, created_at) VALUES (?, ?)", (url, _now())
+    ).lastrowid
+
+
+def get_batch_source_layer(db_path, batch_id):
+    """(key, url) of the layer the batch imports from, or None. Raises NotFoundError."""
+    conn = get_connection(db_path)
+    try:
+        batch = _require_batch(conn, batch_id)
+        row = conn.execute(
+            "SELECT key, url FROM source_layers WHERE key = ?", (batch["source_layer_key"],)
+        ).fetchone()
+    finally:
+        conn.close()
+    return None if row is None else (row["key"], row["url"])
 
 
 def _create_report(conn, objectid, batch_id=None, profile=None, actor=None):
@@ -1334,6 +1385,8 @@ def _enqueue_batch_job(conn, batch, type, payload, actor):
     if active is not None:
         raise ActiveJobError(f"Batch {batch_id} already has an active job ({active['id']}).", active)
     if type == "sync_batch_source":
+        if batch["source_layer_key"] is None:
+            raise ConflictError(f"Batch {batch_id} has no source layer to sync.")
         busy = conn.execute(
             "SELECT 1 FROM jobs WHERE batch_id = ? AND report_id IS NOT NULL "
             "AND status IN ('queued','running') LIMIT 1", (batch_id,),
@@ -1369,7 +1422,8 @@ def enqueue_batch_job(db_path, batch_id, type, payload, actor=None):
 
 
 def _resolve_selection(conn, objectids, report_ids, profile):
-    """Resolve to (objectid, existing report row or None) pairs, validating sign vs profile."""
+    """Resolve to (objectid, existing report row or None) pairs, validating sign vs profile and
+    that an eagle_cove selection comes from one source layer."""
     pairs = []
     if objectids is not None:
         ids = list(dict.fromkeys(objectids))
@@ -1405,6 +1459,14 @@ def _resolve_selection(conn, objectids, report_ids, profile):
         raise SelectionError(
             f"A {profile!r} batch can only hold {wanted!r} properties.", {"objectids": wrong}
         )
+    if profile == "eagle_cove" and pairs:
+        first = layer_key_of(pairs[0][0])
+        other = [oid for oid, _ in pairs if layer_key_of(oid) != first]
+        if other:
+            raise SelectionError(
+                "An 'eagle_cove' batch can only hold properties of one source layer.",
+                {"objectids": other},
+            )
     return pairs
 
 
@@ -1413,8 +1475,10 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
     """Create a batch and populate it in one transaction. Returns (batch_id, job_row or None).
 
     Exactly one of `objectids` (properties with a synced feature; reports are created or
-    attached), `report_ids` (existing reports) or `source` (EAGLE_COVE_SOURCE; the batch starts
-    empty and a sync_batch_source job is queued) is required.
+    attached), `report_ids` (existing reports) or `source` (the URL of an Eagle Cove-schema
+    layer, or EAGLE_COVE_SOURCE for the Eagle Cove HA layer; the batch starts empty and a sync_batch_source job is queued) is required. An
+    eagle_cove batch imports from the layer of its properties, else from the Eagle Cove HA
+    layer.
 
     Raises SelectionError (unknown or wrong-source ids), BatchConflictError (a report is
     archived or already in another batch; `.report_ids`), ConflictError (duplicate name).
@@ -1422,12 +1486,19 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
     _check_profile(profile)
     if sum(x is not None for x in (objectids, report_ids, source)) != 1:
         raise ValueError("exactly one of objectids, report_ids, source is required")
-    if source is not None and (source != EAGLE_COVE_SOURCE or profile != "eagle_cove"):
+    if source is not None and profile != "eagle_cove":
         raise ValueError(f"source {source!r} needs profile 'eagle_cove'")
     with _write_txn(db_path) as conn:
         pairs = []
-        if source is None:
+        layer_key = EAGLE_COVE_LAYER_KEY if profile == "eagle_cove" else None
+        if source == EAGLE_COVE_SOURCE:
+            layer_key = EAGLE_COVE_LAYER_KEY
+        elif source is not None:
+            layer_key = _source_layer_key(conn, source)
+        else:
             pairs = _resolve_selection(conn, objectids, report_ids, profile)
+            if profile == "eagle_cove" and pairs:
+                layer_key = layer_key_of(pairs[0][0])
             archived = [r["id"] for _, r in pairs if r is not None and r["status"] == "archived"]
             elsewhere = [r["id"] for _, r in pairs
                          if r is not None and r["batch_id"] is not None
@@ -1437,21 +1508,12 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
             if elsewhere:
                 raise BatchConflictError("Some reports already belong to another batch.", elsewhere)
         try:
-            cur = conn.execute(
-                "INSERT INTO batches (name, profile, created_at) VALUES (?, ?, ?)",
-                (name, profile, _now()),
-            )
+            batch_id = _insert_batch(conn, name, profile, layer_key, actor)
         except sqlite3.IntegrityError:
             raise ConflictError(f"A batch named {name!r} already exists.")
-        batch_id = cur.lastrowid
-        _audit(conn, "batch.created", "batch", batch_id, batch_id=batch_id,
-               details={"name": name, "profile": profile}, actor=actor)
-        job = None
         if source is not None:
             batch = _require_batch(conn, batch_id)
-            job = _enqueue_batch_job(
-                conn, batch, "sync_batch_source", {"source": source, "where": "1=1"}, actor
-            )
+            job = _enqueue_batch_job(conn, batch, "sync_batch_source", {"where": "1=1"}, actor)
             return batch_id, job
         created, attached = [], []
         for oid, row in pairs:
@@ -1499,16 +1561,19 @@ def complete_batch_job(db_path, job_id, worker_id, result, finalize_storage=None
 
 def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field, synced_at,
                         actor=None):
-    """Import Eagle Cove HA features into a batch and mark the sync job succeeded.
+    """Import features of the batch's source layer into it and mark the sync job succeeded.
 
-    Each feature with layer OBJECTID n is stored as features.objectid = -n and gets a draft
-    report in the batch unless one exists. Reports of other batches are left alone (listed in
+    Each feature with layer OBJECTID n is stored as features.objectid = layer_objectid(key, n)
+    and gets a draft report in the batch unless one exists. Reports of other batches are left alone (listed in
     `conflicts`; their feature is not touched either). Returns the job result dict.
     """
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
         if job["batch_id"] != batch_id or job["report_id"] is not None:
             raise ValueError(f"Job {job_id} is not the sync job of batch {batch_id}.")
+        layer_key = _require_batch(conn, batch_id)["source_layer_key"]
+        if layer_key is None:
+            raise ConflictError(f"Batch {batch_id} has no source layer to sync.")
         created = updated = 0
         conflicts, skipped, seen, building_ids = [], [], set(), []
         for feature in features:
@@ -1518,7 +1583,10 @@ def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field
             if isinstance(ha_oid, bool) or not isinstance(ha_oid, int) or ha_oid <= 0:
                 skipped.append({"reason": "no objectid", "building_id": building_id})
                 continue
-            objectid = eagle_cove_objectid(ha_oid)
+            if ha_oid >= LAYER_OID_SPAN:
+                skipped.append({"reason": "objectid out of range", "building_id": building_id})
+                continue
+            objectid = layer_objectid(layer_key, ha_oid)
             seen.add(objectid)
             if building_id:
                 building_ids.append(building_id)
@@ -1553,7 +1621,7 @@ def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field
             r["objectid"] for r in conn.execute(
                 "SELECT objectid FROM reports WHERE batch_id = ? AND objectid < 0 "
                 "AND status != 'archived' ORDER BY objectid DESC", (batch_id,))
-            if r["objectid"] not in seen
+            if layer_key_of(r["objectid"]) == layer_key and r["objectid"] not in seen
         ]
         counts = {}
         for b in building_ids:
@@ -1602,11 +1670,17 @@ def _latest_summary_result(conn, batch_id):
     return _job_result(summary_job) if summary_job else None
 
 
+def _source_layer_url(conn, layer_key):
+    row = conn.execute("SELECT url FROM source_layers WHERE key = ?", (layer_key,)).fetchone()
+    return None if row is None else row["url"]
+
+
 def _batch_view(conn, batch):
     counts = _status_counts(conn, batch["id"])
     summary_url = (_latest_summary_result(conn, batch["id"]) or {}).get("url")
     return {
         "id": batch["id"], "name": batch["name"], "profile": batch["profile"],
+        "source_url": _source_layer_url(conn, batch["source_layer_key"]),
         "created_at": batch["created_at"],
         "report_count": sum(v for k, v in counts.items() if k != "archived"),
         "counts": counts, "active_job": _active_batch_job(conn, batch["id"]),

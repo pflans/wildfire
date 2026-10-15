@@ -140,7 +140,7 @@ def test_create_with_source_makes_empty_batch_and_sync_job(path):
         path, "ec", "eagle_cove", source=db.EAGLE_COVE_SOURCE)
     assert job["type"] == "sync_batch_source" and job["status"] == "queued"
     assert job["report_id"] is None and job["batch_id"] == batch_id
-    assert json.loads(job["payload_json"]) == {"source": "eagle_cove_ha", "where": "1=1"}
+    assert json.loads(job["payload_json"]) == {"where": "1=1"}
     assert sql(path, "SELECT COUNT(*) FROM reports")[0][0] == 0
     assert len(batch_events(path, batch_id, "job.enqueued")) == 1
 
