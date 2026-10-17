@@ -49,11 +49,15 @@ def _center(geometries):
     return (min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2
 
 
-def build_static_map_params(parcel_geometry, building_geometry=None):
-    geometries = [parcel_geometry] + ([building_geometry] if building_geometry else [])
-    center_lon, center_lat = _center(geometries)
+def build_static_map_params(parcel_geometry, building_geometry=None, point=None):
+    """Static map request centered on the parcel and building. With neither (a property
+    with no parcel or footprint, #139) it centers on point=(lon, lat)."""
+    geometries = [g for g in (parcel_geometry, building_geometry) if g]
+    center_lon, center_lat = _center(geometries) if geometries else point
 
-    paths = [_polygon_path_param(parcel_geometry, PARCEL_STYLE)]
+    paths = []
+    if parcel_geometry:
+        paths.append(_polygon_path_param(parcel_geometry, PARCEL_STYLE))
     if building_geometry:
         paths.append(_polygon_path_param(building_geometry, WHITE_BUILDING_STYLE))
 
@@ -108,9 +112,9 @@ def _frame_bounds(center_lon, center_lat, zoom, size=DEFAULT_SIZE):
     return left, bottom, right, top
 
 
-def static_map_bbox(parcel_geometry, building_geometry=None):
+def static_map_bbox(parcel_geometry, building_geometry=None, point=None):
     """(left, right, bottom, top) in degrees covered by the image fetch_static_map_image returns."""
-    _, params = build_static_map_params(parcel_geometry, building_geometry)
+    _, params = build_static_map_params(parcel_geometry, building_geometry, point)
     center_lon, center_lat = (float(v) for v in params["center"].split(","))
     left, bottom, right, top = _frame_bounds(center_lon, center_lat, params["zoom"])
     return left, right, bottom, top
@@ -138,7 +142,7 @@ def draw_reference_overlays(
     image_bytes, center_lon, center_lat, zoom, parcel_geometry,
     surrounding_parcel_geometries=(), locations_of_concern=(),
 ):
-    """Draw surrounding parcel outlines, the subject parcel outline, and the numbered
+    """Draw surrounding parcel outlines, the subject parcel outline (if any), and the numbered
     concern polygons and markers onto a static map PNG."""
     image = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
     size = image.size[0]
@@ -150,7 +154,7 @@ def draw_reference_overlays(
         for ring in _polygon_rings(geometry_dict):
             draw.line([to_px(lon, lat) for lon, lat in ring], fill=SURROUNDING_PARCEL_RGB + (255,), width=2)
     # Redrawn over the surrounding parcels so shared edges stay parcel-blue.
-    for ring in _polygon_rings(parcel_geometry):
+    for ring in _polygon_rings(parcel_geometry) if parcel_geometry else []:
         draw.line([to_px(lon, lat) for lon, lat in ring], fill=PARCEL_RGB + (255,), width=3)
     polygons = [loc for loc in locations_of_concern if loc["kind"] == "polygon"]
     for location in polygons:
@@ -199,9 +203,9 @@ def scale_bar(center_lat, zoom=DEFAULT_ZOOM, size_px=DEFAULT_SIZE):
 
 def fetch_static_map_image(
     parcel_geometry, building_geometry, api_key,
-    surrounding_parcel_geometries=(), locations_of_concern=(),
+    surrounding_parcel_geometries=(), locations_of_concern=(), point=None,
 ):
-    url, params = build_static_map_params(parcel_geometry, building_geometry)
+    url, params = build_static_map_params(parcel_geometry, building_geometry, point)
     response = requests.get(url, params=params, headers={"subscription-key": api_key})
     content_type = response.headers.get("Content-Type", "")
     if not content_type.startswith("image/"):

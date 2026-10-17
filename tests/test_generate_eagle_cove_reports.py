@@ -143,17 +143,19 @@ def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_re
     mock_geometry.find_containing_feature.return_value = None
     mock_geometry.find_nearest_feature.return_value = None
     mock_geometry.find_nearest_feature_within.return_value = None
-    mock_report_builder.compute_report.return_value = {
+    mock_report_builder.compute_report.side_effect = [RuntimeError("boom"), {
         "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
         "map_image_path": None, "streetview_image_path": None,
         "streetview_status": None, "notes": [],
-    }
+    }]
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
         results = batch.generate_all(output_root=str(tmp_path))
 
+    # 2-23 has no parcel; that no longer fails it (#139), so compute_report's error does
+    assert mock_report_builder.compute_report.call_args_list[0].args[2] is None
     assert len(results["failed"]) == 1
     assert results["failed"][0]["building_id"] == "2-23"
     assert len(results["succeeded"]) == 1

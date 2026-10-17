@@ -935,7 +935,7 @@
               <div class="stat-line">
                 <div>
                   <p class="stat-label">Parcel size</p>
-                  <p class="stat-value">{{ "%.2f"|format(report.parcel_acres) if report.parcel_acres is not none else "—" }} ac</p>
+                  <p class="stat-value">{{ "%.2f ac"|format(report.parcel_acres) if report.parcel_acres is not none else "Not available" }}</p>
                 </div>
                 <div>
                   <p class="stat-label">Building footprint</p>

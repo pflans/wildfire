@@ -12,6 +12,10 @@ METERS_PER_ACRE = 4046.8564224
 METERS_PER_SQUARE_FOOT = 0.09290304
 METERS_PER_DEGREE_LAT = 111_320
 
+# Radius of the area searched for a building footprint, and used for the map and slope, when a
+# property has no parcel (#139).
+NO_PARCEL_BUFFER_M = 30
+
 
 # Parsed GeoJSON files, keyed by path. The parcel file is about 52 MB and takes about 0.7 s to
 # parse, and a report looks it up several times. An entry is reused while the file's mtime and
@@ -96,15 +100,16 @@ def find_largest_feature_within(parcel_geometry_dict, geojson_path=None, feature
     return best_feature
 
 
-def find_nearest_feature_within(parcel_geometry_dict, lat, lon, geojson_path):
-    """Among features in geojson_path that intersect parcel_geometry_dict, return
-    the one closest to (lat, lon). Returns None if none intersect."""
+def find_nearest_feature_within(parcel_geometry_dict, lat, lon, geojson_path=None, features=None):
+    """Among features that intersect parcel_geometry_dict, from either a GeoJSON file at
+    geojson_path or an already-loaded list of GeoJSON features, return the one closest to
+    (lat, lon). Returns None if none intersect."""
     parcel_polygon = shape(parcel_geometry_dict)
     point = Point(lon, lat)
     best_feature = None
     best_distance = None
 
-    for feature in _load_features(geojson_path):
+    for feature in features if features is not None else _load_features(geojson_path):
         candidate = shape(feature["geometry"])
         if not parcel_polygon.intersects(candidate):
             continue
@@ -173,6 +178,18 @@ def bbox_with_padding(geometry_dict, pad_m):
     dlat = pad_m / METERS_PER_DEGREE_LAT
     dlon = pad_m / (METERS_PER_DEGREE_LAT * math.cos(math.radians(center_lat)))
     return (min_lon - dlon, max_lon + dlon, min_lat - dlat, max_lat + dlat)
+
+
+def point_buffer(lat, lon, radius_m, segments=32):
+    """A GeoJSON Polygon approximating a circle of radius_m meters around (lat, lon)."""
+    dlat = radius_m / METERS_PER_DEGREE_LAT
+    dlon = radius_m / (METERS_PER_DEGREE_LAT * math.cos(math.radians(lat)))
+    ring = [
+        [lon + dlon * math.cos(2 * math.pi * i / segments),
+         lat + dlat * math.sin(2 * math.pi * i / segments)]
+        for i in range(segments)
+    ]
+    return {"type": "Polygon", "coordinates": [ring + [ring[0]]]}
 
 
 def polygon_area_m2(geometry_dict):

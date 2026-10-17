@@ -129,6 +129,29 @@ def test_static_map_bbox_is_centered_on_the_map_center():
     assert left < -111.6005 and right > -111.5995
 
 
+def test_build_static_map_params_without_parcel_centers_on_building_with_no_parcel_path():
+    building = _square_geometry(-111.6, 40.74, 0.0001)
+
+    _, params = mapping.build_static_map_params(None, building, point=(-111.7, 40.8))
+
+    assert params["center"] == f"{-111.6},{40.74}"
+    assert params["path"] == [mapping._polygon_path_param(building, mapping.WHITE_BUILDING_STYLE)]
+
+
+def test_static_map_bbox_without_parcel_or_building_centers_on_point():
+    left, right, bottom, top = mapping.static_map_bbox(None, None, point=(-111.6, 40.74))
+
+    assert (left + right) / 2 == pytest.approx(-111.6)
+    assert (bottom + top) / 2 == pytest.approx(40.74, abs=1e-6)
+
+
+def test_draw_reference_overlays_without_parcel_draws_no_parcel_outline():
+    result = mapping.draw_reference_overlays(_fake_png_bytes(), 0.0, 0.0, 18, None)
+
+    image = Image.open(io.BytesIO(result)).convert("RGB")
+    assert image.getcolors() == [(800 * 800, (100, 120, 100))]
+
+
 def _overlay_test_image(**kwargs):
     parcel = _square_geometry(0.0, 0.0, 0.0005)
     result = mapping.draw_reference_overlays(_fake_png_bytes(), 0.0, 0.0, 18, parcel, **kwargs)
