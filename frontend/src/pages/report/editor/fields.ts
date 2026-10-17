@@ -9,7 +9,7 @@ export type Parsed = { ok: true; value: unknown } | { ok: false; error: string }
 function groupOf(field: Field): string {
   if (field.kind === "text") return "Narrative";
   if (field.group) return `${field.group} items`;
-  return field.origin === "version" ? "Property" : "Scores";
+  return field.origin === "version" || field.origin === "report" ? "Property" : "Scores";
 }
 
 /** The report's fields in registry order, split into the editor's sections: Scores, one per
@@ -29,6 +29,7 @@ export function groupFields(fields: Schemas["ReportDetail"]["fields"]) {
 export function originText(field: Field): string {
   if (field.origin === "annotation") return "Not shown in the report";
   if (field.origin === "attributes") return "From ArcGIS";
+  if (field.origin === "report" && field.source == null) return "Shown in the report";
   return "From the generated report";
 }
 

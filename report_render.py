@@ -5,6 +5,7 @@ override snapshot applied (#89).
 """
 import json
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 
@@ -45,6 +46,36 @@ PROFILES = {
         "breakdown": {"assessment_groups": report_builder.EAGLE_COVE_ASSESSMENT_GROUPS},
     },
 }
+
+
+# "Polygon 1 – text": the label is shown in bold.
+_LABELLED = re.compile(r"((?:Polygon|Marker) \d+)\s+[\u2013-]\s+(.*)", re.S)
+
+
+def _paragraphs(text):
+    """Blank-line separated paragraphs of an editable text, as {label, text} dicts."""
+    paragraphs = []
+    for part in re.split(r"\n\s*\n", (text or "").strip()):
+        if not part.strip():
+            continue
+        match = _LABELLED.fullmatch(part.strip())
+        label, body = match.groups() if match else (None, part.strip())
+        paragraphs.append({"label": label, "text": body})
+    return paragraphs
+
+
+def _lot_view(report):
+    """The vacant land texts (#142): overrides, else Recommendations built from the locations."""
+    if report is None:
+        return None
+    recommendations = report.get("lot_recommendations")
+    if "lot_recommendations" not in report:
+        recommendations = report_fields.default_recommendations(report["locations_of_concern"])
+    return {
+        "property_owner": report.get("property_owner"),
+        "conditions": _paragraphs(report.get("lot_conditions")),
+        "recommendations": _paragraphs(recommendations),
+    }
 
 
 class NotFound(Exception):
@@ -142,6 +173,7 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None):
         "historical_fire_rows": report_builder._historical_fire_rows(report),
         "location_of_concern_rows": report_builder._location_of_concern_rows(report),
         "assessor_notes": assessor_notes,
+        "lot": _lot_view(report),
         # The template shows the scale bar only on the map, so it needs both.
         "map_scale": (
             mapping.scale_bar(lat) if lat is not None and report and report["map_image_url"]

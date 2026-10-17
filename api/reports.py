@@ -332,7 +332,7 @@ def _detail(report_id):
         {name: json.loads(r["value_json"]) for name, r in overrides.items()}, source_attrs)
     effective_attrs.update(derived)
     fields = {}
-    for name, spec in report_fields.fields_for(summary["profile"]).items():
+    for name, spec in report_fields.fields_for(summary["profile"], summary["template"]).items():
         source = report_fields.source_value(spec, version_row, source_attrs)
         row = overrides.get(name)
         override = json.loads(row["value_json"]) if row else None
@@ -434,13 +434,13 @@ def update_report(body, report_id):
     summary = db.get_report_summary(database(), report_id)
     if summary is None:
         not_found("Report", report_id)
-    known = report_fields.fields_for(summary["profile"])
+    known = report_fields.fields_for(summary["profile"], summary["template"])
     changes, errors = {}, {}
     for name, value in body["overrides"].items():
         try:
             # null clears the override; the name must still be a known field.
             changes[name] = None if value is None and name in known \
-                else report_fields.validate(name, value, summary["profile"])
+                else report_fields.validate(name, value, summary["profile"], summary["template"])
         except ma.ValidationError as exc:
             errors[name] = exc.messages
     if errors:

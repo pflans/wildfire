@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { display, groupFields, isChange, limitsText, parseField, type Field } from "./fields";
+import {
+  display,
+  groupFields,
+  isChange,
+  limitsText,
+  originText,
+  parseField,
+  type Field,
+} from "./fields";
 
 function field(kind: string, extra: Partial<Field> = {}): Field {
   return {
@@ -85,14 +93,25 @@ describe("helpers", () => {
       ac_encroach: field("integer", { origin: "attributes", group: "Site and Access" }),
       z1_mulch: field("integer", { origin: "attributes", group: "Zone 1" }),
       z1_firewood: field("integer", { origin: "attributes", group: "Zone 1" }),
+      property_owner: field("string", { origin: "report" }),
+      lot_recommendations: field("text", { origin: "report" }),
     });
     expect(groups.map((g) => [g.title, g.fields.map((f) => f.name)])).toEqual([
       ["Scores", ["risk_rate", "score_z1"]],
       ["Site and Access items", ["ac_encroach"]],
       ["Zone 1 items", ["z1_mulch", "z1_firewood"]],
-      ["Property", ["parcel_acres"]],
-      ["Narrative", ["comments", "notes"]],
+      ["Property", ["parcel_acres", "property_owner"]],
+      ["Narrative", ["comments", "notes", "lot_recommendations"]],
     ]);
+  });
+
+  it("says where a field's value comes from", () => {
+    expect(originText(field("string", { origin: "report", source: null }))).toBe(
+      "Shown in the report",
+    );
+    expect(originText(field("text", { origin: "report", source: "Polygon 1 – Oak." }))).toBe(
+      "From the generated report",
+    );
   });
 
   it("formats values and limits", () => {

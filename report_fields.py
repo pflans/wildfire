@@ -2,10 +2,13 @@
 
 Top level (no Flask import) so the renderer and the summary sheet can use it too. `origin` says where the
 source value comes from: a `report_versions` column ("version"), the ArcGIS attribute
-snapshot ("attributes"), or nowhere ("annotation", internal notes with no source value).
+snapshot ("attributes"), nowhere ("annotation", internal notes with no source value), or
+the report's own text ("report": shown in the report, with a source value only when `default`
+builds one from the version). `templates` limits a field to reports with those batch templates.
 Override field names are the bare registry names; version columns and attribute names
 never collide.
 """
+import json
 from dataclasses import dataclass
 
 import marshmallow as ma
@@ -19,12 +22,14 @@ from report_builder import ATTRIBUTE_LABELS
 class FieldSpec:
     name: str
     label: str
-    origin: str  # "version" | "attributes" | "annotation"
+    origin: str  # "version" | "attributes" | "annotation" | "report"
     field: ma.fields.Field  # validates the override value
     kind: str  # "number" | "integer" | "boolean" | "string" | "text"
     group: str | None = None  # an item score's assessment section, e.g. "Zone 1"
     component: str | None = None  # an item score's section score field, e.g. "score_z1"
     inverted: bool = False  # an item score where 1 means no risk (0 points)
+    templates: tuple = None  # None: every template
+    default: object = None  # "report" origin: version row -> source value
 
 
 class _StrictBoolean(fields.Boolean):
@@ -65,8 +70,27 @@ def _text():
     return fields.String(validate=v.Length(max=10000))
 
 
-def _spec(name, label, origin, field, kind):
-    return FieldSpec(name, label, origin, field, kind)
+def _spec(name, label, origin, field, kind, **kwargs):
+    return FieldSpec(name, label, origin, field, kind, **kwargs)
+
+
+def default_recommendations(locations):
+    """The vacant land Recommendations text before any edit: one paragraph per location of
+    concern. The polygon layer has no recommendation field, so polygons start from their
+    findings (fuel type and notes)."""
+    paragraphs = []
+    for location in locations or []:
+        key = "findings" if location.get("kind") == "polygon" else "recommendations"
+        if location.get(key):
+            paragraphs.append(f"{location['label']} \u2013 {location[key]}")
+    return "\n\n".join(paragraphs) or None
+
+
+def _version_recommendations(version_row):
+    return default_recommendations(json.loads(version_row["locations_of_concern_json"] or "[]"))
+
+
+_LOT = ("vacant_land",)
 
 
 FIELDS = {
@@ -88,6 +112,11 @@ FIELDS = {
         _spec("recommendations", "Assessor recommendations", "attributes", _text(), "text"),
         _spec("comments", ATTRIBUTE_LABELS["comments"], "attributes", _text(), "text"),
         _spec("notes", "Internal notes", "annotation", _text(), "text"),
+        _spec("property_owner", "Property owner", "report", _short(200), "string", templates=_LOT),
+        _spec("lot_conditions", "Existing lot conditions", "report", _text(), "text",
+              templates=_LOT),
+        _spec("lot_recommendations", "Recommendations", "report", _text(), "text",
+              templates=_LOT, default=_version_recommendations),
     )
 }
 
@@ -129,15 +158,23 @@ ITEM_FIELDS = {profile: _item_specs(profile) for profile in _ITEM_SOURCES}
 _ANY_ITEM = {name: spec for specs in ITEM_FIELDS.values() for name, spec in specs.items()}
 
 
-def fields_for(profile):
-    """The fields a report of this profile can override: FIELDS, then its item scores in
-    report order."""
-    return {**FIELDS, **ITEM_FIELDS.get(profile, ITEM_FIELDS["default"])}
+def for_template(template):
+    """The registry fields a report with this batch template has."""
+    return {
+        name: spec for name, spec in FIELDS.items()
+        if spec.templates is None or template in spec.templates
+    }
 
 
-def validate(name, value, profile="default"):
+def fields_for(profile, template="home"):
+    """The fields a report of this profile and batch template can override: its FIELDS, then
+    its item scores in report order."""
+    return {**for_template(template), **ITEM_FIELDS.get(profile, ITEM_FIELDS["default"])}
+
+
+def validate(name, value, profile="default", template="home"):
     """Return the validated override value; raise marshmallow.ValidationError."""
-    spec = fields_for(profile).get(name)
+    spec = fields_for(profile, template).get(name)
     if spec is None:
         raise ma.ValidationError("Unknown field.")
     return spec.field.deserialize(value)
@@ -154,6 +191,8 @@ def source_value(spec, version_row, attrs):
         return value
     if spec.origin == "attributes":
         return None if attrs is None else attrs.get(spec.name)
+    if spec.default is not None and version_row is not None:
+        return spec.default(version_row)
     return None
 
 
@@ -189,7 +228,7 @@ def apply(overrides, attrs, report=None):
     """A version's override snapshot applied to its source values (#89).
 
     Returns copies of (attrs, report): "attributes" fields replace values in attrs, "version"
-    fields in report (a report_render.version_report_view dict). Annotation fields and names
+    and "report" fields in report (a report_render.version_report_view dict). Annotation fields and names
     no longer in the registry are skipped. Empty attrs (no property record) and a None report
     stay as they are. Section scores follow their edited item scores (derived_components).
     Values derived from these (total score, score breakdown, recommendations) are recomputed
@@ -204,7 +243,7 @@ def apply(overrides, attrs, report=None):
             continue
         if spec.origin == "attributes" and attrs:
             attrs[name] = value
-        elif spec.origin == "version" and report is not None:
+        elif spec.origin in ("version", "report") and report is not None:
             report[name] = value
     if attrs:
         attrs.update(derived)

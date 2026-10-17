@@ -94,7 +94,8 @@ export function FieldRow({
         {field.overridden ? (
           <>
             <div className="source">
-              {field.origin === "annotation" ? (
+              {field.origin === "annotation" ||
+              (field.origin === "report" && field.source == null) ? (
                 originText(field)
               ) : (
                 <>

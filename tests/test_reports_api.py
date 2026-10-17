@@ -696,6 +696,27 @@ def test_patch_unknown_field_is_422(client, path):
     assert db.list_overrides(path, rid) == []
 
 
+def test_lot_fields_only_on_vacant_land_reports(client, path):
+    home = make(path, 1)
+    error(patch(client, home, {"property_owner": "X"}), 422, "validation_error")
+    assert "lot_recommendations" not in client.get(f"/api/v1/reports/{home}").get_json()["fields"]
+
+    concerns = [{"kind": "polygon", "label": "Polygon 1", "findings": "Fuel type: Aspen."}]
+    rid = make(path, 2, locations_of_concern_json=json.dumps(concerns))
+    batch_id = db.create_batch(path, "Lots", template="vacant_land")
+    conn = db.get_connection(path)
+    conn.execute("UPDATE reports SET batch_id = ? WHERE id = ?", (batch_id, rid))
+    conn.commit()
+    conn.close()
+    fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
+    assert fields["lot_recommendations"]["source"] == "Polygon 1 \u2013 Fuel type: Aspen."
+    assert fields["property_owner"]["origin"] == "report"
+    assert fields["property_owner"]["source"] is None
+
+    fields = patch(client, rid, {"property_owner": "Inskeep Family LLC"}).get_json()["fields"]
+    assert fields["property_owner"]["value"] == "Inskeep Family LLC"
+
+
 def test_patch_score_tot_is_not_editable(client, path):
     rid = make(path, 1)
     error(patch(client, rid, {"score_tot": 5}), 422, "validation_error")

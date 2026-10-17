@@ -112,6 +112,7 @@
     .lot-map-side .swatch { width: 0.22in; height: 0.13in; }
     .lot-map-side img { width: 1.4in; height: auto; }
     .lot-location { margin: 0 0 0.1in; }
+    .lot-location { white-space: pre-line; }
     .lot-location strong { font-weight: 600; }
 
     {% if header %}
@@ -134,6 +135,12 @@
     {% endif %}
 {% endblock %}
 
+{% macro lot_paragraphs(paragraphs) %}
+  {% for p in paragraphs %}
+    <p class="body-text lot-location">{% if p.label %}<strong>{{ p.label }}</strong> &ndash; {% endif %}{{ p.text }}</p>
+  {% endfor %}
+{% endmacro %}
+
 {% block pages %}
     <section class="page cover-page lot-cover">
       <div class="logo-row">
@@ -155,6 +162,9 @@
             <p class="no-streetview">No Street View imagery available for this address ({{ report.streetview_status }}).</p>
           {% endif %}
           <div class="lot-info">
+            {% if lot and lot.property_owner %}
+              <p><strong>Property Owner:</strong><br>{{ lot.property_owner }}</p>
+            {% endif %}
             <p><strong>Assessment Date:</strong> {{ header.assess_date }}<br>
               <strong>Assessor:</strong> {{ header.assessor or "—" }}</p>
           </div>
@@ -214,19 +224,23 @@
           <p class="empty-note">No report generated yet.</p>
         {% endif %}
 
-        {# Rows without a finding or a recommendation hold "—"; leave them out of that list. #}
+        {% if lot and lot.conditions %}
+          <h3 class="lot-label">Existing Lot Conditions</h3>
+          {{ lot_paragraphs(lot.conditions) }}
+        {% endif %}
+        {# Rows without a finding hold "—"; leave them out. #}
         {% if location_of_concern_rows %}
           <h3 class="lot-label">Findings</h3>
           {% for row in location_of_concern_rows|rejectattr("findings", "equalto", "—") %}
             <p class="body-text lot-location"><strong>{{ row.label }}</strong> &ndash; {{ row.findings }}</p>
           {% endfor %}
-          <h3 class="lot-label">Recommendations</h3>
-          {% for row in location_of_concern_rows|rejectattr("recommendations", "equalto", "—") %}
-            <p class="body-text lot-location"><strong>{{ row.label }}</strong> &ndash; {{ row.recommendations }}</p>
-          {% endfor %}
         {% elif report %}
           <h3 class="lot-label">Findings</h3>
           <p class="body-text">No locations of concern were recorded on this lot.</p>
+        {% endif %}
+        {% if lot and lot.recommendations %}
+          <h3 class="lot-label">Recommendations</h3>
+          {{ lot_paragraphs(lot.recommendations) }}
         {% endif %}
       </section>
 

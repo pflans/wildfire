@@ -2478,7 +2478,7 @@
         "properties": {
           "overrides": {
             "type": "object",
-            "description": "Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, plus the item scores of the report's profile (see the detail's fields)",
+            "description": "Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, plus the item scores of the report's profile (see the detail's fields)",
             "additionalProperties": {
               "nullable": true
             }
