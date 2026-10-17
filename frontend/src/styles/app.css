@@ -310,6 +310,7 @@ button.chip {
   line-height: 40px;
   color: var(--ink);
   text-align: left;
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
 }
