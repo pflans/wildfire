@@ -8,6 +8,7 @@ import pytest
 
 import db
 import report_builder
+import report_fields
 import report_render
 from scripts.generate_fixture_report import ATTRIBUTES as FIXTURE_ATTRS
 
@@ -123,13 +124,37 @@ def test_version_bundle_renders_the_batch_template(tmp_path):
     assert "Vacant Land<br>Wildfire Risk Assessment" in html
     assert html.count('class="page ') == 3
     assert "Site Conditions and Mitigation Recommendations" in html
-    # Locations of concern: findings and recommendations listed apart, leaving out blanks.
+    # Findings from the locations of concern, leaving out blanks; Recommendations default to
+    # the polygon findings and the marker recommendations.
     assert "<strong>A</strong> &ndash; Dense oak brush." in html
-    assert "<strong>1</strong> &ndash; Move firewood." in html
     assert "&ndash; —" not in html
+    assert ">A \u2013 Dense oak brush.</p>" in html and ">1 \u2013 Move firewood.</p>" in html
+    assert "Property Owner:" not in html and "Existing Lot Conditions" not in html
     for home_only in ("HAZARD RATING:", "Assessment Results</h2>", "Check List</h2>",
                       "</span>Building Footprint"):
         assert home_only not in html
+
+
+def _lot_html(overrides):
+    attrs, report = report_fields.apply(
+        overrides, FIXTURE_ATTRS, report_render.version_report_view(_data("images/")))
+    return report_render.render_html(report_render.build_context(attrs, report), "vacant_land")
+
+
+def test_vacant_land_renders_the_edited_texts():
+    html = _lot_html({
+        "property_owner": "Inskeep Family LLC",
+        "lot_conditions": "Dense oak.\n\nAn access road breaks the fuel.",
+        "lot_recommendations": "Polygon 1 \u2013 Thin the oak.\n\nKeep the road clear.",
+    })
+    assert "<strong>Property Owner:</strong><br>Inskeep Family LLC" in html
+    assert "Existing Lot Conditions</h3>" in html
+    assert ">Dense oak.</p>" in html and ">An access road breaks the fuel.</p>" in html
+    assert "<strong>Polygon 1</strong> &ndash; Thin the oak.</p>" in html
+    assert ">Keep the road clear.</p>" in html
+    assert "Move firewood." not in html
+    # An emptied Recommendations text hides the section.
+    assert "Recommendations</h3>" not in _lot_html({"lot_recommendations": ""})
 
 
 def test_vacant_land_without_a_record_or_report(tmp_path):

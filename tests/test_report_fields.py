@@ -24,7 +24,11 @@ EXPECTED_ORIGINS = {
     "recommendations": "attributes",
     "comments": "attributes",
     "notes": "annotation",
+    "property_owner": "report",
+    "lot_conditions": "report",
+    "lot_recommendations": "report",
 }
+LOT_FIELDS = ["property_owner", "lot_conditions", "lot_recommendations"]
 
 VALID = {
     "parcel_acres": 0.56,
@@ -43,12 +47,41 @@ VALID = {
     "recommendations": "Clear brush.",
     "comments": "ok",
     "notes": "internal",
+    "property_owner": "Inskeep Family LLC",
+    "lot_conditions": "Dense oak.",
+    "lot_recommendations": "Polygon 1 \u2013 Thin the oak.",
 }
 
 
 def test_registry_has_exactly_the_documented_fields_and_origins():
     assert {n: s.origin for n, s in report_fields.FIELDS.items()} == EXPECTED_ORIGINS
-    assert len(report_fields.FIELDS) == 16
+    assert len(report_fields.FIELDS) == 19
+    assert list(report_fields.for_template("home")) == list(EXPECTED_ORIGINS)[:16]
+    assert list(report_fields.for_template("vacant_land")) == list(EXPECTED_ORIGINS)
+
+
+def test_lot_fields_only_validate_for_vacant_land():
+    with pytest.raises(ValidationError):
+        report_fields.validate("property_owner", "X")
+    assert report_fields.validate("property_owner", "X", template="vacant_land") == "X"
+
+
+def test_default_recommendations_from_the_locations_of_concern():
+    locations = [
+        {"kind": "polygon", "label": "Polygon 1", "findings": "Fuel type: Gamble Oak. Dense.",
+         "recommendations": None},
+        {"kind": "polygon", "label": "Polygon 2", "findings": None, "recommendations": None},
+        {"kind": "marker", "label": "Marker 3", "findings": "Woodpile.",
+         "recommendations": "Move it."},
+    ]
+    assert report_fields.default_recommendations(locations) == (
+        "Polygon 1 \u2013 Fuel type: Gamble Oak. Dense.\n\nMarker 3 \u2013 Move it.")
+    assert report_fields.default_recommendations([]) is None
+    row = {"locations_of_concern_json": '[{"kind": "marker", "label": "Marker 1", '
+                                        '"recommendations": "Rake."}]'}
+    spec = report_fields.FIELDS["lot_recommendations"]
+    assert report_fields.source_value(spec, row, {}) == "Marker 1 \u2013 Rake."
+    assert report_fields.source_value(spec, None, {}) is None
 
 
 def test_specs_are_frozen_and_named_consistently():
@@ -71,7 +104,7 @@ def test_score_tot_is_not_editable():
 
 @pytest.mark.parametrize("name", list(EXPECTED_ORIGINS))
 def test_validate_accepts_valid_value(name):
-    assert report_fields.validate(name, VALID[name]) == VALID[name]
+    assert report_fields.validate(name, VALID[name], template="vacant_land") == VALID[name]
 
 
 @pytest.mark.parametrize("name,value", [
@@ -203,7 +236,7 @@ def test_item_fields_are_every_assessment_item_in_report_order(profile, groups):
     assert [(s.group, s.name) for s in items.values()] == [
         (label, name) for label, _h, _t, names in groups for name in names
     ]
-    assert list(report_fields.fields_for(profile)) == [*report_fields.FIELDS, *items]
+    assert list(report_fields.fields_for(profile)) == [*report_fields.for_template("home"), *items]
     assert all(s.origin == "attributes" and s.kind == "integer" for s in items.values())
 
 
