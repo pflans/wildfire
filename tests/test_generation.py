@@ -8,7 +8,7 @@ import app as app_module
 import db
 import generation
 from jobs_support import (
-    ACRES, MAP_BYTES, SQFT, SV_BYTES, actions, fake_services, report_status, run, seed_report,
+    ACRES, BUFFER, BUILDING, MAP_BYTES, SQFT, SV_BYTES, actions, fake_services, report_status, run, seed_report,
     sql, staging_dirs, status_changes, versions,
 )
 
@@ -325,16 +325,46 @@ def test_no_feature_row_fails_with_clear_message(client, path, root, fakes):
     assert report_status(path, r) == "failed"
 
 
-def test_no_parcel_fails_with_clear_message(client, path, root, rid, monkeypatch):
-    fake_services(monkeypatch, parcel=None)
+def test_no_parcel_still_succeeds_with_parcel_values_empty(client, path, root, rid, monkeypatch):
+    fakes = fake_services(monkeypatch, parcel=None)
     jid = enqueue(client, rid)
     run(path, root)
     j = job(path, jid)
-    assert j["status"] == "failed" and j["attempts"] == 1
-    assert j["error"] == "locate: Could not find a parcel for this property."
-    assert report_status(path, rid) == "failed"
-    assert len(versions(path, rid)) == 1  # latest good version still served
-    assert client.get(f"/api/v1/reports/{rid}").get_json()["current_version"] == 1
+    assert j["status"] == "succeeded", j["error"]
+    notes = json.loads(j["progress_json"])["result"]["notes"]
+    assert "no parcel found" in notes and "no building footprint found" not in notes
+
+    v2 = versions(path, rid)[-1]
+    assert v2["version"] == 2
+    assert v2["parcel_acres"] is None and v2["site_slope_parcel_deg"] is None
+    assert v2["building_sqft"] == SQFT and v2["site_slope_building_deg"] == 5.0
+    assert v2["map_image_path"] == "images/map.png"
+
+    # the footprint is the one nearest the point within a buffer around it, not the largest
+    fakes.geometry.point_buffer.assert_any_call(40.6, -111.5, 30)
+    fakes.arcgis_public.fetch_geojson_features_in_bbox.assert_called_once()
+    fakes.geometry.find_largest_feature_within.assert_not_called()
+    assert fakes.geometry.find_nearest_feature_within.call_args.args == (BUFFER, 40.6, -111.5)
+    # slope and map use the building footprint; the map is centered without a parcel outline
+    assert fakes.elevation.compute_site_slope_degrees.call_args.args[:2] == (BUILDING, BUILDING)
+    args, kwargs = fakes.mapping.fetch_static_map_image.call_args
+    assert args[:2] == (None, BUILDING) and kwargs["point"] == (-111.5, 40.6)
+
+
+def test_no_parcel_and_no_building_skips_slope(client, path, root, rid, monkeypatch):
+    fakes = fake_services(monkeypatch, parcel=None, building=None)
+    jid = enqueue(client, rid)
+    run(path, root)
+    j = job(path, jid)
+    assert j["status"] == "succeeded", j["error"]
+    notes = json.loads(j["progress_json"])["result"]["notes"]
+    assert "no parcel found" in notes and notes.count("no building footprint found") == 1
+    fakes.elevation.compute_site_slope_degrees.assert_not_called()
+    args, kwargs = fakes.mapping.fetch_static_map_image.call_args
+    assert args[:2] == (None, None) and kwargs["point"] == (-111.5, 40.6)
+    v2 = versions(path, rid)[-1]
+    assert v2["parcel_acres"] is None and v2["building_sqft"] is None
+    assert v2["site_slope_building_deg"] is None and v2["site_slope_parcel_deg"] is None
 
 
 def test_locate_uses_nearest_parcel_when_none_contains_point(client, path, root, rid, fakes):

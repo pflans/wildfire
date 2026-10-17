@@ -63,7 +63,8 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
                 computed = DRY_RUN_COMPUTED
             else:
                 computed = report_builder.compute_report(
-                    lat, lon, parcel["geometry"], building["geometry"] if building else None, image_dir,
+                    lat, lon, parcel["geometry"] if parcel else None,
+                    building["geometry"] if building else None, image_dir,
                 )
             notes += [n for n in computed["notes"] if n not in notes]
             report_builder.copy_report_assets(image_dir)

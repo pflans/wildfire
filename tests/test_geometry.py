@@ -222,6 +222,28 @@ def test_find_nearest_feature_within_returns_none_when_nothing_intersects(tmp_pa
     assert result is None
 
 
+def test_find_nearest_feature_within_accepts_loaded_features():
+    area = _square_feature(1, 0.0, 0.0, 0.02)["geometry"]
+    near_building = _square_feature(2, 0.005, 0.005, 0.001)
+    far_building = _square_feature(3, 0.015, 0.015, 0.001)
+
+    result = geometry.find_nearest_feature_within(
+        area, lat=0.005, lon=0.005, features=[far_building, near_building])
+
+    assert result["properties"]["OBJECTID"] == 2
+
+
+def test_point_buffer_is_a_closed_ring_radius_meters_from_the_point():
+    lat, lon = 40.6, -111.5
+    buffer = geometry.point_buffer(lat, lon, 30)
+
+    ring = buffer["coordinates"][0]
+    assert buffer["type"] == "Polygon" and ring[0] == ring[-1]
+    for point_lon, point_lat in ring:
+        _, _, distance_m = geometry._GEOD.inv(lon, lat, point_lon, point_lat)
+        assert distance_m == pytest.approx(30, rel=0.01)
+
+
 def test_bbox_with_padding_expands_bbox_by_meters():
     square = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
 

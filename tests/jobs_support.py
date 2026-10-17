@@ -12,6 +12,9 @@ PARCEL = {"type": "Polygon", "coordinates": [[[-111.51, 40.59], [-111.49, 40.59]
 BUILDING = {"type": "Polygon", "coordinates": [[[-111.505, 40.595], [-111.50, 40.595],
                                                 [-111.50, 40.60], [-111.505, 40.60],
                                                 [-111.505, 40.595]]]}
+BUFFER = {"type": "Polygon", "coordinates": [[[-111.5003, 40.5997], [-111.4997, 40.5997],
+                                              [-111.4997, 40.6003], [-111.5003, 40.6003],
+                                              [-111.5003, 40.5997]]]}
 MAP_BYTES = b"MOCK-MAP-PNG-BYTES"
 SV_BYTES = b"MOCK-STREETVIEW-JPG"
 ACRES = 1.25
@@ -31,6 +34,10 @@ def fake_services(monkeypatch, *, parcel=PARCEL, building=BUILDING, streetview_f
         bbox_with_padding=MagicMock(return_value=(0, 0, 1, 1)),
         find_largest_feature_within=MagicMock(
             return_value={"geometry": building} if building else None),
+        find_nearest_feature_within=MagicMock(
+            return_value={"geometry": building} if building else None),
+        point_buffer=MagicMock(return_value=BUFFER),
+        NO_PARCEL_BUFFER_M=30,
         features_within_bbox=MagicMock(return_value=[]),
         polygon_area_m2=MagicMock(return_value=1.0),
         acres=MagicMock(return_value=ACRES),

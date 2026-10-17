@@ -64,8 +64,9 @@ def _resync(objectid, ctx):
 
 def _locate_default(objectid, ctx):
     """Returns (lat, lon, parcel, building, notes): the parcel containing the point (else the
-    nearest), and the largest footprint on it from the footprint service (else the local
-    extract)."""
+    nearest, else None), and the largest footprint on it from the footprint service (else the
+    local extract). With no parcel, the footprint nearest the point within
+    geometry.NO_PARCEL_BUFFER_M is used instead."""
     rows = db.list_features(ctx.db_path, objectid=objectid)
     if not rows:
         raise GenerationError(
@@ -78,21 +79,23 @@ def _locate_default(objectid, ctx):
     if parcel is None:
         parcel = geometry.find_nearest_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
     if parcel is None:
-        raise GenerationError("Could not find a parcel for this property.")
+        notes.append("no parcel found")
+        area = geometry.point_buffer(lat, lon, geometry.NO_PARCEL_BUFFER_M)
+        pick = lambda **source: geometry.find_nearest_feature_within(area, lat, lon, **source)
+    else:
+        area = parcel["geometry"]
+        pick = lambda **source: geometry.find_largest_feature_within(area, **source)
 
     building = None
     try:
         footprints = arcgis_public.fetch_geojson_features_in_bbox(
-            config.BUILDING_FOOTPRINTS_LAYER_URL,
-            geometry.bbox_with_padding(parcel["geometry"], pad_m=0),
+            config.BUILDING_FOOTPRINTS_LAYER_URL, geometry.bbox_with_padding(area, pad_m=0),
         )
-        building = geometry.find_largest_feature_within(parcel["geometry"], features=footprints)
+        building = pick(features=footprints)
     except Exception as exc:
         notes.append(f"building footprint service lookup failed: {exc}")
     if building is None:
-        building = geometry.find_largest_feature_within(
-            parcel["geometry"], config.BUILDING_FOOTPRINTS_PATH
-        )
+        building = pick(geojson_path=config.BUILDING_FOOTPRINTS_PATH)
         if building is not None:
             notes.append("building footprint from local extract")
     if building is None:
@@ -102,24 +105,24 @@ def _locate_default(objectid, ctx):
 
 def locate_eagle_cove(attrs, lat, lon):
     """Returns (parcel, building, notes) for an Eagle Cove feature: the parcel from
-    report_builder.find_eagle_cove_parcel, and the footprint nearest the point within the parcel
-    (no footprint-service call). Also used by scripts/generate_eagle_cove_reports.py."""
+    report_builder.find_eagle_cove_parcel (None if not found), and the footprint nearest the
+    point within the parcel, else within geometry.NO_PARCEL_BUFFER_M of the point (no
+    footprint-service call). Also used by scripts/generate_eagle_cove_reports.py."""
     notes = []
     parcel, parcel_note = report_builder.find_eagle_cove_parcel(
         attrs.get("ParcelID"), (lat, lon), geometry=geometry
     )
     if parcel is None:
         parcel_id = (attrs.get("ParcelID") or "").strip()
-        raise GenerationError(
-            f"Could not find a parcel for ParcelID={parcel_id!r}." if parcel_id
-            else "Could not find a parcel: the property has no ParcelID and no parcel contains "
-                 "or is near its point."
-        )
+        notes.append(f"no parcel found for ParcelID={parcel_id!r}" if parcel_id else "no parcel found")
+        area = geometry.point_buffer(lat, lon, geometry.NO_PARCEL_BUFFER_M)
+    else:
+        area = parcel["geometry"]
     if parcel_note:
         notes.append(parcel_note)
 
     building = geometry.find_nearest_feature_within(
-        parcel["geometry"], lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
+        area, lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
     )
     if building is None:
         notes.append("no building footprint found")
@@ -201,7 +204,8 @@ def regenerate_report(job, ctx):
 
     ctx.progress("compute", step, total)
     computed = report_builder.compute_report(
-        lat, lon, parcel["geometry"], building["geometry"] if building else None,
+        lat, lon, parcel["geometry"] if parcel else None,
+        building["geometry"] if building else None,
         os.path.join(ctx.staging, "images"),
         geometry=geometry, mapping=mapping, elevation=elevation,
         streetview=streetview, arcgis_public=arcgis_public,

@@ -12,6 +12,8 @@ Writes OUTPUT_DIR/index.html, OUTPUT_DIR/images/, OUTPUT_DIR/report.pdf and, wit
 --pages, OUTPUT_DIR/pages/page-NN.png (one PNG per PDF page, needs pymupdf).
 
     python scripts/generate_fixture_report.py export/fixture --pages
+
+--no-parcel generates the report as if no parcel was found for the property (#139).
 """
 import argparse
 import io
@@ -147,8 +149,8 @@ def _fixture_mapping(mapping):
     from PIL import Image, ImageDraw
 
     def fetch_static_map_image(parcel_geometry, building_geometry, api_key,
-                               surrounding_parcel_geometries=(), locations_of_concern=()):
-        _, params = mapping.build_static_map_params(parcel_geometry, building_geometry)
+                               surrounding_parcel_geometries=(), locations_of_concern=(), point=None):
+        _, params = mapping.build_static_map_params(parcel_geometry, building_geometry, point)
         center_lon, center_lat = (float(v) for v in params["center"].split(","))
         size = mapping.DEFAULT_SIZE
         basemap = Image.open(io.BytesIO(_image_bytes((size, size), (74, 92, 58), 1, "PNG")))
@@ -231,7 +233,7 @@ def render_pages(pdf_path, pages_dir, dpi=100):
     return paths
 
 
-def generate(output_dir, pages=False):
+def generate(output_dir, pages=False, no_parcel=False):
     output_dir = os.path.abspath(output_dir)
     work_dir = tempfile.mkdtemp(prefix="fixture-report-")
     parcels_path = os.path.join(work_dir, "parcels.geojson")
@@ -261,7 +263,7 @@ def generate(output_dir, pages=False):
     image_dir = os.path.join(output_dir, "images")
     os.makedirs(image_dir, exist_ok=True)
     computed = report_builder.compute_report(
-        LAT, LON, PARCEL, BUILDING, image_dir,
+        LAT, LON, None if no_parcel else PARCEL, BUILDING, image_dir,
         geometry=geometry,
         mapping=_fixture_mapping(mapping),
         elevation=SimpleNamespace(compute_site_slope_degrees=lambda *args, **kwargs: (8.4, 12.6)),
@@ -294,8 +296,9 @@ def main():
     parser = argparse.ArgumentParser(description="Generate a property report from fake data, offline.")
     parser.add_argument("output_dir", nargs="?", default="export/fixture")
     parser.add_argument("--pages", action="store_true", help="Also render each PDF page to a PNG (needs pymupdf).")
+    parser.add_argument("--no-parcel", action="store_true", help="Generate as if no parcel was found for the property.")
     args = parser.parse_args()
-    generate(args.output_dir, pages=args.pages)
+    generate(args.output_dir, pages=args.pages, no_parcel=args.no_parcel)
 
 
 if __name__ == "__main__":
