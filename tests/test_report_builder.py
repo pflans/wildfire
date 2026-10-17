@@ -89,8 +89,9 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
         "st_gutters_debris", "st_roof_intact", "st_roof_valleys_litter", "st_vents_no_screen",
         "st_garage_gaps", "st_wall_storage", "st_patio_cushions", "st_leaves_against", "st_openings_unsealed",
         "z1_mulch", "z1_comb_landscape", "z1_firewood", "z1_meter_comb", "z1_fence_attached", "z1_underdeck_storage",
-        "z2_denseveg", "z2_ladder", "z2_crowns", "z2_eaves_shrubs", "z2_firewood", "z2_deadtrees",
-        "z3_contveg", "z3_deadwoody", "z3_stressed",
+        "z1_eaves_shrubs",
+        "z2_denseveg", "z2_ladder", "z2_crowns", "z2_eaves_shrubs", "z2_firewood", "z2_deadtrees", "z2_deadwoody",
+        "z3_contveg", "z3_deadwoody", "z3_stressed", "z3_crowns",
     ]:
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
 
@@ -206,6 +207,16 @@ def test_eagle_cove_severity_fields_other_than_slope_fire_on_any_positive_score(
     groups = _eagle_cove_groups({"z1_comb_landscape": 1, "z3_deadwoody": 1})
     assert report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS["z1_comb_landscape"] in _group(groups, "Zone 1")["recommendations"]
     assert report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS["z3_deadwoody"] in _group(groups, "Zone 3")["recommendations"]
+
+
+def test_eagle_cove_ha2_fields_render_and_fire_recommendations():
+    # EagleMountainsHA2 added z1_eaves_shrubs, z2_deadwoody and z3_crowns (Score123 domain).
+    groups = _eagle_cove_groups({"z1_eaves_shrubs": 1, "z2_deadwoody": 2, "z3_crowns": 3})
+    recs = report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS
+    assert recs["z1_eaves_shrubs"] in _group(groups, "Zone 1")["recommendations"]
+    assert recs["z2_deadwoody"] in _group(groups, "Zone 2")["recommendations"]
+    assert recs["z3_crowns"] in _group(groups, "Zone 3")["recommendations"]
+    assert {"z1_eaves_shrubs", "z2_deadwoody", "z3_crowns"} <= report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS
 
 
 def test_eagle_cove_recommendations_follow_field_order_within_group():

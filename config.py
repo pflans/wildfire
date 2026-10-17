@@ -56,7 +56,7 @@ WILDWOODRISK_CLIENT_ID = os.environ.get("WILDWOODRISK_CLIENT_ID")
 WILDWOODRISK_CLIENT_SECRET = os.environ.get("WILDWOODRISK_CLIENT_SECRET")
 EAGLE_COVE_HA_LAYER_URL = os.environ.get(
     "EAGLE_COVE_HA_LAYER_URL",
-    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA/FeatureServer/3",
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA2/FeatureServer/3",
 )
 EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH = os.environ.get(
     "EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH", "data/building_footprints_eagle_cove.geojson"

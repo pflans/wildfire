@@ -348,20 +348,22 @@ EAGLE_COVE_ASSESSMENT_GROUPS = [
      ["st_gutters_debris", "st_roof_intact", "st_roof_valleys_litter", "st_vents_no_screen",
       "st_garage_gaps", "st_wall_storage", "st_patio_cushions", "st_leaves_against", "st_openings_unsealed"]),
     ("Zone 1", "ZONE 1 (0-5 ft) Immediate Ignition Zone", "score_z1",
-     ["z1_mulch", "z1_comb_landscape", "z1_firewood", "z1_meter_comb", "z1_fence_attached", "z1_underdeck_storage"]),
+     ["z1_mulch", "z1_comb_landscape", "z1_firewood", "z1_meter_comb", "z1_fence_attached", "z1_underdeck_storage",
+      "z1_eaves_shrubs"]),
     ("Zone 2", "ZONE 2 (5-30 ft) Intermediate Ignition Zone", "score_z2",
-     ["z2_denseveg", "z2_ladder", "z2_crowns", "z2_eaves_shrubs", "z2_firewood", "z2_deadtrees"]),
-    ("Zone 3", "ZONE 3 (30-100 ft) Extended Zone", "score_z3", ["z3_contveg", "z3_deadwoody", "z3_stressed"]),
+     ["z2_denseveg", "z2_ladder", "z2_crowns", "z2_eaves_shrubs", "z2_firewood", "z2_deadtrees", "z2_deadwoody"]),
+    ("Zone 3", "ZONE 3 (30-100 ft) Extended Zone", "score_z3",
+     ["z3_contveg", "z3_deadwoody", "z3_stressed", "z3_crowns"]),
 ]
 
-# Fields where the new EagleMountainsHA domain is a 0-3 severity scale ("Score123": None/Low/Moderate/High),
+# Fields where the EagleMountainsHA2 domain is a 0-3 severity scale ("Score123": None/Low/Moderate/High),
 # confirmed against ArcGIS field domain metadata — NOT copied from the old schema's SEVERITY_SCALE_FIELDS,
 # since several fields that were severity-scaled in the old schema are plain Yes/No here.
 EAGLE_COVE_SEVERITY_SCALE_FIELDS = {
     "ac_slope_score",
-    "z1_comb_landscape",
-    "z2_denseveg", "z2_crowns", "z2_eaves_shrubs", "z2_deadtrees",
-    "z3_contveg", "z3_deadwoody", "z3_stressed",
+    "z1_comb_landscape", "z1_eaves_shrubs",
+    "z2_denseveg", "z2_crowns", "z2_eaves_shrubs", "z2_deadtrees", "z2_deadwoody",
+    "z3_contveg", "z3_deadwoody", "z3_stressed", "z3_crowns",
 }
 
 # st_roof_intact: 1 = "roof IS intact" (no risk) — opposite polarity from every other Yes/No
@@ -404,6 +406,7 @@ EAGLE_COVE_ATTRIBUTE_LABELS = {
     "z1_meter_comb": "Combustible material adjacent to natural gas meter",
     "z1_fence_attached": "Combustible fencing attached to structure",
     "z1_underdeck_storage": "Combustible material stored under deck/stairs",
+    "z1_eaves_shrubs": "Shrubs/tall grass beneath eaves or windows",
 
     "z2_denseveg": "Landscape vegetation dense and continuous",
     "z2_ladder": "Significant ladder fuels present",
@@ -411,10 +414,12 @@ EAGLE_COVE_ATTRIBUTE_LABELS = {
     "z2_eaves_shrubs": "Shrubs/tall grass beneath eaves or windows",
     "z2_firewood": "Firewood storage within 30 ft",
     "z2_deadtrees": "Standing dead trees present",
+    "z2_deadwoody": "Heavy dead or woody material present",
 
     "z3_contveg": "Continuous vegetation without openings",
     "z3_deadwoody": "Heavy dead or woody material present",
     "z3_stressed": "Standing dead or drought/insect-stressed tree present",
+    "z3_crowns": "Tree crowns lack adequate horizontal spacing",
 
     "st_gutters_debris": "Gutters contain combustible debris",
     "st_roof_intact": "Roof coverings damaged or not intact",
@@ -433,8 +438,6 @@ EAGLE_COVE_ATTRIBUTE_LABELS = {
 
 # Recommendation text and trigger rules from issue #31. A recommendation fires when the
 # (normalized) field value is > 0, unless the field has a higher threshold below.
-# z2_eaves_shrubs is the layer's only eaves field (the issue's z1_eaves_shrubs doesn't exist),
-# so its text says "Zone 2" to match the section it renders under.
 EAGLE_COVE_FIELD_RECOMMENDATIONS = {
     "ac_slope_score": "Steep slope: increase defensible space distances downslope and prioritize fuels reduction below the home.",
     "ac_driveway_encroach": "Driveway access: clear encroaching vegetation and maintain adequate width/vertical clearance for fire apparatus.",
@@ -456,6 +459,7 @@ EAGLE_COVE_FIELD_RECOMMENDATIONS = {
     "z1_meter_comb": "Zone 1: maintain a noncombustible buffer around the gas meter (keep ~3 ft clearance).",
     "z1_fence_attached": "Zone 1: add a noncombustible break (metal gate/transition) where fencing meets the structure.",
     "z1_underdeck_storage": "Zone 1: remove combustibles from under/on decks and stairs; consider noncombustible screening/enclosure where appropriate.",
+    "z1_eaves_shrubs": "Zone 1: remove shrubs/tall grass beneath eaves and windows; keep vegetation below window height and away from walls.",
 
     "z2_denseveg": "Zone 2: reduce continuous vegetation by creating separation breaks and reducing shrub mass/continuity.",
     "z2_ladder": "Zone 2: reduce ladder fuels by limbing up trees and removing shrubs beneath canopies.",
@@ -463,10 +467,12 @@ EAGLE_COVE_FIELD_RECOMMENDATIONS = {
     "z2_eaves_shrubs": "Zone 2: remove shrubs/tall grass beneath eaves and windows; keep vegetation below window height and away from walls.",
     "z2_firewood": "Zone 2: relocate firewood beyond 30 ft and store it on a noncombustible base.",
     "z2_deadtrees": "Zone 2: remove dead/diseased/stressed trees, prioritizing those closest to the structure and along access routes.",
+    "z2_deadwoody": "Zone 2: reduce heavy dead/down fuels and slash concentrations.",
 
     "z3_contveg": "Zone 3: create openings/fuel breaks and maintain a mosaic pattern of spacing to slow fire spread.",
     "z3_deadwoody": "Zone 3: reduce heavy dead/down fuels and slash concentrations.",
     "z3_stressed": "Zone 3: remove or mitigate dead/stressed hazard trees, especially upslope and in aligned drainages.",
+    "z3_crowns": "Zone 3: thin trees to increase crown spacing and reduce canopy continuity.",
 }
 
 # Minimum value that triggers a field's recommendation, for fields where any score > 0 isn't
