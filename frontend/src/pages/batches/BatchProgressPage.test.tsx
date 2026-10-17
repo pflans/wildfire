@@ -89,6 +89,8 @@ function defaults(b: Json = batch(), p: Json = progress()) {
       );
     if (call.path === "/api/v1/reports/21/regenerate")
       return jsonResponse({ id: 902, status: "queued" }, 202);
+    if (call.path === "/api/v1/batches/3/sync")
+      return jsonResponse({ id: 904, status: "queued" }, 202);
     if (call.path === "/api/v1/batches/3/summary")
       return jsonResponse({ id: 903, status: "queued" }, 202);
     return undefined;
@@ -140,6 +142,40 @@ describe("BatchProgressPage", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Queued report #21 again.")).toBeInTheDocument();
     expect(calls).toContainEqual({ method: "POST", path: "/api/v1/reports/21/regenerate" });
+  });
+
+  it("syncs the source layer once report jobs are done", async () => {
+    const done = progress({ done: true, active_jobs: 0, failures: [] });
+    const calls = mockApi(defaults(batch(), done));
+    renderApp("/batches/3");
+    const source = within(await screen.findByRole("region", { name: "Source layer" }));
+    expect(source.getByText("Not synced yet")).toBeInTheDocument();
+    await userEvent.click(source.getByRole("button", { name: "Sync from ArcGIS" }));
+    expect(await screen.findByText(/^Syncing from ArcGIS\./)).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "POST", path: "/api/v1/batches/3/sync" });
+  });
+
+  it("disables the sync while report jobs run and shows a failed sync", async () => {
+    mockApi(
+      defaults(
+        batch(),
+        progress({
+          batch_jobs: {
+            sync_batch_source: {
+              id: 5,
+              status: "failed",
+              error: "ArcGIS token expired",
+              finished_at: "2026-10-11T09:00:00+00:00",
+            },
+            batch_summary: null,
+          },
+        }),
+      ),
+    );
+    renderApp("/batches/3");
+    const source = within(await screen.findByRole("region", { name: "Source layer" }));
+    expect(source.getByText("Last sync failed: ArcGIS token expired")).toBeInTheDocument();
+    expect(source.getByRole("button", { name: "Sync from ArcGIS" })).toBeDisabled();
   });
 
   it("generates the summary sheet and links to it once it exists", async () => {
@@ -263,6 +299,7 @@ describe("BatchProgressPage", () => {
     renderApp("/batches/3");
     await screen.findByRole("heading", { name: "Eagle Cove 2026" });
     expect(screen.queryByRole("region", { name: "Summary sheet" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Source layer" })).not.toBeInTheDocument();
   });
 
   it("shows an error when the batch cannot be loaded", async () => {

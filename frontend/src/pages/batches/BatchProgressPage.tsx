@@ -113,6 +113,11 @@ export function BatchProgressPage() {
       );
       return `Queued ${r.enqueued.length} of ${r.enqueued.length + r.skipped.length} reports.`;
     });
+  const syncSource = () =>
+    act(async () => {
+      unwrap(await api.POST("/api/v1/batches/{batch_id}/sync", { params: { path } }));
+      return "Syncing from ArcGIS. Generate the reports again once it finishes to use the new data.";
+    });
   const makeSummary = () =>
     act(async () => {
       unwrap(await api.POST("/api/v1/batches/{batch_id}/summary", { params: { path } }));
@@ -149,6 +154,7 @@ export function BatchProgressPage() {
   const finished = (counts.ready ?? 0) + (counts.failed ?? 0);
   const eagleCove = batch.profile === "eagle_cove";
   const drafts = counts.draft ?? 0;
+  const reportJobs = data.progress.active_jobs > 0;
 
   return (
     <>
@@ -269,6 +275,33 @@ export function BatchProgressPage() {
               ))}
             </tbody>
           </table>
+        </section>
+      )}
+
+      {eagleCove && (
+        <section className="card" style={{ marginBottom: "var(--s5)" }} aria-label="Source layer">
+          <div className="toolbar">
+            <h2>Source layer</h2>
+            <span className="small muted">
+              {isActive(syncJob)
+                ? "Syncing…"
+                : syncJob?.status === "failed"
+                  ? `Last sync failed: ${syncJob.error ?? "unknown error"}`
+                  : syncJob?.finished_at
+                    ? `Synced ${formatDateTime(syncJob.finished_at)}`
+                    : "Not synced yet"}
+            </span>
+            <span className="spacer"></span>
+            <button
+              type="button"
+              className="btn sm"
+              disabled={busy || isActive(syncJob) || isActive(summaryJob) || reportJobs}
+              title={reportJobs ? "Wait for the report jobs to finish" : undefined}
+              onClick={syncSource}
+            >
+              <span className="i i-sync sm" aria-hidden="true"></span>Sync from ArcGIS
+            </button>
+          </div>
         </section>
       )}
 
