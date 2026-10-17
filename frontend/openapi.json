@@ -194,7 +194,7 @@
           {
             "in": "query",
             "name": "sort",
-            "description": "Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score, parcel_id, building_id. Default: -updated_at. NULLs sort first ascending, last descending",
+            "description": "Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score, parcel_id, building_id, assessor, assess_date. Default: -updated_at. NULLs sort first ascending, last descending",
             "schema": {
               "type": "string",
               "default": null,
@@ -2088,6 +2088,13 @@
           "building_id": {
             "nullable": true
           },
+          "assessor": {
+            "nullable": true
+          },
+          "assess_date": {
+            "description": "Assessment date, epoch milliseconds as in the source layer",
+            "nullable": true
+          },
           "batch_id": {
             "type": "integer",
             "nullable": true
@@ -2497,6 +2504,13 @@
             "nullable": true
           },
           "building_id": {
+            "nullable": true
+          },
+          "assessor": {
+            "nullable": true
+          },
+          "assess_date": {
+            "description": "Assessment date, epoch milliseconds as in the source layer",
             "nullable": true
           },
           "batch_id": {

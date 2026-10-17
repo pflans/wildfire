@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { addressOf, formatDateTime, formatScore, riskClass, statusLabel } from "./format";
+import {
+  addressOf,
+  formatDate,
+  formatDateTime,
+  formatScore,
+  riskClass,
+  statusLabel,
+} from "./format";
 
 describe("format", () => {
   it("strips the county prefix of UTAddPtID", () => {
@@ -8,6 +15,12 @@ describe("format", () => {
     expect(addressOf(null)).toBeNull();
     expect(addressOf("SUMMIT CO|")).toBeNull();
     expect(addressOf("PARK CITY | ")).toBeNull();
+  });
+
+  it("formats ArcGIS dates in UTC", () => {
+    expect(formatDate(1699920000000)).toBe("Nov 14, 2023");
+    expect(formatDate("Oct 2")).toBe("Oct 2");
+    expect(formatDate(null)).toBe("–");
   });
 
   it("labels statuses", () => {

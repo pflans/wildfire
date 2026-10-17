@@ -9,7 +9,8 @@ import report_fields
 from report_builder import _total_score
 
 SUMMARY_KEYS = {
-    "id", "objectid", "address", "parcel_id", "building_id", "batch_id", "profile", "template",
+    "id", "objectid", "address", "parcel_id", "building_id", "assessor", "assess_date", "batch_id",
+    "profile", "template",
     "status",
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
     "created_at", "updated_at", "last_error",
@@ -114,7 +115,8 @@ def events(path, rid, action=None):
 # --- list --------------------------------------------------------------------
 
 def test_list_envelope_and_item_keys(client, path):
-    make(path, 1, {"ParcelID": "P1", "BuildingID": "B1", "score_z1": 2, "score_z2": 3, "risk_rate": "Low"})
+    make(path, 1, {"ParcelID": "P1", "BuildingID": "B1", "assessor": "J. Doe", "assess_date": 1700000000000,
+                   "score_z1": 2, "score_z2": 3, "risk_rate": "Low"})
 
     resp = client.get("/api/v1/reports")
 
@@ -126,6 +128,7 @@ def test_list_envelope_and_item_keys(client, path):
     assert set(item) == SUMMARY_KEYS
     assert item["address"] == "ADDR 1"
     assert item["parcel_id"] == "P1" and item["building_id"] == "B1"
+    assert item["assessor"] == "J. Doe" and item["assess_date"] == 1700000000000
     assert item["objectid"] == 1
     assert item["status"] == "ready"
     assert item["profile"] == "default"
@@ -364,6 +367,18 @@ def test_sort_by_parcel_and_building_id(client, path):
 
     assert get("parcel_id") == [r2, r1, r3]
     assert get("-building_id") == [r2, r3, r1]
+
+
+def test_sort_by_assessor_and_assess_date(client, path):
+    r1 = make(path, 1, {"assessor": "B", "assess_date": 1700000000000})
+    r2 = make(path, 2, {"assessor": "A", "assess_date": 1600000000000})
+    r3 = make(path, 3, {"assessor": "C", "assess_date": 1800000000000})
+
+    def get(sort):
+        return ids(client.get("/api/v1/reports", query_string={"sort": sort}))
+
+    assert get("assessor") == [r2, r1, r3]
+    assert get("-assess_date") == [r3, r1, r2]
 
 
 def test_default_sort_is_newest_updated_first(client, sortable):
