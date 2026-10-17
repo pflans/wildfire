@@ -5,8 +5,9 @@ publishes them as the next version. Saved overrides are keyed on the report and 
 changed here; db.complete_regeneration snapshots them into the new version (#89), and copies
 an uploaded cover image into it (#114).
 
-sync_batch_source imports the Eagle Cove HA layer into a batch (features stored under negated
-objectids, see db.source_of); batch_summary lives in summary_sheet.
+sync_batch_source imports the batch's source layer, an Eagle Cove-schema layer, into the batch
+(features stored under negative objectids, see db.layer_objectid); batch_summary lives in
+summary_sheet.
 """
 import json
 import os
@@ -222,10 +223,11 @@ def regenerate_report(job, ctx):
 
 
 def sync_batch_source(job, ctx):
-    """Handler for 'sync_batch_source' jobs: import the Eagle Cove HA layer into the batch."""
+    """Handler for 'sync_batch_source' jobs: import the batch's source layer into the batch."""
     payload = json.loads(job["payload_json"] or "{}")
-    if payload.get("source") != db.EAGLE_COVE_SOURCE:
-        raise GenerationError(f"Unsupported batch source {payload.get('source')!r}.")
+    layer = db.get_batch_source_layer(ctx.db_path, job["batch_id"])
+    if layer is None:
+        raise GenerationError(f"Batch {job['batch_id']} has no source layer.")
 
     ctx.progress("fetch", 0, 2)
     if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
@@ -234,7 +236,7 @@ def sync_batch_source(job, ctx):
         config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
     )
     result = arcgis_client.fetch_all_features(
-        token, config.EAGLE_COVE_HA_LAYER_URL, where=payload.get("where") or "1=1"
+        token, layer[1], where=payload.get("where") or "1=1"
     )
     id_field = result.get("objectIdFieldName") or "OBJECTID"
 

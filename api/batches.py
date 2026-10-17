@@ -3,7 +3,10 @@ progress, retry failures, source re-sync, the summary sheet and export."""
 import tempfile
 
 import marshmallow as ma
+import requests
 
+import arcgis_client
+import config
 import db
 import report_export
 import storage
@@ -22,6 +25,8 @@ blp = Blueprint(
 )
 
 MAX_SELECTION = 1000
+# Fields a source layer needs to be imported with the Eagle Cove report profile.
+SOURCE_LAYER_FIELDS = ("BuildingID", "ParcelID", "UTAddPtID")
 SORT_FIELDS = tuple(db.BATCH_SORT_COLUMNS)
 DEFAULT_SORT = "-created_at"
 LOCATION = {"Location": {"description": "URL of the job", "schema": {"type": "string"}}}
@@ -63,9 +68,19 @@ class CreateBatchSchema(ma.Schema):
     filter = ma.fields.Nested(
         BatchFilterSchema, metadata={"description": "Select the reports GET /reports would list"})
     source = ma.fields.String(
-        validate=ma.validate.OneOf([db.EAGLE_COVE_SOURCE]),
-        metadata={"description": "Import a source layer into the new batch (queues a sync job)"},
+        metadata={"description": "URL of an ArcGIS point feature layer with the Eagle Cove HA "
+                                 "schema to import into the new batch (queues a sync job). "
+                                 f"{db.EAGLE_COVE_SOURCE} is the configured Eagle Cove HA layer"},
     )
+
+    @ma.validates("source")
+    def _check_source(self, value, **kwargs):
+        if value == db.EAGLE_COVE_SOURCE:
+            return
+        try:
+            ma.validate.URL(schemes={"http", "https"})(value.strip())
+        except ma.ValidationError:
+            raise ma.ValidationError(f"Must be a layer URL or {db.EAGLE_COVE_SOURCE!r}.")
 
     @ma.validates("objectids")
     def _unique(self, value, **kwargs):
@@ -108,6 +123,8 @@ class BatchSchema(ma.Schema):
     id = ma.fields.Integer(required=True)
     name = ma.fields.String(required=True)
     profile = ma.fields.String(required=True)
+    source_url = ma.fields.String(allow_none=True, metadata={
+        "description": "URL of the layer the batch imports from (eagle_cove batches)"})
     created_at = ma.fields.String(required=True)
     report_count = ma.fields.Integer(required=True, metadata={"description": "Non-archived reports"})
     counts = ma.fields.Dict(
@@ -183,6 +200,29 @@ def _enqueue_batch_job(batch_id, type, payload):
     return job_body(job), 202, {"Location": f"/api/v1/jobs/{job['id']}"}
 
 
+def _check_source_layer(url):
+    """Abort unless the layer at url is reachable with the org credentials and is a point
+    feature layer with SOURCE_LAYER_FIELDS."""
+    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
+        abort(503, "WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+    try:
+        token = arcgis_client.get_access_token(
+            config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
+    except (RuntimeError, requests.RequestException, ValueError) as exc:
+        abort(503, f"Could not sign in to ArcGIS: {exc}")
+    try:
+        info = arcgis_client.fetch_layer_info(token, url)
+    except (RuntimeError, requests.RequestException, ValueError) as exc:
+        abort(422, f"The layer is not reachable with the org credentials: {exc}")
+    if info.get("type") != "Feature Layer" or info.get("geometryType") != "esriGeometryPoint":
+        abort(422, "The source must be a point feature layer.")
+    names = {f.get("name") for f in info.get("fields") or []}
+    missing = [f for f in SOURCE_LAYER_FIELDS if f not in names]
+    if missing:
+        abort(422, f"The layer is missing required fields: {', '.join(missing)}.",
+              details={"fields": missing})
+
+
 def _resolve_filter(flt):
     statuses = [s.strip() for s in flt["status"].split(",")] if flt.get("status") else None
     rows, total = db.list_reports_page(
@@ -204,8 +244,9 @@ def _resolve_filter(flt):
 @blp.doc(
     operationId="createBatch",
     description="Create a batch from objectids, from the /reports list filters, or by "
-                "importing a source layer (source=eagle_cove_ha queues a sync job: poll "
-                "active_job with getJob). Creating from objectids or a filter is all-or-nothing.",
+                "importing a source layer (source is the layer URL, or eagle_cove_ha for the "
+                "configured Eagle Cove HA layer; queues a sync job: poll active_job with "
+                "getJob). Creating from objectids or a filter is all-or-nothing.",
 )
 @blp.arguments(CreateBatchSchema, location="json")
 @blp.response(201, BatchSchema, headers={
@@ -214,14 +255,20 @@ def _resolve_filter(flt):
     "Duplicate name, or reports are archived or already in another batch (details.report_ids)"))
 @blp.alt_response(422, response="UNPROCESSABLE_ENTITY", description=(
     "Invalid selection (unknown objectids in details.objectids, empty or oversized filter, "
-    "source with a non-eagle_cove profile)"))
+    "source with a non-eagle_cove profile, source layer unreachable or missing required "
+    "fields in details.fields)"))
+@blp.alt_response(503, response="SERVICE_UNAVAILABLE", description=(
+    "The ArcGIS org credentials are not configured or sign-in failed"))
 def create_batch(body):
     source = body.get("source")
     profile = body.get("profile")
     if source:
         if profile not in (None, "eagle_cove"):
-            abort(422, "source 'eagle_cove_ha' requires profile 'eagle_cove'.")
+            abort(422, "A source layer requires profile 'eagle_cove'.")
         profile = "eagle_cove"
+        if source != db.EAGLE_COVE_SOURCE:
+            source = db.normalize_layer_url(source)
+            _check_source_layer(source)
     elif profile is None and "objectids" in body and all(
             db.source_of(oid) == db.EAGLE_COVE_SOURCE for oid in body["objectids"]):
         profile = "eagle_cove"
@@ -273,16 +320,17 @@ def get_batch(batch_id):
 @blp.route("/<int:batch_id>/sync", methods=["POST"])
 @blp.doc(
     operationId="syncBatch",
-    description="Re-import the Eagle Cove HA layer into the batch (new features create draft "
-                "reports; existing ones get updated attributes). Poll the job with getJob.",
+    description="Re-import the batch's source layer (source_url) into the batch (new features "
+                "create draft reports; existing ones get updated attributes). Poll the job "
+                "with getJob.",
 )
 @blp.response(202, JobSchema, headers=LOCATION)
 @blp.alt_response(404, response="NOT_FOUND")
 @blp.alt_response(409, response="CONFLICT", description=(
-    "Not an eagle_cove batch, report jobs are active, or a batch job is active (details.job_id)"))
+    "Not an eagle_cove batch, no source layer, report jobs are active, or a batch job is "
+    "active (details.job_id)"))
 def sync_batch(batch_id):
-    return _enqueue_batch_job(
-        batch_id, "sync_batch_source", {"source": db.EAGLE_COVE_SOURCE, "where": "1=1"})
+    return _enqueue_batch_job(batch_id, "sync_batch_source", {"where": "1=1"})
 
 
 @blp.route("/<int:batch_id>/regenerate", methods=["POST"])

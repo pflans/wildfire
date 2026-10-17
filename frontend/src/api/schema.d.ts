@@ -361,7 +361,7 @@ export interface paths {
         };
         get: operations["listBatches"];
         put?: never;
-        /** @description Create a batch from objectids, from the /reports list filters, or by importing a source layer (source=eagle_cove_ha queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing. */
+        /** @description Create a batch from objectids, from the /reports list filters, or by importing a source layer (source is the layer URL, or eagle_cove_ha for the configured Eagle Cove HA layer; queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing. */
         post: operations["createBatch"];
         delete?: never;
         options?: never;
@@ -398,7 +398,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Re-import the Eagle Cove HA layer into the batch (new features create draft reports; existing ones get updated attributes). Poll the job with getJob. */
+        /** @description Re-import the batch's source layer (source_url) into the batch (new features create draft reports; existing ones get updated attributes). Poll the job with getJob. */
         post: operations["syncBatch"];
         delete?: never;
         options?: never;
@@ -848,16 +848,15 @@ export interface components {
             objectids?: number[];
             /** @description Select the reports GET /reports would list */
             filter?: components["schemas"]["BatchFilter"];
-            /**
-             * @description Import a source layer into the new batch (queues a sync job)
-             * @enum {string}
-             */
-            source?: "eagle_cove_ha";
+            /** @description URL of an ArcGIS point feature layer with the Eagle Cove HA schema to import into the new batch (queues a sync job). eagle_cove_ha is the configured Eagle Cove HA layer */
+            source?: string;
         };
         Batch: {
             id: number;
             name: string;
             profile: string;
+            /** @description URL of the layer the batch imports from (eagle_cove batches) */
+            source_url?: string | null;
             created_at: string;
             /** @description Non-archived reports */
             report_count: number;
@@ -1652,6 +1651,7 @@ export interface operations {
             };
             409: components["responses"]["CONFLICT"];
             422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            503: components["responses"]["SERVICE_UNAVAILABLE"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

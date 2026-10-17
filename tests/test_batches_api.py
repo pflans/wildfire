@@ -309,7 +309,7 @@ def test_sync_enqueue_202_and_second_sync_409_with_job_id(client, path):
     job = resp.get_json()
     assert resp.headers["Location"] == f"/api/v1/jobs/{job['id']}"
     assert job["type"] == "sync_batch_source" and job["report_id"] is None
-    assert job["payload"] == {"source": "eagle_cove_ha", "where": "1=1"}
+    assert job["payload"] == {"where": "1=1"}
     e = err(client.post(f"{BATCHES}/{batch_id}/sync"), 409, "conflict")
     assert e["details"]["job_id"] == job["id"]
     assert client.get(f"{BATCHES}/{batch_id}").get_json()["active_job"]["id"] == job["id"]
