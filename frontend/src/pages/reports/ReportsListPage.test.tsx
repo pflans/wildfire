@@ -134,7 +134,7 @@ describe("reports list", () => {
     expect(within(row2).getByText("Never")).toBeInTheDocument();
     expect(within(row2).queryByText(/^v\d/)).toBeNull();
     expect(screen.getByText("6 reports")).toBeInTheDocument();
-    expect(screen.getByText("avg 60")).toBeInTheDocument();
+    expect(screen.queryByText(/^avg/)).toBeNull();
   });
 
   it("shows the failure error on a failed row", async () => {

@@ -133,9 +133,7 @@ export function ReportsTable({
             <td></td>
             <td></td>
             <td></td>
-            <td className="num">
-              {counts.avg_total_score != null ? `avg ${formatScore(counts.avg_total_score)}` : ""}
-            </td>
+            <td></td>
             <td></td>
             <td></td>
             <td></td>
