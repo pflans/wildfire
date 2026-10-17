@@ -17,6 +17,8 @@ export const SORT_FIELDS = [
   "address",
   "parcel_id",
   "building_id",
+  "assessor",
+  "assess_date",
   "total_score",
   "status",
   "generated_at",

@@ -899,6 +899,8 @@ _REPORTS_QUERY = (
     "json_extract(a.attrs, '$.UTAddPtID') AS address, "
     "json_extract(a.attrs, '$.ParcelID') AS parcel_id, "
     "json_extract(a.attrs, '$.BuildingID') AS building_id, "
+    "json_extract(a.attrs, '$.assessor') AS assessor, "
+    "json_extract(a.attrs, '$.assess_date') AS assess_date, "
     "a.batch_id AS batch_id, a.profile AS profile, a.template AS template, "
     "a.status AS status, "
     "a.current_version AS current_version, a.generated_at AS generated_at, "
@@ -921,6 +923,8 @@ REPORT_SORT_COLUMNS = {
     "total_score": "total_score",
     "parcel_id": "parcel_id",
     "building_id": "building_id",
+    "assessor": "assessor",
+    "assess_date": "assess_date",
 }
 
 

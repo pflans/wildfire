@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import {
   addressOf,
+  formatDate,
   formatDateTime,
   formatScore,
   riskClass,
@@ -18,6 +19,8 @@ const COLUMNS: { field: string; label: string; num?: boolean }[] = [
   { field: "address", label: "Address" },
   { field: "parcel_id", label: "ParcelID" },
   { field: "building_id", label: "BuildingID" },
+  { field: "assessor", label: "Assessor" },
+  { field: "assess_date", label: "Assessment date" },
   { field: "risk_rate", label: "Risk rating" },
   { field: "total_score", label: "Score", num: true },
   { field: "status", label: "Status" },
@@ -27,6 +30,8 @@ const SORTABLE = new Set([
   "address",
   "parcel_id",
   "building_id",
+  "assessor",
+  "assess_date",
   "total_score",
   "status",
   "generated_at",
@@ -130,12 +135,9 @@ export function ReportsTable({
             <td>
               {counts.total.toLocaleString("en-US")} {counts.total === 1 ? "report" : "reports"}
             </td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td></td>
+            {COLUMNS.slice(1).map((c) => (
+              <td key={c.field}></td>
+            ))}
             <td></td>
           </tr>
         )}
@@ -173,6 +175,12 @@ export function ReportsTable({
               </td>
               <td className={report.building_id == null ? "muted" : "mono"}>
                 {textOrDash(report.building_id)}
+              </td>
+              <td className={report.assessor == null ? "muted" : undefined}>
+                {textOrDash(report.assessor)}
+              </td>
+              <td className={report.assess_date == null ? "muted" : undefined}>
+                {formatDate(report.assess_date)}
               </td>
               <td>
                 <RiskCell rating={report.risk_rate} />

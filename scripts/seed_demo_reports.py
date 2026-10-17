@@ -33,6 +33,7 @@ ERRORS = (
     "Elevation service timed out after 30 s. 3 of 3 attempts used.",
 )
 RISKS = ("Low", "Moderate", "High", "Extreme")
+ASSESSORS = ("J. Alvarez", "M. Chen", "R. Okafor")
 SCORE_FIELDS = ("score_z1", "score_z2", "score_z3", "score_str", "score_acc")
 
 
@@ -67,6 +68,8 @@ def seed(db_path, count, seed_value):
             "ParcelID": f"SM-{rng.randint(100, 999)}-{rng.randint(1000, 9999)}",
             "BuildingID": None if rng.random() < 0.05 else f"B-{n:05d}",
             "risk_rate": risk,
+            "assessor": rng.choice(ASSESSORS),
+            "assess_date": int((ANCHOR - timedelta(days=rng.randint(40, 120))).timestamp() * 1000),
         }
         base = {"Low": 2, "Moderate": 5, "High": 8, "Extreme": 11}.get(risk, 4)
         for field in SCORE_FIELDS:

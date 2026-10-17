@@ -28,6 +28,19 @@ export function formatDateTime(value: string | null | undefined, now = new Date(
   });
 }
 
+/** "Nov 14, 2023" for an ArcGIS date (epoch milliseconds, read as UTC like the PDF report);
+ * other text as is; "–" when missing. */
+export function formatDate(value: unknown): string {
+  if (value == null || value === "") return "–";
+  if (typeof value !== "number") return String(value);
+  return new Date(value).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 /** The list's `address` is the raw UTAddPtID, "COUNTY|123 Main St". Drop the county prefix. */
 export function addressOf(raw: unknown): string | null {
   if (typeof raw !== "string") return null;

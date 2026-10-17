@@ -578,6 +578,9 @@ export interface components {
             address?: unknown;
             parcel_id?: unknown;
             building_id?: unknown;
+            assessor?: unknown;
+            /** @description Assessment date, epoch milliseconds as in the source layer */
+            assess_date?: unknown;
             batch_id?: number | null;
             /** @description Effective profile */
             profile: string;
@@ -686,6 +689,9 @@ export interface components {
             address?: unknown;
             parcel_id?: unknown;
             building_id?: unknown;
+            assessor?: unknown;
+            /** @description Assessment date, epoch milliseconds as in the source layer */
+            assess_date?: unknown;
             batch_id?: number | null;
             /** @description Effective profile */
             profile: string;
@@ -1121,7 +1127,7 @@ export interface operations {
                 page?: number;
                 /** @description Items per page (max 100) */
                 per_page?: number;
-                /** @description Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score, parcel_id, building_id. Default: -updated_at. NULLs sort first ascending, last descending */
+                /** @description Comma-separated, '-' for descending. Fields: id, address, status, updated_at, generated_at, total_score, parcel_id, building_id, assessor, assess_date. Default: -updated_at. NULLs sort first ascending, last descending */
                 sort?: string | null;
                 /** @description Case-insensitive substring of address, parcel ID, or building ID */
                 q?: string;

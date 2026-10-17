@@ -12,6 +12,8 @@ function report(id: number, extra: Json = {}): Json {
     address: `SUMMIT CO|${id} Aspen Rd`,
     parcel_id: `P-${id}`,
     building_id: `B-${id}`,
+    assessor: "J. Doe",
+    assess_date: 1699920000000,
     batch_id: 1,
     profile: "default",
     status: "ready",
@@ -102,6 +104,8 @@ describe("reports list", () => {
         report(2, {
           parcel_id: null,
           building_id: null,
+          assessor: null,
+          assess_date: null,
           risk_rate: null,
           total_score: null,
           status: "draft",
@@ -118,6 +122,8 @@ describe("reports list", () => {
       "Address",
       "ParcelID",
       "BuildingID",
+      "Assessor",
+      "Assessment date",
       "Risk rating",
       "Score",
       "Status",
@@ -128,8 +134,10 @@ describe("reports list", () => {
     const row1 = link.closest("tr")!;
     expect(within(row1).getByText("2 edits")).toBeInTheDocument();
     expect(within(row1).getByText("v2")).toBeInTheDocument();
+    expect(within(row1).getByText("J. Doe")).toBeInTheDocument();
+    expect(within(row1).getByText("Nov 14, 2023")).toBeInTheDocument();
     const row2 = screen.getByRole("link", { name: "2 Aspen Rd" }).closest("tr")!;
-    expect(within(row2).getAllByText("–")).toHaveLength(3);
+    expect(within(row2).getAllByText("–")).toHaveLength(5);
     expect(within(row2).getByText("Not rated")).toBeInTheDocument();
     expect(within(row2).getByText("Never")).toBeInTheDocument();
     expect(within(row2).queryByText(/^v\d/)).toBeNull();

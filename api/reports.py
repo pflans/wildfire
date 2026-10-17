@@ -42,6 +42,9 @@ class ReportSummarySchema(ma.Schema):
     address = ma.fields.Raw(allow_none=True)
     parcel_id = ma.fields.Raw(allow_none=True)
     building_id = ma.fields.Raw(allow_none=True)
+    assessor = ma.fields.Raw(allow_none=True)
+    assess_date = ma.fields.Raw(
+        allow_none=True, metadata={"description": "Assessment date, epoch milliseconds as in the source layer"})
     batch_id = ma.fields.Integer(allow_none=True)
     profile = ma.fields.String(required=True, metadata={"description": "Effective profile"})
     template = ma.fields.String(
