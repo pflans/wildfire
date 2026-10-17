@@ -17,7 +17,7 @@ DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides",
                               "cover"}
 FIELD_KEYS = {
     "label", "origin", "kind", "source", "override", "value", "overridden",
-    "min", "max", "min_length", "max_length",
+    "min", "max", "min_length", "max_length", "group", "inverted",
 }
 
 
@@ -400,6 +400,18 @@ TOTAL_CASES = {
 }
 
 
+ITEM_TOTAL_CASES = {
+    "items": {"score_z1": 4, "z1_mulch": 1, "z1_firewood": 0, "score_str": 2, "st_gutters": 0},
+    "item_sources_not_numeric": {"score_z1": "x", "z1_mulch": None, "st_gutters": "1"},
+    "roof_intact": {"score_str": 2, "st_roof_intact": 1, "score_z1": 1},
+}
+ITEM_OVERRIDES = {
+    "items": {"z1_mulch": 3, "z1_firewood": 2, "st_gutters": 1},
+    "item_sources_not_numeric": {"z1_mulch": 2, "st_gutters": 1},
+    "roof_intact": {"st_roof_intact": 0},
+}
+
+
 @pytest.mark.parametrize("override_case", [None, {"score_z1": 100}, {"score_str": -50, "score_acc": 3}])
 def test_sql_total_score_matches_python_total_and_detail(client, path, override_case):
     rids = {}
@@ -420,6 +432,38 @@ def test_sql_total_score_matches_python_total_and_detail(client, path, override_
     assert items[rids["all_non_numeric"][0]]["total_score"] is None or override_case
 
 
+@pytest.mark.parametrize("own_override", [None, {"score_z1": 10}])
+def test_sql_total_score_follows_item_scores_like_the_detail(client, path, own_override):
+    rids = {}
+    for i, (name, attrs) in enumerate(ITEM_TOTAL_CASES.items(), start=1):
+        if name == "roof_intact":
+            batch = db.create_batch(path, "ec", profile="eagle_cove")
+            feature(path, i, **attrs)
+            rids[name] = db.create_report(path, i, batch_id=batch)
+        else:
+            rids[name] = make(path, i, attrs)
+        assert patch(client, rids[name], {**ITEM_OVERRIDES[name], **(own_override or {})}).status_code == 200
+
+    items = {i["id"]: i for i in client.get("/api/v1/reports?per_page=100").get_json()["data"]}
+
+    expected = {"items": 4 + 4 + 2 + 1, "item_sources_not_numeric": 0 + 2 + 1, "roof_intact": 2 + 1 + 1}
+    if own_override:
+        expected = {"items": 10 + 3, "item_sources_not_numeric": 10 + 1, "roof_intact": 10 + 3}
+    for name, rid in rids.items():
+        detail = client.get(f"/api/v1/reports/{rid}").get_json()
+        assert detail["total_score"] == expected[name], name
+        assert items[rid]["total_score"] == expected[name], name
+
+
+def test_detail_section_score_follows_items_but_keeps_its_arcgis_source(client, path):
+    rid = make(path, 1, {"score_z1": 4, "z1_mulch": 1})
+    patch(client, rid, {"z1_mulch": 3})
+
+    z1 = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]["score_z1"]
+
+    assert z1["value"] == 6 and z1["source"] == 4 and z1["overridden"] is False
+
+
 # --- detail ------------------------------------------------------------------
 
 def test_detail_shape(client, path):
@@ -433,11 +477,13 @@ def test_detail_shape(client, path):
     assert body["version"]["version"] == 1
     assert body["overrides"] == []
     assert body["cover"] == {"source": "streetview", "upload_url": None}
-    assert list(body["fields"]) == list(report_fields.FIELDS)
+    specs = report_fields.fields_for("default")
+    assert list(body["fields"]) == list(specs)
     for name, f in body["fields"].items():
         assert set(f) == FIELD_KEYS, name
-        spec = report_fields.FIELDS[name]
+        spec = specs[name]
         assert f["label"] == spec.label and f["origin"] == spec.origin and f["kind"] == spec.kind
+        assert f["group"] == spec.group
         assert f["overridden"] is False and f["override"] is None
         assert f["value"] == f["source"]
     assert body["fields"]["parcel_acres"]["source"] == 0.5
@@ -465,7 +511,7 @@ def test_detail_draft_has_null_version_and_sources(client, path):
 
     assert body["version"] is None
     assert body["version_count"] == 0
-    assert len(body["fields"]) == 16
+    assert len(body["fields"]) == len(report_fields.fields_for("default"))
     for name, spec in report_fields.FIELDS.items():
         if spec.origin == "version":
             assert body["fields"][name]["source"] is None
@@ -582,6 +628,50 @@ def test_patch_bool_and_zero_overrides_roundtrip(client, path):
     assert fields["in_wui_zone"]["value"] is False and fields["in_wui_zone"]["source"] is True
     assert fields["parcel_acres"]["value"] == 0
     assert fields["score_str"]["value"] == -2
+
+
+def test_detail_lists_the_profiles_item_scores(client, path):
+    rid = make(path, 1, {"st_gutters": 1, "z1_mulch": 2})
+    batch = db.create_batch(path, "ec", profile="eagle_cove")
+    feature(path, 2, z1_comb_landscape=3)
+    ec = db.create_report(path, 2, batch_id=batch)
+
+    fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
+    ec_fields = client.get(f"/api/v1/reports/{ec}").get_json()["fields"]
+
+    assert fields["st_gutters"] == {
+        "label": "Gutters contain combustible debris", "origin": "attributes", "kind": "integer",
+        "source": 1, "override": None, "value": 1, "overridden": False, "min": 0, "max": 1,
+        "min_length": None, "max_length": None,
+        "group": "Structural Hardening and Ember Resistance", "inverted": False,
+    }
+    assert fields["z1_mulch"]["max"] == 3 and fields["z1_mulch"]["group"] == "Zone 1"
+    assert fields["score_z1"]["group"] is None
+    assert "z1_comb_landscape" not in fields
+    assert ec_fields["z1_comb_landscape"]["value"] == 3
+    assert ec_fields["st_roof_intact"]["label"] == "Roof coverings intact"
+    assert ec_fields["st_roof_intact"]["inverted"] is True
+    assert "z1_comb_veg" not in ec_fields
+
+
+def test_patch_item_score_sets_and_clears_override(client, path):
+    rid = make(path, 1, {"z2_ladder": 0})
+
+    item = patch(client, rid, {"z2_ladder": 1}).get_json()["fields"]["z2_ladder"]
+    assert item["value"] == 1 and item["source"] == 0 and item["overridden"] is True
+
+    item = patch(client, rid, {"z2_ladder": None}).get_json()["fields"]["z2_ladder"]
+    assert item["value"] == 0 and item["overridden"] is False
+
+
+@pytest.mark.parametrize("field,value", [
+    ("st_gutters", 2), ("z2_ladder", -1), ("z2_ladder", 4), ("z2_ladder", True),
+    ("z1_comb_landscape", 1),  # an Eagle Cove item, not in the default profile
+])
+def test_patch_invalid_item_score_is_422(client, path, field, value):
+    rid = make(path, 1)
+    err = error(patch(client, rid, {field: value}), 422, "validation_error")
+    assert field in err["details"]["json"]["overrides"]
 
 
 @pytest.mark.parametrize("body", [

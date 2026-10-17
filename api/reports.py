@@ -104,6 +104,10 @@ class FieldValueSchema(ma.Schema):
     max = ma.fields.Float(allow_none=True)
     min_length = ma.fields.Integer(allow_none=True)
     max_length = ma.fields.Integer(allow_none=True)
+    group = ma.fields.String(allow_none=True, metadata={
+        "description": "The report section an item score belongs to, e.g. Zone 1 (null: not an item)"})
+    inverted = ma.fields.Boolean(metadata={
+        "description": "An item score where 1 means no risk, so it adds 1 - value points"})
 
 
 class OverrideSchema(ma.Schema):
@@ -227,7 +231,8 @@ class UpdateReportSchema(ma.Schema):
     overrides = ma.fields.Dict(
         keys=ma.fields.String(), values=ma.fields.Raw(allow_none=True), required=True,
         metadata={"description": "Field name to new value; null clears that override. "
-                                 f"Fields: {', '.join(report_fields.FIELDS)}"},
+                                 f"Fields: {', '.join(report_fields.FIELDS)}, plus the item "
+                                 "scores of the report's profile (see the detail's fields)"},
     )
 
 
@@ -320,18 +325,22 @@ def _detail(report_id):
     overrides = {r["field"]: r for r in db.list_overrides(path, report_id)}
 
     effective_attrs = dict(source_attrs)
+    # Section scores without their own override follow their edited item scores.
+    derived = report_fields.derived_components(
+        {name: json.loads(r["value_json"]) for name, r in overrides.items()}, source_attrs)
+    effective_attrs.update(derived)
     fields = {}
-    for name, spec in report_fields.FIELDS.items():
+    for name, spec in report_fields.fields_for(summary["profile"]).items():
         source = report_fields.source_value(spec, version_row, source_attrs)
         row = overrides.get(name)
         override = json.loads(row["value_json"]) if row else None
-        value = override if row else source
+        value = override if row else derived.get(name, source)
         if row and spec.origin == "attributes":
             effective_attrs[name] = override
         fields[name] = {
             "label": spec.label, "origin": spec.origin, "kind": spec.kind,
             "source": source, "override": override, "value": value, "overridden": row is not None,
-            **report_fields.constraints(spec),
+            "group": spec.group, "inverted": spec.inverted, **report_fields.constraints(spec),
         }
 
     body = dict(summary)
@@ -420,12 +429,16 @@ def get_report(report_id):
 @blp.alt_response(404, response="NOT_FOUND")
 @blp.alt_response(409, response="CONFLICT", description="The report is archived")
 def update_report(body, report_id):
+    summary = db.get_report_summary(database(), report_id)
+    if summary is None:
+        not_found("Report", report_id)
+    known = report_fields.fields_for(summary["profile"])
     changes, errors = {}, {}
     for name, value in body["overrides"].items():
         try:
             # null clears the override; the name must still be a known field.
-            changes[name] = None if value is None and name in report_fields.FIELDS \
-                else report_fields.validate(name, value)
+            changes[name] = None if value is None and name in known \
+                else report_fields.validate(name, value, summary["profile"])
         except ma.ValidationError as exc:
             errors[name] = exc.messages
     if errors:

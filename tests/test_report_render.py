@@ -166,6 +166,7 @@ OVERRIDES = {
     "risk_rate": "Extreme", "score_z1": 12, "comments": "OVERRIDE-MARKER comment",
     "recommendations": "OVERRIDE-MARKER recommendation", "parcel_acres": 3.5,
     "fire_station_name": "Override Station", "in_wui_zone": False, "notes": "INTERNAL-ONLY",
+    "st_garagegap": 1,
 }
 
 
@@ -182,14 +183,20 @@ def test_version_bundle_applies_the_versions_override_snapshot(tmp_path):
 
     attrs = {**FIXTURE_ATTRS, "OBJECTID": 7, "risk_rate": "Extreme", "score_z1": 12,
              "comments": "OVERRIDE-MARKER comment",
-             "recommendations": "OVERRIDE-MARKER recommendation"}
+             "recommendations": "OVERRIDE-MARKER recommendation", "st_garagegap": 1,
+             "score_str": 3}
     data = _data("images/", parcel_acres=3.5, fire_station_name="Override Station", in_wui_zone=0)
     assert html == _version_html(attrs, data, "default", pdf_link=None)
-    # The total score is recomputed from the overridden component: 12 + 7 + 3 + 2 + 2.
-    assert "HAZARD RATING: 26<br>(Extreme)" in html
+    # The total score is recomputed from the overridden component and the structure score,
+    # which follows its edited item (2 + 1): 12 + 7 + 3 + 3 + 2.
+    assert "HAZARD RATING: 27<br>(Extreme)" in html
     assert "OVERRIDE-MARKER comment" in html and "OVERRIDE-MARKER recommendation" in html
     assert "3.50 ac" in html and "Override Station" in html
     assert "INTERNAL-ONLY" not in html
+    # An item score override changes its row and adds its recommendation.
+    garage = report_builder.FIELD_RECOMMENDATIONS["st_garagegap"]
+    assert garage in html
     # Version 1 was generated before the edits and still renders its source values.
     v1 = report_render.version_bundle(path, root, report_id, 1).html
     assert "HAZARD RATING: 19<br>(Moderate)" in v1 and "OVERRIDE-MARKER" not in v1
+    assert garage not in v1

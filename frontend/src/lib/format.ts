@@ -88,3 +88,24 @@ export function totalLevel(score: number | null): ScoreLevel | null {
   if (score <= 29) return { text: "Moderate", tone: "warn" };
   return { text: "High", tone: "bad" };
 }
+
+/** An item score's scale words, by its maximum: 0/1 (No/Yes) or the 0-3 severity scale, as the
+ * report's rubric reads. Null when the field has no such scale. */
+export function itemScale(max: number | null | undefined): string[] | null {
+  if (max === 1) return ["No", "Yes"];
+  if (max === 3) return ["No", "Low", "Moderate", "High"];
+  return null;
+}
+
+/** An item score's word on its scale; null when off the scale. The tone follows its points:
+ * an inverted item (1 means no risk, e.g. "Roof coverings intact") scores 1 - value. */
+export function itemLevel(
+  score: number | null,
+  max: number | null | undefined,
+  inverted = false,
+): ScoreLevel | null {
+  const text = score == null ? undefined : itemScale(max)?.[score];
+  if (score == null || !text) return null;
+  const points = inverted ? 1 - score : score;
+  return { text, tone: points <= 0 ? "ok" : points >= 3 ? "bad" : "warn" };
+}

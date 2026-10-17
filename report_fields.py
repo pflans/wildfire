@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import marshmallow as ma
 from marshmallow import fields, validate as v
 
+import report_builder
 from report_builder import ATTRIBUTE_LABELS
 
 
@@ -21,6 +22,9 @@ class FieldSpec:
     origin: str  # "version" | "attributes" | "annotation"
     field: ma.fields.Field  # validates the override value
     kind: str  # "number" | "integer" | "boolean" | "string" | "text"
+    group: str | None = None  # an item score's assessment section, e.g. "Zone 1"
+    component: str | None = None  # an item score's section score field, e.g. "score_z1"
+    inverted: bool = False  # an item score where 1 means no risk (0 points)
 
 
 class _StrictBoolean(fields.Boolean):
@@ -88,9 +92,52 @@ FIELDS = {
 }
 
 
-def validate(name, value):
+# Each profile's assessment items, the per-item scores the PDF shows under each section:
+# (groups, labels, severity-scale fields, inverted fields), as report_render.PROFILES uses them.
+_ITEM_SOURCES = {
+    "default": (
+        report_builder.ASSESSMENT_GROUPS, ATTRIBUTE_LABELS,
+        report_builder.SEVERITY_SCALE_FIELDS, frozenset(),
+    ),
+    "eagle_cove": (
+        report_builder.EAGLE_COVE_ASSESSMENT_GROUPS, report_builder.EAGLE_COVE_ATTRIBUTE_LABELS,
+        report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS, report_builder.EAGLE_COVE_INVERTED_FIELDS,
+    ),
+}
+
+# Inverted fields store 1 for "no risk", so the editor labels them by what 1 means.
+_INVERTED_LABELS = {"st_roof_intact": "Roof coverings intact"}
+
+
+def _item_specs(profile):
+    groups, labels, severity_fields, inverted_fields = _ITEM_SOURCES[profile]
+    specs = {}
+    for group, _header, component, names in groups:
+        for name in names:
+            inverted = name in inverted_fields
+            label = _INVERTED_LABELS[name] if inverted else labels.get(name, name)
+            top = 3 if name in severity_fields else 1
+            field = fields.Integer(strict=True, validate=v.Range(min=0, max=top))
+            specs[name] = FieldSpec(
+                name, label, "attributes", field, "integer", group, component, inverted)
+    return specs
+
+
+ITEM_FIELDS = {profile: _item_specs(profile) for profile in _ITEM_SOURCES}
+
+# Every profile's items by name, for apply(): a report's overrides only hold its own items.
+_ANY_ITEM = {name: spec for specs in ITEM_FIELDS.values() for name, spec in specs.items()}
+
+
+def fields_for(profile):
+    """The fields a report of this profile can override: FIELDS, then its item scores in
+    report order."""
+    return {**FIELDS, **ITEM_FIELDS.get(profile, ITEM_FIELDS["default"])}
+
+
+def validate(name, value, profile="default"):
     """Return the validated override value; raise marshmallow.ValidationError."""
-    spec = FIELDS.get(name)
+    spec = fields_for(profile).get(name)
     if spec is None:
         raise ma.ValidationError("Unknown field.")
     return spec.field.deserialize(value)
@@ -110,25 +157,57 @@ def source_value(spec, version_row, attrs):
     return None
 
 
+def item_points(spec, value):
+    """The points an item score adds to its section score: its value, or 1 - value for an
+    inverted item; 0 when not numeric. Same as db._item_points_sql."""
+    if not isinstance(value, (int, float)):
+        return 0
+    return 1 - value if spec.inverted else value
+
+
+def derived_components(overrides, attrs):
+    """Section scores that follow edited item scores: {component: value}.
+
+    A section score without its own override, but with an edited item, is its source value
+    (0 when not numeric) plus each edited item's change in points. Sections without edited
+    items keep their source value and are left out. Same as db._component_sql.
+    """
+    overrides, attrs = overrides or {}, attrs or {}
+    derived = {}
+    for name, value in overrides.items():
+        spec = _ANY_ITEM.get(name)
+        if spec is None or spec.component in overrides:
+            continue
+        if spec.component not in derived:
+            base = attrs.get(spec.component)
+            derived[spec.component] = base if isinstance(base, (int, float)) else 0
+        derived[spec.component] += item_points(spec, value) - item_points(spec, attrs.get(name))
+    return derived
+
+
 def apply(overrides, attrs, report=None):
     """A version's override snapshot applied to its source values (#89).
 
     Returns copies of (attrs, report): "attributes" fields replace values in attrs, "version"
     fields in report (a report_render.version_report_view dict). Annotation fields and names
     no longer in the registry are skipped. Empty attrs (no property record) and a None report
-    stay as they are. Values derived from these (total score, score breakdown, recommendations)
-    are recomputed by the renderer from the result.
+    stay as they are. Section scores follow their edited item scores (derived_components).
+    Values derived from these (total score, score breakdown, recommendations) are recomputed
+    by the renderer from the result.
     """
+    derived = derived_components(overrides, attrs) if attrs else {}
     attrs = dict(attrs) if attrs else attrs
     report = dict(report) if report is not None else None
     for name, value in (overrides or {}).items():
-        spec = FIELDS.get(name)
+        spec = FIELDS.get(name) or _ANY_ITEM.get(name)
         if spec is None:
             continue
         if spec.origin == "attributes" and attrs:
             attrs[name] = value
         elif spec.origin == "version" and report is not None:
             report[name] = value
+    if attrs:
+        attrs.update(derived)
     return attrs, report
 
 
