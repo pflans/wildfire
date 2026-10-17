@@ -51,6 +51,31 @@ def test_build_static_map_params_includes_building_path_when_provided():
     assert params["path"][1].startswith("lcFFFFFF")
 
 
+def test_build_static_map_params_without_parcel_centers_on_building():
+    building = _square_geometry(0.001, 0.002, 0.0001)
+
+    _, params = mapping.build_static_map_params(None, building, _square_geometry(0.0, 0.0, 0.01))
+
+    assert params["center"] == "0.001,0.002"
+    assert len(params["path"]) == 1
+    assert params["path"][0].startswith("lcFFFFFF")
+
+
+def test_build_static_map_params_without_parcel_or_building_centers_on_frame():
+    _, params = mapping.build_static_map_params(None, None, _square_geometry(0.003, 0.004, 0.0002))
+
+    center_lon, center_lat = (float(v) for v in params["center"].split(","))
+    assert (center_lon, center_lat) == (pytest.approx(0.003), pytest.approx(0.004))
+    assert params["path"] == []
+
+
+def test_draw_reference_overlays_without_parcel_draws_no_outline():
+    result = mapping.draw_reference_overlays(_fake_png_bytes(), 0.0, 0.0, 18, None)
+
+    image = Image.open(io.BytesIO(result)).convert("RGB")
+    assert set(image.getdata()) == {(100, 120, 100)}
+
+
 @patch("mapping.requests.get")
 def test_fetch_static_map_image_returns_unannotated_png_on_success(mock_get):
     resp = MagicMock()

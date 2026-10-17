@@ -12,6 +12,9 @@ PARCEL = {"type": "Polygon", "coordinates": [[[-111.51, 40.59], [-111.49, 40.59]
 BUILDING = {"type": "Polygon", "coordinates": [[[-111.505, 40.595], [-111.50, 40.595],
                                                 [-111.50, 40.60], [-111.505, 40.60],
                                                 [-111.505, 40.595]]]}
+POINT_AREA = {"type": "Polygon", "coordinates": [[[-111.5002, 40.5998], [-111.4998, 40.5998],
+                                                  [-111.4998, 40.6002], [-111.5002, 40.6002],
+                                                  [-111.5002, 40.5998]]]}
 MAP_BYTES = b"MOCK-MAP-PNG-BYTES"
 SV_BYTES = b"MOCK-STREETVIEW-JPG"
 ACRES = 1.25
@@ -37,6 +40,8 @@ def fake_services(monkeypatch, *, parcel=PARCEL, building=BUILDING, streetview_f
         square_feet=MagicMock(return_value=SQFT),
         nearest_point_m=MagicMock(return_value=(STATION_M, "Station Mock")),
         polygons_sorted_by_distance_m=MagicMock(return_value=[]),
+        point_buffer=MagicMock(return_value=POINT_AREA),
+        NO_PARCEL_BUFFER_M=20,
     )
     arcgis_public = MagicMock()
     arcgis_public.fetch_geojson_features_in_bbox.return_value = []

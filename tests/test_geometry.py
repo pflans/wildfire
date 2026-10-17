@@ -235,6 +235,15 @@ def test_bbox_with_padding_expands_bbox_by_meters():
     assert top > 0.01
 
 
+def test_point_buffer_is_a_square_of_the_given_half_width():
+    square = geometry.point_buffer(40.0, -111.0, 20)
+
+    left, right, bottom, top = geometry.bbox_with_padding(square, pad_m=0)
+    assert (left + right) / 2 == pytest.approx(-111.0)
+    assert (bottom + top) / 2 == pytest.approx(40.0)
+    assert geometry.polygon_area_m2(square) == pytest.approx(40 * 40, rel=0.01)
+
+
 def test_bbox_with_padding_zero_padding_matches_tight_bounds():
     square = _square_feature(1, 0.0, 0.0, 0.01)["geometry"]
 

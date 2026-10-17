@@ -146,9 +146,9 @@ def _fixture_mapping(mapping):
     building outlined in white, as Azure draws it."""
     from PIL import Image, ImageDraw
 
-    def fetch_static_map_image(parcel_geometry, building_geometry, api_key,
+    def fetch_static_map_image(parcel_geometry, building_geometry, api_key, frame_geometry=None,
                                surrounding_parcel_geometries=(), locations_of_concern=()):
-        _, params = mapping.build_static_map_params(parcel_geometry, building_geometry)
+        _, params = mapping.build_static_map_params(parcel_geometry, building_geometry, frame_geometry)
         center_lon, center_lat = (float(v) for v in params["center"].split(","))
         size = mapping.DEFAULT_SIZE
         basemap = Image.open(io.BytesIO(_image_bytes((size, size), (74, 92, 58), 1, "PNG")))

@@ -12,6 +12,10 @@ METERS_PER_ACRE = 4046.8564224
 METERS_PER_SQUARE_FOOT = 0.09290304
 METERS_PER_DEGREE_LAT = 111_320
 
+# Half-width of the square searched around a property's point when no parcel is found (#139):
+# for its building footprint, locations of concern, and the map frame.
+NO_PARCEL_BUFFER_M = 20
+
 
 # Parsed GeoJSON files, keyed by path. The parcel file is about 52 MB and takes about 0.7 s to
 # parse, and a report looks it up several times. An entry is reused while the file's mtime and
@@ -173,6 +177,16 @@ def bbox_with_padding(geometry_dict, pad_m):
     dlat = pad_m / METERS_PER_DEGREE_LAT
     dlon = pad_m / (METERS_PER_DEGREE_LAT * math.cos(math.radians(center_lat)))
     return (min_lon - dlon, max_lon + dlon, min_lat - dlat, max_lat + dlat)
+
+
+def point_buffer(lat, lon, radius_m):
+    """A square GeoJSON Polygon centered on (lat, lon), radius_m meters from center to each edge."""
+    dlat = radius_m / METERS_PER_DEGREE_LAT
+    dlon = radius_m / (METERS_PER_DEGREE_LAT * math.cos(math.radians(lat)))
+    return {"type": "Polygon", "coordinates": [[
+        [lon - dlon, lat - dlat], [lon + dlon, lat - dlat], [lon + dlon, lat + dlat],
+        [lon - dlon, lat + dlat], [lon - dlon, lat - dlat],
+    ]]}
 
 
 def polygon_area_m2(geometry_dict):

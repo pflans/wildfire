@@ -1,5 +1,5 @@
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -139,12 +139,37 @@ def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_re
     mock_client.fetch_all_features.return_value = {
         "features": [_ha_feature("2-23", "CEM-II-71-1AM"), _ha_feature("2-1", "CEM-II-109-1AM")],
     }
-    mock_geometry.find_feature_by_property.side_effect = [None, {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}]
+    mock_geometry.find_feature_by_property.return_value = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_nearest_feature_within.return_value = None
+    mock_report_builder.compute_report.side_effect = [RuntimeError("boom"), {
+        "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
+        "fire_station_distance_mi": None, "fire_station_name": None,
+        "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
+        "map_image_path": None, "streetview_image_path": None,
+        "streetview_status": None, "notes": [],
+    }]
+
+    with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
+        results = batch.generate_all(output_root=str(tmp_path))
+
+    assert len(results["failed"]) == 1
+    assert results["failed"][0]["building_id"] == "2-23"
+    assert len(results["succeeded"]) == 1
+
+
+@patch("scripts.generate_eagle_cove_reports.report_builder")
+@patch("generation.geometry")
+@patch("scripts.generate_eagle_cove_reports.arcgis_client")
+def test_building_without_a_parcel_still_generates(mock_client, mock_geometry, mock_report_builder, tmp_path):
+    mock_client.get_access_token.return_value = "fake-token"
+    mock_client.fetch_all_features.return_value = {"features": [_ha_feature("2-23", "CEM-II-71-1AM")]}
+    building = {"geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
+    mock_geometry.find_feature_by_property.return_value = None
     mock_geometry.find_containing_feature.return_value = None
     mock_geometry.find_nearest_feature.return_value = None
-    mock_geometry.find_nearest_feature_within.return_value = None
+    mock_geometry.find_nearest_feature_within.return_value = building
     mock_report_builder.compute_report.return_value = {
-        "parcel_acres": 0.5, "building_sqft": None, "in_wui_zone": None,
+        "parcel_acres": None, "building_sqft": 2000, "in_wui_zone": None,
         "fire_station_distance_mi": None, "fire_station_name": None,
         "historical_fires": [], "site_slope_building_deg": None, "site_slope_parcel_deg": None,
         "map_image_path": None, "streetview_image_path": None,
@@ -154,9 +179,11 @@ def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_re
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
         results = batch.generate_all(output_root=str(tmp_path))
 
-    assert len(results["failed"]) == 1
-    assert results["failed"][0]["building_id"] == "2-23"
-    assert len(results["succeeded"]) == 1
+    assert results == {"succeeded": ["2-23"], "failed": []}
+    lat, lon, parcel_geometry, building_geometry = mock_report_builder.compute_report.call_args.args[:4]
+    assert parcel_geometry is None and building_geometry == building["geometry"]
+    mock_geometry.find_nearest_feature_within.assert_called_once_with(
+        mock_geometry.point_buffer.return_value, lat, lon, ANY)
 
 
 @patch("scripts.generate_eagle_cove_reports.report_builder")

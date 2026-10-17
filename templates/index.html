@@ -935,11 +935,11 @@
               <div class="stat-line">
                 <div>
                   <p class="stat-label">Parcel size</p>
-                  <p class="stat-value">{{ "%.2f"|format(report.parcel_acres) if report.parcel_acres is not none else "—" }} ac</p>
+                  <p class="stat-value">{{ "%.2f ac"|format(report.parcel_acres) if report.parcel_acres is not none else "Not available" }}</p>
                 </div>
                 <div>
                   <p class="stat-label">Building footprint</p>
-                  <p class="stat-value">{{ "%.0f"|format(report.building_sqft) if report.building_sqft is not none else "—" }} sq ft</p>
+                  <p class="stat-value">{{ "%.0f sq ft"|format(report.building_sqft) if report.building_sqft is not none else "Not available" }}</p>
                 </div>
               </div>
             {% endif %}

@@ -156,6 +156,34 @@ def test_compute_report_passes_surrounding_parcels_except_subject_to_map(tmp_pat
     assert kwargs["surrounding_parcel_geometries"] == [neighbor["geometry"]]
 
 
+def test_compute_report_without_parcel_uses_point_area(tmp_path):
+    mock_geometry = MagicMock()
+    mock_geometry.features_within_bbox.return_value = []
+    mock_mapping = MagicMock()
+    mock_mapping.fetch_static_map_image.return_value = b"map"
+    mock_elevation = MagicMock()
+    mock_locations = MagicMock()
+    mock_locations.fetch_locations_of_concern.return_value = ([], [])
+
+    result = report_builder.compute_report(
+        40.68, -111.5, None, None, str(tmp_path),
+        geometry=mock_geometry, mapping=mock_mapping, elevation=mock_elevation,
+        streetview=MagicMock(), arcgis_public=MagicMock(), locations_of_concern=mock_locations,
+    )
+
+    point_area = mock_geometry.point_buffer.return_value
+    mock_geometry.point_buffer.assert_called_once_with(40.68, -111.5, mock_geometry.NO_PARCEL_BUFFER_M)
+    assert result["parcel_acres"] is None
+    assert result["site_slope_parcel_deg"] is None and result["site_slope_building_deg"] is None
+    mock_elevation.compute_site_slope_degrees.assert_not_called()
+    assert mock_locations.fetch_locations_of_concern.call_args.args[0] is point_area
+    mock_mapping.static_map_bbox.assert_called_once_with(None, None, point_area)
+    args, kwargs = mock_mapping.fetch_static_map_image.call_args
+    assert args[:2] == (None, None) and kwargs["frame_geometry"] is point_area
+    assert result["map_image_path"] == "images/map.png"
+    assert not [n for n in result["notes"] if n.startswith(("site slope", "locations of concern", "map"))]
+
+
 def test_location_of_concern_rows_formats_rows_and_photo_urls():
     report = {"locations_of_concern": [
         {"kind": "polygon", "number": 1, "label": "Polygon 1", "findings": None, "recommendations": None, "photos": []},

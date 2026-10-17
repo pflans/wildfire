@@ -355,20 +355,45 @@ def test_generate_report_no_record_synced_yet(mock_geometry, mock_mapping, mock_
     mock_geometry.find_containing_feature.assert_not_called()
 
 
+@patch("generation.arcgis_public")
 @patch("generation.streetview")
 @patch("generation.elevation")
 @patch("generation.mapping")
 @patch("generation.geometry")
-def test_generate_report_no_parcel_match_aborts(mock_geometry, mock_mapping, mock_elevation, mock_streetview, page):
+def test_generate_report_without_parcel_still_succeeds(mock_geometry, mock_mapping, mock_elevation, mock_streetview, mock_arcgis_public, page):
     _sync_display_record()
+    building = {"properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0]]]}}
     mock_geometry.find_containing_feature.return_value = None
     mock_geometry.find_nearest_feature.return_value = None
+    mock_geometry.find_largest_feature_within.return_value = building
+    mock_geometry.square_feet.return_value = 2781.6
+    mock_elevation.compute_site_slope_degrees.return_value = (12.0, 9.0)
+    mock_mapping.fetch_static_map_image.return_value = b"fake-map-bytes"
+    mock_streetview.fetch_streetview_image.return_value = (b"fake-streetview-bytes", "OK")
+    mock_arcgis_public.fetch_geojson_features_in_bbox.return_value = []
+    mock_arcgis_public.point_intersects_layer.return_value = True
 
     job = page.generate()
 
-    assert job["error"] == "locate: Could not find a parcel for this property."
-    assert db.get_report(config.DATABASE, OBJECTID) is None
-    mock_mapping.fetch_static_map_image.assert_not_called()
+    assert job["status"] == "succeeded", job["error"]
+    assert "no parcel found" in job["notes"]
+    point_area = mock_geometry.point_buffer.return_value
+    mock_geometry.point_buffer.assert_called_with(40.7, -111.6, mock_geometry.NO_PARCEL_BUFFER_M)
+    # The footprint is searched around the point, not on a parcel.
+    mock_geometry.bbox_with_padding.assert_called_once_with(point_area, pad_m=0)
+    assert mock_geometry.find_largest_feature_within.call_args_list[0].args == (point_area,)
+    report = db.get_report(config.DATABASE, OBJECTID)
+    assert report["parcel_acres"] is None
+    assert report["building_sqft"] == 2781.6
+    assert report["site_slope_building_deg"] == 12.0
+    assert report["site_slope_parcel_deg"] is None
+    assert mock_elevation.compute_site_slope_degrees.call_args.args[:2] == (building["geometry"], building["geometry"])
+    mock_mapping.fetch_static_map_image.assert_called_once_with(
+        None, building["geometry"], config.AZURE_MAPS_KEY, frame_geometry=point_area,
+        surrounding_parcel_geometries=[], locations_of_concern=[],
+    )
+    with open(page.image_path("map.png"), "rb") as f:
+        assert f.read() == b"fake-map-bytes"
 
 
 @patch("generation.arcgis_public")
@@ -393,7 +418,7 @@ def test_generate_report_no_building_found_partial_success(mock_geometry, mock_m
     assert report["parcel_acres"] == 0.56
     assert report["building_sqft"] is None
     mock_mapping.fetch_static_map_image.assert_called_once_with(
-        parcel["geometry"], None, config.AZURE_MAPS_KEY,
+        parcel["geometry"], None, config.AZURE_MAPS_KEY, frame_geometry=None,
         surrounding_parcel_geometries=[], locations_of_concern=[],
     )
 

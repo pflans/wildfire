@@ -1,9 +1,6 @@
 """Eagle Cove import (sync_batch_source) and Eagle Cove report generation (#10), driven through
 worker.run_once with every external service faked."""
-import ast
 import json
-import shutil
-import subprocess
 import os
 
 import pytest
@@ -18,9 +15,7 @@ from batches_support import (  # noqa: F401  (fixtures)
     job_result, job_row, new_ec_batch, path, post_batch, root, seed_default_feature,
     seed_ec_features, storage_dir, wildwood,
 )
-from jobs_support import actions, run, seed_report, sql, staging_dirs, versions
-
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from jobs_support import POINT_AREA, actions, run, seed_report, sql, staging_dirs, versions
 
 
 def three_features():
@@ -246,17 +241,21 @@ def test_parcel_id_miss_falls_back_to_point_in_polygon_with_note(client, path, r
     assert "parcel: point-in-polygon fallback" in job_result(path, jid)["notes"]
 
 
-def test_no_parcel_fails_with_locate_error(client, path, root, ec, fakes):
+def test_no_parcel_still_generates_with_a_note(client, path, root, ec, fakes):
     _, rid = ec
     fakes.geometry.find_feature_by_property.return_value = None
     fakes.geometry.find_containing_feature.return_value = None
     fakes.geometry.find_nearest_feature.return_value = None
     jid = regenerate(client, path, root, rid[-1])
     job = job_row(path, jid)
-    assert job["status"] == "failed" and job["attempts"] == 1
-    assert job["error"] == "locate: Could not find a parcel for ParcelID='PARCEL-1'."
-    assert sql(path, "SELECT status FROM reports WHERE id=?", (rid[-1],))[0][0] == "failed"
-    assert versions(path, rid[-1]) == []
+    assert job["status"] == "succeeded", job["error"]
+    assert job_result(path, jid)["notes"] == ["no parcel found for ParcelID='PARCEL-1'"]
+    assert sql(path, "SELECT status FROM reports WHERE id=?", (rid[-1],))[0][0] == "ready"
+    (version,) = versions(path, rid[-1])
+    assert version["parcel_acres"] is None and version["site_slope_parcel_deg"] is None
+    # The footprint is the one nearest the point within a small square around it.
+    fakes.geometry.find_nearest_feature_within.assert_called_once_with(
+        POINT_AREA, 40.68, -111.50, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH)
 
 
 def test_null_point_fails_with_locate_error(client, path, root, ec, fakes):
@@ -328,9 +327,8 @@ def test_blank_parcel_id_without_any_parcel_says_so(client, path, root, fakes, w
     fakes.geometry.find_containing_feature.return_value = None
     fakes.geometry.find_nearest_feature.return_value = None
     jid = regenerate(client, path, root, rid)
-    assert job_row(path, jid)["error"] == (
-        "locate: Could not find a parcel: the property has no ParcelID and no parcel contains "
-        "or is near its point.")
+    assert job_row(path, jid)["status"] == "succeeded", job_row(path, jid)["error"]
+    assert job_result(path, jid)["notes"] == ["no parcel found"]
 
 
 def test_default_source_regeneration_still_uses_default_lookup(client, path, root, fakes):
@@ -342,28 +340,3 @@ def test_default_source_regeneration_still_uses_default_lookup(client, path, roo
     fakes.geometry.find_nearest_feature_within.assert_not_called()
     fakes.arcgis_public.fetch_geojson_features_in_bbox.assert_called_once()
     fakes.geometry.find_largest_feature_within.assert_called()
-
-
-# The #9 merge commit; pinned so the check keeps meaning the same after this branch merges.
-ISSUE_9_COMMIT = "e59db3c"
-
-
-def test_locate_default_body_matches_issue_9_locate():
-    if shutil.which("git") is None:
-        pytest.skip("git not available")
-    proc = subprocess.run(["git", "show", f"{ISSUE_9_COMMIT}:generation.py"], capture_output=True,
-                          text=True, cwd=REPO)
-    if proc.returncode != 0:
-        pytest.skip(f"commit {ISSUE_9_COMMIT} is not available")
-
-    def body(source, name):
-        for node in ast.parse(source).body:
-            if isinstance(node, ast.FunctionDef) and node.name == name:
-                stmts = node.body
-                if isinstance(stmts[0], ast.Expr) and isinstance(stmts[0].value, ast.Constant):
-                    stmts = stmts[1:]  # docstring wording may differ
-                return [ast.dump(s) for s in stmts], ast.dump(node.args)
-        raise AssertionError(f"{name} not found")
-
-    current = open(os.path.join(REPO, "generation.py")).read()
-    assert body(current, "_locate_default") == body(proc.stdout, "_locate")

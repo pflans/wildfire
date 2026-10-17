@@ -59,11 +59,21 @@ def compute_report(
     photos for the locations of concern listed in "locations_of_concern"). Returns a dict
     matching the property_reports row shape (historical_fires and locations_of_concern as
     lists, not JSON) plus a "notes" list of any lookup failures. Never raises — every
-    external lookup is wrapped so one failure doesn't block the rest."""
+    external lookup is wrapped so one failure doesn't block the rest.
+
+    parcel_geometry may be None (no parcel found, #139): the parcel values are then None, and
+    locations of concern are searched in a small square around the point. The map is framed on
+    the building footprint, else that square, and the slope is only computed for the building."""
     notes = []
     os.makedirs(image_dir, exist_ok=True)
 
-    parcel_acres = geometry.acres(geometry.polygon_area_m2(parcel_geometry))
+    point_area = None
+    if parcel_geometry is None:
+        point_area = geometry.point_buffer(lat, lon, geometry.NO_PARCEL_BUFFER_M)
+
+    parcel_acres = None
+    if parcel_geometry is not None:
+        parcel_acres = geometry.acres(geometry.polygon_area_m2(parcel_geometry))
 
     building_sqft = None
     if building_geometry is not None:
@@ -96,13 +106,16 @@ def compute_report(
     site_slope_building_deg = None
     site_slope_parcel_deg = None
     try:
-        site_slope_building_deg, site_slope_parcel_deg = elevation.compute_site_slope_degrees(
-            parcel_geometry,
-            building_geometry,
-            config.GPXZ_API_KEY,
-            resolution_m=config.GPXZ_RESOLUTION_M,
-            pad_m=config.GPXZ_PAD_M,
-        )
+        if parcel_geometry is not None or building_geometry is not None:
+            site_slope_building_deg, site_slope_parcel_deg = elevation.compute_site_slope_degrees(
+                parcel_geometry or building_geometry,
+                building_geometry,
+                config.GPXZ_API_KEY,
+                resolution_m=config.GPXZ_RESOLUTION_M,
+                pad_m=config.GPXZ_PAD_M,
+            )
+        if parcel_geometry is None:
+            site_slope_parcel_deg = None
     except Exception as exc:
         notes.append(f"site slope lookup failed: {exc}")
 
@@ -128,7 +141,9 @@ def compute_report(
 
     concerns = []
     try:
-        concerns, concern_notes = locations_of_concern.fetch_locations_of_concern(parcel_geometry, image_dir)
+        concerns, concern_notes = locations_of_concern.fetch_locations_of_concern(
+            parcel_geometry or point_area, image_dir,
+        )
         notes.extend(concern_notes)
     except Exception as exc:
         notes.append(f"locations of concern lookup failed: {exc}")
@@ -141,7 +156,8 @@ def compute_report(
             surrounding_parcel_geometries = [
                 nearby["geometry"]
                 for nearby in geometry.features_within_bbox(
-                    parcels_path, mapping.static_map_bbox(parcel_geometry, building_geometry),
+                    parcels_path,
+                    mapping.static_map_bbox(parcel_geometry, building_geometry, point_area),
                 )
                 if nearby["geometry"] != parcel_geometry
             ]
@@ -150,6 +166,7 @@ def compute_report(
 
         image_bytes = mapping.fetch_static_map_image(
             parcel_geometry, building_geometry, config.AZURE_MAPS_KEY,
+            frame_geometry=point_area,
             surrounding_parcel_geometries=surrounding_parcel_geometries,
             locations_of_concern=concerns,
         )
