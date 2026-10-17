@@ -489,6 +489,38 @@ button.chip {
   font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
 }
+/* A component with item scores: its label shows or hides them. */
+.item-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.item-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.item-toggle .i {
+  flex: none;
+  transition: transform 0.15s;
+}
+.item-toggle[aria-expanded="true"] .i {
+  transform: rotate(90deg);
+}
+/* An item score under its component: smaller and indented. */
+.score-tile.item dt {
+  padding-left: var(--s4);
+  font-size: var(--fs-xs);
+}
+.score-tile.item .n {
+  font-size: var(--fs-sm);
+}
 .score-tile .n .risk {
   font-size: var(--fs-sm);
 }

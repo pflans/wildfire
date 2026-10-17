@@ -82,9 +82,14 @@ describe("helpers", () => {
       score_z1: field("integer", { origin: "attributes" }),
       comments: field("text", { origin: "attributes" }),
       notes: field("text", { origin: "annotation" }),
+      ac_encroach: field("integer", { origin: "attributes", group: "Site and Access" }),
+      z1_mulch: field("integer", { origin: "attributes", group: "Zone 1" }),
+      z1_firewood: field("integer", { origin: "attributes", group: "Zone 1" }),
     });
     expect(groups.map((g) => [g.title, g.fields.map((f) => f.name)])).toEqual([
       ["Scores", ["risk_rate", "score_z1"]],
+      ["Site and Access items", ["ac_encroach"]],
+      ["Zone 1 items", ["z1_mulch", "z1_firewood"]],
       ["Property", ["parcel_acres"]],
       ["Narrative", ["comments", "notes"]],
     ]);

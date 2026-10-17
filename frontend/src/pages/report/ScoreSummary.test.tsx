@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Schemas } from "../../api/client";
-import { componentLevel, totalLevel } from "../../lib/format";
+import { componentLevel, itemLevel, totalLevel } from "../../lib/format";
 import { ScoreSummary } from "./ScoreSummary";
 
 type Report = Schemas["ReportDetail"];
@@ -38,8 +38,8 @@ function makeReport(id = 4): Report {
 }
 
 function tile(label: string) {
-  const term = screen.getByText(label, { selector: "dt" });
-  return within(term.parentElement as HTMLElement);
+  const term = screen.getByText(label, { selector: "dt, dt > button" });
+  return within(term.closest(".score-tile") as HTMLElement);
 }
 
 afterEach(() => localStorage.clear());
@@ -58,6 +58,56 @@ describe("score summary", () => {
     expect(tile("Structural Hardening and Ember Resistance").getByText("8")).toBeInTheDocument();
     expect(tile("Site and Access").getByText("–")).toBeInTheDocument();
     expect(screen.queryByText("Parcel acres")).not.toBeInTheDocument();
+  });
+
+  it("lists each component's item scores under it, collapsed until opened", async () => {
+    const user = userEvent.setup();
+    const report = makeReport();
+    const item = (label: string, group: string, max: number, value: unknown, edited = false) => ({
+      ...field(label, value, edited),
+      group,
+      max,
+    });
+    report.fields = {
+      ...report.fields,
+      ac_slope_score: item("Slope", "Site and Access", 3, 2),
+      z1_mulch: item("Bark mulch present", "Zone 1", 1, 1, true),
+      z1_firewood: item("Firewood storage present", "Zone 1", 1, 0),
+      st_roof_intact: {
+        ...item("Roof coverings intact", "Structural Hardening and Ember Resistance", 1, 1),
+        inverted: true,
+      },
+    };
+    render(<ScoreSummary report={report} />);
+    const terms = () => screen.getAllByRole("term").map((dt) => dt.textContent);
+
+    expect(screen.queryByText("Bark mulch present")).not.toBeInTheDocument();
+    expect(tile("Zone 1").getByText("Items edited")).toBeInTheDocument();
+    expect(tile("Zone 2").queryByRole("button")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zone 1: show 2 items" }));
+    await user.click(screen.getByRole("button", { name: /^Structural Hardening.*show 1 items/ }));
+    expect(screen.getByRole("button", { name: "Zone 1: hide 2 items" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(terms().slice(2)).toEqual([
+      "Zone 1Items edited",
+      "Bark mulch presentEdited",
+      "Firewood storage present",
+      "Zone 2",
+      "Zone 3Edited",
+      "Structural Hardening and Ember Resistance",
+      "Roof coverings intact",
+      "Site and Access",
+    ]);
+    expect(tile("Bark mulch present").getByText("Yes")).toHaveClass("warn");
+    expect(tile("Firewood storage present").getByText("No")).toHaveClass("ok");
+    // 1 means intact: no risk.
+    expect(tile("Roof coverings intact").getByText("Yes")).toHaveClass("ok");
+
+    await user.click(screen.getByRole("button", { name: "Zone 1: hide 2 items" }));
+    expect(screen.queryByText("Bark mulch present")).not.toBeInTheDocument();
   });
 
   it("collapses to a one-line summary and remembers it per report", async () => {
@@ -101,5 +151,16 @@ describe("score summary", () => {
       "High",
     ]);
     expect(totalLevel(null)).toBeNull();
+    expect([0, 1, 2, 3].map((n) => itemLevel(n, 3)?.text)).toEqual([
+      "No",
+      "Low",
+      "Moderate",
+      "High",
+    ]);
+    expect(itemLevel(1, 1)).toEqual({ text: "Yes", tone: "warn" });
+    expect(itemLevel(1, 1, true)).toEqual({ text: "Yes", tone: "ok" });
+    expect(itemLevel(0, 1, true)).toEqual({ text: "No", tone: "warn" });
+    expect(itemLevel(-2, 1)).toBeNull();
+    expect(itemLevel(null, 1)).toBeNull();
   });
 });

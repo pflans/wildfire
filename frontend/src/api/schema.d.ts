@@ -660,6 +660,10 @@ export interface components {
             max?: number | null;
             min_length?: number | null;
             max_length?: number | null;
+            /** @description The report section an item score belongs to, e.g. Zone 1 (null: not an item) */
+            group?: string | null;
+            /** @description An item score where 1 means no risk, so it adds 1 - value points */
+            inverted?: boolean;
         };
         Override: {
             field: string;
@@ -708,7 +712,7 @@ export interface components {
             cover: components["schemas"]["Cover"];
         };
         UpdateReport: {
-            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes */
+            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, plus the item scores of the report's profile (see the detail's fields) */
             overrides: {
                 [key: string]: unknown;
             };

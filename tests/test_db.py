@@ -1103,6 +1103,15 @@ def test_db_score_component_fields_match_report_builder():
     assert tuple(db.SCORE_COMPONENT_FIELDS) == tuple(report_builder.SCORE_COMPONENT_FIELDS)
 
 
+def test_item_score_fields_match_the_registry():
+    import report_fields
+    specs = [s for profile in report_fields.ITEM_FIELDS.values() for s in profile.values()]
+    assert {f: set(names) for f, names in db.ITEM_SCORE_FIELDS.items()} == {
+        f: {s.name for s in specs if s.component == f} for f in db.SCORE_COMPONENT_FIELDS
+    }
+    assert set(db.INVERTED_ITEM_FIELDS) == {s.name for s in specs if s.inverted}
+
+
 # --- override snapshot (#89) -------------------------------------------------------------------
 
 def test_version_snapshots_the_overrides_saved_when_it_was_created(db_path):

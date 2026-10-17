@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { Schemas } from "../../api/client";
 import {
   componentLevel,
   formatScore,
+  itemLevel,
   riskClass,
   totalLevel,
   type ScoreLevel,
@@ -27,8 +28,36 @@ export function ScoreSummary({ report }: { report: Report }) {
   const components = COMPONENTS.flatMap((name) => {
     const field = report.fields[name];
     if (!field) return [];
-    return [{ name, label: field.label, score: asNumber(field.value), edited: field.overridden }];
+    // The PDF's item scores under this component, in report order.
+    const items = Object.entries(report.fields)
+      .filter(([, item]) => item.group === field.label)
+      .map(([itemName, item]) => ({
+        name: itemName,
+        label: item.label,
+        score: asNumber(item.value),
+        max: item.max,
+        inverted: item.inverted ?? false,
+        edited: item.overridden,
+      }));
+    return [
+      {
+        name,
+        label: field.label,
+        score: asNumber(field.value),
+        edited: field.overridden,
+        // Without its own edit, the score follows its edited items.
+        fromItems: !field.overridden && items.some((item) => item.edited),
+        items,
+      },
+    ];
   });
+  // Each component's items start collapsed.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  function toggle(name: string) {
+    const next = new Set(open);
+    if (!next.delete(name)) next.add(name);
+    setOpen(next);
+  }
   const risk = rating ? <span className={`risk ${riskClass(rating) ?? ""}`}>{rating}</span> : null;
 
   return (
@@ -53,13 +82,41 @@ export function ScoreSummary({ report }: { report: Report }) {
         />
         <ScoreTile label="Total score" value={formatScore(total)} level={totalLevel(total)} />
         {components.map((c) => (
-          <ScoreTile
-            key={c.name}
-            label={c.label}
-            value={formatScore(c.score)}
-            level={componentLevel(c.score)}
-            edited={c.edited}
-          />
+          <Fragment key={c.name}>
+            <ScoreTile
+              label={
+                c.items.length > 0 ? (
+                  <button
+                    type="button"
+                    className="item-toggle"
+                    aria-expanded={open.has(c.name)}
+                    aria-label={`${c.label}: ${open.has(c.name) ? "hide" : "show"} ${c.items.length} items`}
+                    onClick={() => toggle(c.name)}
+                  >
+                    <span className="i i-right xs" aria-hidden="true"></span>
+                    {c.label}
+                  </button>
+                ) : (
+                  c.label
+                )
+              }
+              value={formatScore(c.score)}
+              level={componentLevel(c.score)}
+              edited={c.edited}
+              tag={c.fromItems ? "Items edited" : undefined}
+            />
+            {open.has(c.name) &&
+              c.items.map((item) => (
+                <ScoreTile
+                  key={item.name}
+                  className="item"
+                  label={item.label}
+                  value={formatScore(item.score)}
+                  level={itemLevel(item.score, item.max, item.inverted)}
+                  edited={item.edited}
+                />
+              ))}
+          </Fragment>
         ))}
       </dl>
     </CollapsibleCard>
@@ -71,17 +128,23 @@ function ScoreTile({
   value,
   level = null,
   edited = false,
+  tag,
+  className,
 }: {
-  label: string;
+  className?: string;
+  label: ReactNode;
+  /** An "Edited"-style tag for a value that changed without its own edit. */
+  tag?: string;
   value: ReactNode;
   level?: ScoreLevel | null;
   edited?: boolean;
 }) {
   return (
-    <div className="score-tile">
+    <div className={`score-tile${className ? ` ${className}` : ""}`}>
       <dt>
         {label}
         {edited && <span className="tag override">Edited</span>}
+        {tag && <span className="tag">{tag}</span>}
       </dt>
       <dd>
         <span className="n">{value}</span>

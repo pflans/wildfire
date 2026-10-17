@@ -3,6 +3,7 @@ import dataclasses
 import pytest
 from marshmallow import ValidationError
 
+import report_builder
 import report_fields
 from report_builder import ATTRIBUTE_LABELS
 
@@ -189,3 +190,85 @@ def test_apply_without_overrides_returns_equal_copies():
     attrs, report = {"risk_rate": "Low"}, {"parcel_acres": 0.5}
     assert report_fields.apply(None, attrs, report) == (attrs, report)
     assert report_fields.apply({}, attrs, report) == (attrs, report)
+
+
+# --- item scores ---------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("profile, groups", [
+    ("default", report_builder.ASSESSMENT_GROUPS),
+    ("eagle_cove", report_builder.EAGLE_COVE_ASSESSMENT_GROUPS),
+])
+def test_item_fields_are_every_assessment_item_in_report_order(profile, groups):
+    items = report_fields.ITEM_FIELDS[profile]
+    assert [(s.group, s.name) for s in items.values()] == [
+        (label, name) for label, _h, _t, names in groups for name in names
+    ]
+    assert list(report_fields.fields_for(profile)) == [*report_fields.FIELDS, *items]
+    assert all(s.origin == "attributes" and s.kind == "integer" for s in items.values())
+
+
+def test_item_fields_allow_their_scale():
+    assert report_fields.validate("st_gutters", 1) == 1
+    assert report_fields.validate("z1_mulch", 3) == 3
+    assert report_fields.validate("z1_comb_landscape", 3, "eagle_cove") == 3
+    for name, value, profile in [
+        ("st_gutters", 2, "default"), ("z1_mulch", 4, "default"), ("z1_mulch", -1, "default"),
+        ("z1_mulch", 1.0, "default"), ("z1_mulch", 1.5, "default"),
+        ("st_roof_intact", 2, "eagle_cove"), ("z1_comb_landscape", 1, "default"),
+        ("z1_comb_veg", 1, "eagle_cove"),
+    ]:
+        with pytest.raises(ValidationError):
+            report_fields.validate(name, value, profile)
+
+
+def test_unknown_profile_gets_the_default_items():
+    assert report_fields.fields_for("nope") == report_fields.fields_for("default")
+
+
+def test_apply_includes_item_scores():
+    attrs, _ = report_fields.apply({"z1_mulch": 1, "st_roof_intact": 0}, {"z1_mulch": 0})
+    # Their sections follow them (no source section scores here, so from 0).
+    assert attrs == {"z1_mulch": 1, "st_roof_intact": 0, "score_z1": 1, "score_str": 1}
+
+
+# --- section scores follow edited items -------------------------------------------------------
+
+def test_section_score_adds_the_points_of_edited_items():
+    attrs = {"score_z1": 4, "z1_mulch": 1, "z1_firewood": 0, "score_z2": 2}
+    overrides = {"z1_mulch": 3, "z1_firewood": 2}
+    assert report_fields.derived_components(overrides, attrs) == {"score_z1": 8}
+    new_attrs, _ = report_fields.apply(overrides, attrs)
+    assert new_attrs["score_z1"] == 8 and new_attrs["score_z2"] == 2
+
+
+def test_section_score_defaults_to_the_source_without_edited_items():
+    attrs = {"score_z1": 4, "z1_mulch": 1}
+    assert report_fields.derived_components({"risk_rate": "High"}, attrs) == {}
+    assert report_fields.apply({"z1_mulch": 1}, attrs)[0]["score_z1"] == 4  # no change in points
+
+
+def test_own_section_score_override_wins_over_items():
+    attrs = {"score_z1": 4, "z1_mulch": 0}
+    assert report_fields.apply({"z1_mulch": 3, "score_z1": 1}, attrs)[0]["score_z1"] == 1
+
+
+def test_section_score_from_items_without_a_numeric_source():
+    attrs = {"score_str": None, "st_gutters": "x"}
+    assert report_fields.derived_components({"st_gutters": 1}, attrs) == {"score_str": 1}
+
+
+def test_inverted_item_adds_points_when_it_flips_to_zero():
+    # st_roof_intact: 1 = roof intact = 0 points; 0 = damaged = 1 point.
+    attrs = {"score_str": 2, "st_roof_intact": 1}
+    assert report_fields.derived_components({"st_roof_intact": 0}, attrs) == {"score_str": 3}
+    attrs = {"score_str": 2, "st_roof_intact": 0}
+    assert report_fields.derived_components({"st_roof_intact": 1}, attrs) == {"score_str": 1}
+    spec = report_fields.ITEM_FIELDS["eagle_cove"]["st_roof_intact"]
+    assert spec.inverted and spec.label == "Roof coverings intact"
+
+
+def test_every_item_knows_its_section_score():
+    for profile, specs in report_fields.ITEM_FIELDS.items():
+        groups = {label: total for label, _h, total, _n in report_fields._ITEM_SOURCES[profile][0]}
+        for spec in specs.values():
+            assert spec.component == groups[spec.group]

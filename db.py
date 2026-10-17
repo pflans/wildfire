@@ -9,6 +9,24 @@ import migrations
 # Same as report_builder.SCORE_COMPONENT_FIELDS (a test keeps them equal). Copied, not imported,
 # so db.py does not pull in config and the API clients, which need every API key set.
 SCORE_COMPONENT_FIELDS = ("score_z1", "score_z2", "score_z3", "score_str", "score_acc")
+# Every profile's item scores by section score, and the inverted ones (1 = no risk), as in
+# report_fields.ITEM_FIELDS (a test keeps them equal). Copied for the same reason.
+ITEM_SCORE_FIELDS = {
+    "score_z1": ("z1_mulch", "z1_comb_veg", "z1_firewood", "z1_meter_comb", "z1_fence_att",
+                 "z1_underdeck", "z1_comb_landscape", "z1_fence_attached",
+                 "z1_underdeck_storage", "z1_eaves_shrubs"),
+    "score_z2": ("z2_denseveg", "z2_ladder", "z2_crowns", "z2_eavesveg", "z2_firewood",
+                 "z2_deadtrees", "z2_eaves_shrubs", "z2_deadwoody"),
+    "score_z3": ("z3_contveg", "z3_deadwoody", "z3_stressed", "z3_crowns"),
+    "score_str": ("st_gutters", "st_roofgood", "st_valleys", "st_garagegap", "st_wallstore",
+                  "st_cushions", "st_leafhome", "st_openings", "st_gutters_debris",
+                  "st_roof_intact", "st_roof_valleys_litter", "st_vents_no_screen",
+                  "st_garage_gaps", "st_wall_storage", "st_patio_cushions",
+                  "st_leaves_against", "st_openings_unsealed"),
+    "score_acc": ("ac_encroach", "ac_overhang", "ac_address", "ac_driveway_encroach",
+                  "ac_slope_score", "ac_hydrant_far"),
+}
+INVERTED_ITEM_FIELDS = ("st_roof_intact",)
 
 PROFILES = ("default", "eagle_cove")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
@@ -803,10 +821,36 @@ def _eff(field, alias):
     )
 
 
+def _item_points_sql(value):
+    """SQL for report_fields.item_points of item override row i: 0 unless numeric."""
+    inverted = ", ".join(f"'{f}'" for f in INVERTED_ITEM_FIELDS)
+    return (
+        f"(CASE WHEN typeof({value}) NOT IN ('integer','real') THEN 0 "
+        f"WHEN i.field IN ({inverted}) THEN 1 - {value} ELSE {value} END)"
+    )
+
+
+def _component_sql(field):
+    """A section score's effective value, as report_fields.apply: its override, else its
+    source plus the points its edited item scores add, else its source."""
+    items = ", ".join(f"'{f}'" for f in ITEM_SCORE_FIELDS[field])
+    source = f"json_extract(a.attrs, '$.{field}')"
+    edited = f"FROM report_overrides i WHERE i.report_id = a.id AND i.field IN ({items})"
+    new = _item_points_sql("json_extract(i.value_json, '$')")
+    old = _item_points_sql("json_extract(a.attrs, '$.' || i.field)")
+    return (
+        f"CASE WHEN o_{field}.report_id IS NOT NULL THEN json_extract(o_{field}.value_json, '$') "
+        f"WHEN EXISTS (SELECT 1 {edited}) THEN "
+        f"(CASE WHEN typeof({source}) IN ('integer','real') THEN {source} ELSE 0 END) "
+        f"+ (SELECT SUM({new} - {old}) {edited}) "
+        f"ELSE {source} END"
+    )
+
+
 def _total_score_sql():
     # Mirrors report_builder._total_score: numeric components only (JSON strings come back
     # as text and JSON null as NULL, both excluded); NULL when no component is numeric.
-    effs = [_eff(f, f"o_{f}") for f in SCORE_COMPONENT_FIELDS]
+    effs = [_component_sql(f) for f in SCORE_COMPONENT_FIELDS]
     numeric = [f"typeof({e}) IN ('integer','real')" for e in effs]
     total = " + ".join(f"(CASE WHEN {n} THEN {e} ELSE 0 END)" for n, e in zip(numeric, effs))
     return f"CASE WHEN NOT ({' OR '.join(numeric)}) THEN NULL ELSE {total} END"

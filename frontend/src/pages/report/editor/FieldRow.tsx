@@ -1,3 +1,4 @@
+import { itemScale } from "../../../lib/format";
 import { display, limitsText, originText, toInput, type Field } from "./fields";
 
 /** One editable field: label, where its value comes from, the input, and its message. */
@@ -26,7 +27,9 @@ export function FieldRow({
 }) {
   const id = `field-${field.name}`;
   const value = input ?? toInput(field.value);
-  const help = limitsText(field);
+  // Item scores pick from their scale.
+  const scale = field.group ? itemScale(field.max) : null;
+  const help = scale ? null : limitsText(field);
   const describedBy = error ? `${id}-error` : help ? `${id}-help` : undefined;
   const common = {
     id,
@@ -45,6 +48,20 @@ export function FieldRow({
         {value === "" && <option value="">—</option>}
         <option value="true">Yes</option>
         <option value="false">No</option>
+      </select>
+    );
+  } else if (scale) {
+    const onScale = value === "" || scale.some((_, score) => String(score) === value);
+    control = (
+      <select {...common} onChange={(event) => onChange(event.target.value)}>
+        {value === "" && <option value="">—</option>}
+        {/* A source value off the scale stays visible until it is changed. */}
+        {!onScale && <option value={value}>{value}</option>}
+        {scale.map((word, score) => (
+          <option key={score} value={String(score)}>
+            {score} – {word}
+          </option>
+        ))}
       </select>
     );
   } else if (field.kind === "text") {
@@ -97,7 +114,14 @@ export function FieldRow({
             </button>
           </>
         ) : (
-          <div className="source">{originText(field)}</div>
+          <div className="source">
+            {field.value !== field.source ? (
+              // A section score that follows its edited item scores.
+              <>Follows the edited items · ArcGIS value {display(field.source)}</>
+            ) : (
+              originText(field)
+            )}
+          </div>
         )}
       </div>
       <div>

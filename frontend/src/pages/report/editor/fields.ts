@@ -4,21 +4,25 @@ export type Field = Schemas["FieldValue"] & { name: string };
 
 export type Parsed = { ok: true; value: unknown } | { ok: false; error: string };
 
-const GROUPS = ["Scores", "Property", "Narrative"] as const;
-
-/** The editor's sections (wireframe 03): text first by kind, then by where the source comes from. */
-function groupOf(field: Field): (typeof GROUPS)[number] {
+/** The editor's sections (wireframe 03): text first by kind, then item scores by their report
+ * section, then by where the source comes from. */
+function groupOf(field: Field): string {
   if (field.kind === "text") return "Narrative";
+  if (field.group) return `${field.group} items`;
   return field.origin === "version" ? "Property" : "Scores";
 }
 
-/** The report's fields in registry order, split into the editor's sections. */
+/** The report's fields in registry order, split into the editor's sections: Scores, one per
+ * report section with item scores (in report order), Property, Narrative. */
 export function groupFields(fields: Schemas["ReportDetail"]["fields"]) {
   const list = Object.entries(fields).map(([name, field]) => ({ ...field, name }));
-  return GROUPS.map((title) => ({
-    title,
-    fields: list.filter((f) => groupOf(f) === title),
-  })).filter((group) => group.fields.length > 0);
+  const items = [...new Set(list.filter((f) => f.group).map(groupOf))];
+  return ["Scores", ...items, "Property", "Narrative"]
+    .map((title) => ({
+      title,
+      fields: list.filter((f) => groupOf(f) === title),
+    }))
+    .filter((group) => group.fields.length > 0);
 }
 
 /** Where the field's source value comes from, under its label. */

@@ -338,6 +338,68 @@ describe("report editor", () => {
   });
 });
 
+describe("item scores", () => {
+  it("are grouped by report section and picked from their scale", async () => {
+    const item = (label: string, group: string, max: number, source: number) =>
+      fieldValue(label, "attributes", "integer", source, { min: 0, max, group });
+    const report = makeReport({
+      fields: {
+        ...makeReport().fields,
+        st_garage_gaps: item(
+          "Garage door gaps visible",
+          "Structural Hardening and Ember Resistance",
+          1,
+          0,
+        ),
+        z1_comb_landscape: item("Combustible landscaping vegetation present", "Zone 1", 3, 2),
+        z1_mulch: item("Bark mulch or combustible ground cover present", "Zone 1", 1, -2),
+      },
+    });
+    const { patches } = await openEditor(report);
+
+    const zone1 = screen.getByRole("group", { name: "Zone 1 items" });
+    const landscape = within(zone1).getByLabelText(/^Combustible landscaping/);
+    expect(landscape).toHaveDisplayValue("2 – Moderate");
+    expect(
+      within(landscape)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["0 – No", "1 – Low", "2 – Moderate", "3 – High"]);
+    // A source value off the scale still shows.
+    expect(within(zone1).getByLabelText(/^Bark mulch/)).toHaveDisplayValue("-2");
+    const garage = screen.getByLabelText(/^Garage door gaps/);
+    expect(
+      within(garage)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["0 – No", "1 – Yes"]);
+
+    await userEvent.selectOptions(garage, "1");
+    await userEvent.selectOptions(landscape, "0");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("Saved. Regenerate to update the report.");
+    expect(patches()).toEqual([{ overrides: { st_garage_gaps: 1, z1_comb_landscape: 0 } }]);
+  });
+});
+
+describe("section scores", () => {
+  it("say when they follow edited item scores", async () => {
+    const report = makeReport({
+      fields: {
+        score_z1: fieldValue("Zone 1", "attributes", "integer", 4, { value: 6 }),
+        score_z3: fieldValue("Zone 3", "attributes", "integer", 2),
+      },
+      overrides: [],
+    });
+    await openEditor(report);
+
+    expect(screen.getByLabelText(/^Zone 1/)).toHaveValue("6");
+    expect(screen.getByText("Follows the edited items · ArcGIS value 4")).toBeInTheDocument();
+    expect(screen.getAllByText("From ArcGIS")).toHaveLength(1);
+  });
+});
+
 describe("edited internal notes", () => {
   it("say they are not shown in the report instead of a source value", async () => {
     const report = makeReport();
