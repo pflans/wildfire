@@ -379,6 +379,9 @@ button.chip {
 .history {
   max-width: 720px;
 }
+.history + .history {
+  margin-top: var(--s5);
+}
 .card-head .history-filter {
   width: 180px;
   height: 36px;

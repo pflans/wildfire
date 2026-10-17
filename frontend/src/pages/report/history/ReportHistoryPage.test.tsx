@@ -11,6 +11,7 @@ const report = {
   id: 4,
   address: "PARK CITY | 9828 N SummitView Dr",
   status: "ready",
+  current_version: 3,
   override_count: 1,
   fields: { score_z2: { label: "Zone 2 score", origin: "source", kind: "int", overridden: true } },
   overrides: [],
@@ -41,12 +42,45 @@ const EVENTS = [
   ev(1, "report.created", { objectid: 410 }),
 ];
 
+const VERSIONS = [
+  {
+    version: 3,
+    generated_at: "2026-10-08T15:00:00+00:00",
+    created_at: "2026-10-08T15:00:00+00:00",
+    created_by: "system:worker",
+    requested_by: "P. Murray",
+    storage_path: "reports/4/v3",
+  },
+  {
+    version: 2,
+    generated_at: "2026-10-05T15:00:00+00:00",
+    created_at: "2026-10-05T15:00:00+00:00",
+    created_by: "system:worker",
+    requested_by: "system:worker",
+    storage_path: "reports/4/v2",
+  },
+  {
+    version: 1,
+    generated_at: null,
+    created_at: "2026-10-01T15:00:00+00:00",
+    created_by: null,
+    requested_by: null,
+    storage_path: null,
+  },
+];
+
 /** Fake the API; audit events come back one page per call from `pages`. */
 function mockApi(pages: { data: AuditEvent[]; total: number }[] = [{ data: EVENTS, total: 5 }]) {
   const eventPages: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = new URL((input as Request).url);
     if (url.pathname === "/api/v1/reports/4") return jsonResponse(report);
+    if (url.pathname === "/api/v1/reports/4/versions") {
+      return jsonResponse({
+        data: VERSIONS,
+        meta: { page: 1, per_page: 100, total: 3, total_pages: 1 },
+      });
+    }
     if (url.pathname === "/api/v1/reports/4/audit-events") {
       const page = Number(url.searchParams.get("page"));
       eventPages.push(url.search);
@@ -79,6 +113,27 @@ describe("ReportHistoryPage", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("9828 N SummitView Dr");
     expect(screen.getByRole("link", { name: "History" })).toHaveClass("active");
     expect(screen.queryByRole("button", { name: "Show older events" })).not.toBeInTheDocument();
+  });
+
+  it("lists every version with date, author and status, linking to its preview", async () => {
+    mockApi();
+    renderApp("/reports/4/history");
+
+    const table = await screen.findByRole("table");
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent))).toEqual([
+      ["Version 3", formatDateTime(VERSIONS[0]!.generated_at), "P. Murray", "Current"],
+      ["Version 2", formatDateTime(VERSIONS[1]!.generated_at), "System", "Superseded"],
+      ["Version 1", formatDateTime(VERSIONS[2]!.created_at), "System", "No stored files"],
+    ]);
+    expect(within(table).getByRole("link", { name: "Version 3" })).toHaveAttribute(
+      "href",
+      "/reports/4",
+    );
+    expect(within(table).getByRole("link", { name: "Version 2" })).toHaveAttribute(
+      "href",
+      "/reports/4?version=2",
+    );
   });
 
   it("filters by kind of event", async () => {

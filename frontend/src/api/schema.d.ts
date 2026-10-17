@@ -627,6 +627,8 @@ export interface components {
             generated_at?: string | null;
             created_at: string;
             created_by?: string | null;
+            /** @description Who asked for the version: the user who queued its generation, else created_by */
+            requested_by?: string | null;
             storage_path?: string | null;
             report_id: number;
             parcel_acres?: number | null;
@@ -733,6 +735,8 @@ export interface components {
             generated_at?: string | null;
             created_at: string;
             created_by?: string | null;
+            /** @description Who asked for the version: the user who queued its generation, else created_by */
+            requested_by?: string | null;
             storage_path?: string | null;
         };
         ReportVersionSummaryPage: {

@@ -2171,6 +2171,11 @@
             "type": "string",
             "nullable": true
           },
+          "requested_by": {
+            "type": "string",
+            "description": "Who asked for the version: the user who queued its generation, else created_by",
+            "nullable": true
+          },
           "storage_path": {
             "type": "string",
             "nullable": true
@@ -2524,6 +2529,11 @@
           },
           "created_by": {
             "type": "string",
+            "nullable": true
+          },
+          "requested_by": {
+            "type": "string",
+            "description": "Who asked for the version: the user who queued its generation, else created_by",
             "nullable": true
           },
           "storage_path": {

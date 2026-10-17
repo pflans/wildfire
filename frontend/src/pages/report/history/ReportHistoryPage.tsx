@@ -4,6 +4,7 @@ import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
 import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
 import { FILTERS, actorText, describe, type AuditEvent, type Category } from "./events";
+import { VersionsCard } from "./VersionsCard";
 
 type Report = Schemas["ReportDetail"];
 
@@ -133,6 +134,8 @@ export function ReportHistoryPage() {
         <h1>{title}</h1>
       </div>
       <ReportTabs id={id} edits={report.override_count} />
+
+      <VersionsCard id={id} current={report.current_version ?? null} />
 
       <section className="card history" aria-labelledby="activity-title">
         <div className="card-head">
