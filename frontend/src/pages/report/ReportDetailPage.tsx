@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { Menu } from "./Menu";
+import { CollapsibleCard } from "./CollapsibleCard";
 import { ReportTabs } from "./ReportTabs";
+import { ScoreSummary } from "./ScoreSummary";
 import { addressOf, errorMessage, formatDateTime, statusLabel } from "../../lib/format";
 import { exportUrl, previewUrl, viewPdfUrl } from "./urls";
 
@@ -361,48 +363,55 @@ export function ReportDetailPage() {
         </section>
 
         <aside className="stack">
-          <section className="card" aria-labelledby="details-title">
-            <div className="card-head">
-              <h2 id="details-title">Details</h2>
-            </div>
-            <div className="card-body">
-              <dl className="meta">
-                <dt>Status</dt>
-                <dd>
-                  <span className={`badge sm ${report.status}`}>{statusLabel(report.status)}</span>
-                </dd>
-                <dt>Version</dt>
-                <dd>
-                  {shown
-                    ? `${shown.version} of ${report.version_count}${
-                        shown.version === report.current_version ? " (current)" : ""
-                      }`
-                    : "None yet"}
-                </dd>
-                <dt>Generated</dt>
-                <dd>
-                  {shown ? formatDateTime(shown.generated_at ?? shown.created_at) : "—"}
-                  {shown?.created_by && <> by {shown.created_by}</>}
-                </dd>
-                <dt>Source synced</dt>
-                <dd>{formatDateTime(report.source_synced_at)}</dd>
-                <dt>Batch</dt>
-                <dd>
-                  {report.batch_id != null ? (
-                    <Link to={`/batches/${report.batch_id}`}>Batch {report.batch_id}</Link>
-                  ) : (
-                    "—"
-                  )}
-                </dd>
-                <dt>Profile</dt>
-                <dd>{report.profile}</dd>
-                <dt>ParcelID</dt>
-                <dd className="mono">{String(report.parcel_id ?? "—")}</dd>
-                <dt>BuildingID</dt>
-                <dd className="mono">{String(report.building_id ?? "—")}</dd>
-              </dl>
-            </div>
-          </section>
+          <CollapsibleCard
+            key={report.id}
+            storageKey={`report-details-collapsed:${report.id}`}
+            id="details-title"
+            title="Details"
+            brief={
+              <>
+                <span className={`badge sm ${report.status}`}>{statusLabel(report.status)}</span>
+                {shown && <span>Version {shown.version}</span>}
+              </>
+            }
+          >
+            <dl className="meta">
+              <dt>Status</dt>
+              <dd>
+                <span className={`badge sm ${report.status}`}>{statusLabel(report.status)}</span>
+              </dd>
+              <dt>Version</dt>
+              <dd>
+                {shown
+                  ? `${shown.version} of ${report.version_count}${
+                      shown.version === report.current_version ? " (current)" : ""
+                    }`
+                  : "None yet"}
+              </dd>
+              <dt>Generated</dt>
+              <dd>
+                {shown ? formatDateTime(shown.generated_at ?? shown.created_at) : "—"}
+                {shown?.created_by && <> by {shown.created_by}</>}
+              </dd>
+              <dt>Source synced</dt>
+              <dd>{formatDateTime(report.source_synced_at)}</dd>
+              <dt>Batch</dt>
+              <dd>
+                {report.batch_id != null ? (
+                  <Link to={`/batches/${report.batch_id}`}>Batch {report.batch_id}</Link>
+                ) : (
+                  "—"
+                )}
+              </dd>
+              <dt>Profile</dt>
+              <dd>{report.profile}</dd>
+              <dt>ParcelID</dt>
+              <dd className="mono">{String(report.parcel_id ?? "—")}</dd>
+              <dt>BuildingID</dt>
+              <dd className="mono">{String(report.building_id ?? "—")}</dd>
+            </dl>
+          </CollapsibleCard>
+          <ScoreSummary key={report.id} report={report} />
         </aside>
       </div>
 
