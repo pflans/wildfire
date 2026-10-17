@@ -20,6 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The JSON form of /info. */
+        get: operations["getInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/properties": {
         parameters: {
             query?: never;
@@ -532,6 +549,12 @@ export interface components {
                 [key: string]: components["schemas"]["Check"];
             };
         };
+        Info: {
+            /** @description Deployed commit SHA (GIT_SHA), or null when unset */
+            commit: string | null;
+            /** @description Deploy time (DEPLOY_TIME), or null when unset */
+            deployed_at: string | null;
+        };
         Property: {
             objectid: number;
             address?: string | null;
@@ -995,6 +1018,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Info"];
                 };
             };
             default: components["responses"]["DEFAULT_ERROR"];

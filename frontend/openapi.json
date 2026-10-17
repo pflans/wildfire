@@ -33,6 +33,30 @@
         "operationId": "getHealth"
       }
     },
+    "/api/v1/info": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "The JSON form of /info.",
+        "tags": [
+          "info"
+        ],
+        "operationId": "getInfo"
+      }
+    },
     "/api/v1/properties": {
       "get": {
         "parameters": [
@@ -1779,6 +1803,10 @@
       "description": "Service health"
     },
     {
+      "name": "info",
+      "description": "Deployment info"
+    },
+    {
       "name": "properties",
       "description": "Properties synced from the ArcGIS assessment layer"
     },
@@ -1870,6 +1898,26 @@
         "required": [
           "checks",
           "status"
+        ],
+        "additionalProperties": false
+      },
+      "Info": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string",
+            "description": "Deployed commit SHA (GIT_SHA), or null when unset",
+            "nullable": true
+          },
+          "deployed_at": {
+            "type": "string",
+            "description": "Deploy time (DEPLOY_TIME), or null when unset",
+            "nullable": true
+          }
+        },
+        "required": [
+          "commit",
+          "deployed_at"
         ],
         "additionalProperties": false
       },

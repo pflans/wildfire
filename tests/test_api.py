@@ -122,6 +122,27 @@ def test_health_reports_503_when_database_fails(client, monkeypatch):
     assert "disk I/O" not in resp.get_data(as_text=True)
 
 
+# --- info --------------------------------------------------------------------
+
+def test_info_returns_deployed_commit(client, monkeypatch):
+    monkeypatch.setenv("GIT_SHA", "0123456789abcdef")
+    monkeypatch.setenv("DEPLOY_TIME", "2026-10-17T00:00:00Z")
+
+    resp = client.get("/api/v1/info")
+
+    assert resp.status_code == 200
+    assert resp.get_json() == {"commit": "0123456789abcdef", "deployed_at": "2026-10-17T00:00:00Z"}
+
+
+def test_info_is_null_when_unset(client, monkeypatch):
+    monkeypatch.delenv("GIT_SHA", raising=False)
+    monkeypatch.delenv("DEPLOY_TIME", raising=False)
+
+    resp = client.get("/api/v1/info")
+
+    assert resp.get_json() == {"commit": None, "deployed_at": None}
+
+
 # --- pagination --------------------------------------------------------------
 
 def test_list_defaults(client, seeded):

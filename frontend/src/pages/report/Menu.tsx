@@ -1,7 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-/** A link item downloads `href`, or opens it in a new tab when `newTab` is set. */
-export type MenuItem = { label: string; href?: string; newTab?: boolean; onSelect?: () => void };
+/** A link item downloads `href`, or opens it in a new tab with `newTab`, or in place with `sameTab`. */
+export type MenuItem = {
+  label: string;
+  href?: string;
+  newTab?: boolean;
+  sameTab?: boolean;
+  onSelect?: () => void;
+};
+
+function linkProps(item: MenuItem) {
+  if (item.newTab) return { target: "_blank", rel: "noreferrer" };
+  return item.sameTab ? {} : { download: true };
+}
 
 /** A button that opens a list of links or actions. Closes on select, Escape, or a click outside. */
 export function Menu({
@@ -62,7 +73,7 @@ export function Menu({
                 <a
                   role="menuitem"
                   href={item.href}
-                  {...(item.newTab ? { target: "_blank", rel: "noreferrer" } : { download: true })}
+                  {...linkProps(item)}
                   onClick={() => setOpen(false)}
                 >
                   {item.label}

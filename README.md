@@ -76,6 +76,7 @@ The report management app's API is mounted at `/api/v1` (package `api/`, registe
 - Interactive docs (Swagger UI): `http://127.0.0.1:5050/api/v1/docs`
 - OpenAPI document: `http://127.0.0.1:5050/api/v1/openapi.json`
 - Health check: `GET /api/v1/health` returns 200 with `{"status": "ok", ...}`, or 503 with `"status": "error"` when the database is unusable.
+- Deployment info: `GET /api/v1/info` returns `{"commit": ..., "deployed_at": ...}` from `GIT_SHA` and `DEPLOY_TIME`, `null` when unset. `/info` has the same as plain text.
 
 Conventions every endpoint follows (`/api/v1/properties` is the reference example):
 
