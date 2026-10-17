@@ -16,6 +16,7 @@ function makeReport(id = 4): Report {
     id,
     objectid: 410,
     profile: "eagle_cove",
+    template: "home",
     status: "ready",
     risk_rate: "Moderate",
     total_score: 17,

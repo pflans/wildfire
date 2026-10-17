@@ -1,0 +1,244 @@
+{#- The vacant land report (#141): three pages for lots without buildings, laid out like
+    DC_Lot_Template_2.pdf. Reuses index.html's page frame and styles. -#}
+{% extends "index.html" %}
+{% import "macros.html" as macros %}
+
+{% block extra_styles %}
+    /* ---------- Vacant land ---------- */
+
+    :root { --lot-band: #e8e8e8; }
+
+    .lot-cover .logo-row img.wildwood-logo { height: 1.3in; }
+    .lot-cover .logo-row img.circle-logo { width: 2.4in; }
+    .lot-cover .cover-title {
+      font-size: 22pt;
+      margin: 0.25in 0 0.15in;
+    }
+    .lot-cover h1.cover-address {
+      font-size: 18pt;
+      margin-bottom: 0.25in;
+    }
+    .lot-cover-row {
+      display: flex;
+      gap: 0.06in;
+      margin: 0 0 0.25in;
+      break-inside: avoid;
+    }
+    .lot-cover-row .cover-photo {
+      flex: 1.3;
+      width: auto;
+      margin: 0;
+    }
+    .lot-cover-row .cover-photo img {
+      height: 2.6in;
+      border: 1pt solid #929292;
+    }
+    .lot-cover-row .no-streetview { flex: 1.3; }
+    .lot-info {
+      flex: 1;
+      background: #fff;
+      outline: 0.08in solid var(--lot-band);
+      outline-offset: -0.08in;
+      padding: 0.3in 0.2in;
+      font-size: 11pt;
+    }
+    .lot-info p { margin: 0 0 0.22in; }
+    .lot-info p:last-child { margin: 0; }
+    .lot-info strong { font-weight: 600; }
+    .lot-label {
+      font-family: var(--body-font);
+      font-size: 11pt;
+      font-weight: 400;
+      text-transform: uppercase;
+      background: var(--lot-band);
+      margin: 0 0 0.08in;
+      padding: 0.03in 0.05in;
+      break-after: avoid;
+    }
+    h3.lot-label { margin-top: 0.2in; }
+    h2.page-header + h3.lot-label { margin-top: 0; }
+    h3.lot-disclaimer { margin-top: 0.5in; }
+    .lot-cover .body-text,
+    .lot-site-section .body-text,
+    .lot-conclusion-section .body-text {
+      font-size: 11pt;
+      text-align: justify;
+    }
+    .lot-prepared-by {
+      text-align: center;
+      font-size: 11pt;
+      margin: 0.12in 0 0;
+    }
+    .lot-prepared-by small {
+      display: block;
+      font-size: 9pt;
+      line-height: 1.4;
+      margin-top: 0.05in;
+    }
+
+    /* Map box: the map with its scale bar and north arrow, and a side column
+       with the legend and both logos. */
+    .lot-map-box {
+      --map-width: 4.1in;
+      display: flex;
+      gap: 0.12in;
+      background: var(--lot-band);
+      padding: 0.1in;
+      margin: 0 0 0.2in -4pt;
+      break-inside: avoid;
+    }
+    .lot-map-main,
+    .lot-map-side {
+      background: #fff;
+      padding: 0.1in;
+    }
+    .lot-map-main .reference-map { height: 3.6in; }
+    .lot-map-main .map-key {
+      align-items: flex-end;
+      margin-top: 0.08in;
+    }
+    .lot-map-main .scale-bar { margin-bottom: 0.05in; }
+    .lot-map-main .north-arrow { padding-top: 0; font-size: 11pt; }
+    .lot-map-main .north-arrow svg { width: 0.2in; height: 0.3in; margin-top: 0.03in; }
+    .lot-map-side {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3in;
+    }
+    .lot-map-side .map-legend { font-size: 8pt; }
+    .lot-map-side .map-legend-title { font-size: 9pt; }
+    .lot-map-side .swatch { width: 0.22in; height: 0.13in; }
+    .lot-map-side img { width: 1.4in; height: auto; }
+    .lot-location { margin: 0 0 0.1in; }
+    .lot-location strong { font-weight: 600; }
+
+    {% if header %}
+    /* The address under the footer rule on pages 2 and 3. */
+    @media screen {
+      .page:not(.cover-page)::before {
+        content: {{ header.street|upper|tojson }};
+        padding-top: 3pt;
+        font-size: 8pt;
+      }
+    }
+    @page {
+      @bottom-left {
+        content: {{ header.street|upper|tojson }};
+        font-family: "Avenir Next", "Avenir", "Nunito Sans", Arial, sans-serif;
+        font-size: 8pt;
+        padding-top: 3pt;
+      }
+    }
+    {% endif %}
+{% endblock %}
+
+{% block pages %}
+    <section class="page cover-page lot-cover">
+      <div class="logo-row">
+        <img class="circle-logo" src="{{ report_assets['circle_logo.png'] }}" alt="Circle Forestry &amp; Tree Care logo">
+        <img class="wildwood-logo" src="{{ report_assets['wildwood_logo.png'] }}" alt="Wildwood Wildfire Risk Consulting logo">
+      </div>
+      <hr class="rule">
+
+      {% if header %}
+        <p class="cover-title">Vacant Land<br>Wildfire Risk Assessment</p>
+        <h1 class="cover-address">{{ header.street }}</h1>
+
+        <div class="lot-cover-row">
+          {% if report and report.cover_image_url %}
+            <div class="cover-photo">
+              <img src="{{ report.cover_image_url }}" alt="{{ 'Photo' if report.cover_is_upload else 'Street view' }} of {{ header.street }}">
+            </div>
+          {% elif report %}
+            <p class="no-streetview">No Street View imagery available for this address ({{ report.streetview_status }}).</p>
+          {% endif %}
+          <div class="lot-info">
+            <p><strong>Assessment Date:</strong> {{ header.assess_date }}<br>
+              <strong>Assessor:</strong> {{ header.assessor or "—" }}</p>
+          </div>
+        </div>
+
+        <h2 class="lot-label">Purpose and Scope</h2>
+        <p class="body-text">This assessment evaluates existing vegetation, wildfire fuel conditions, and terrain throughout the undeveloped parcel to identify conditions that may contribute to wildfire spread and exposure to neighboring properties.</p>
+        <p class="body-text">The evaluation considers vegetation density, horizontal and vertical fuel continuity, ladder fuels, surface fuel accumulation, topography, and the presence of dead, declining, or overcrowded trees. These conditions are used to identify areas warranting fuel reduction and develop site specific vegetation management recommendations.</p>
+        <p class="body-text">Recommendations are based on recognized national, state, and local best practices for vegetation management, defensible space, forest health, and wildfire risk reduction. Findings may also inform future development planning and vegetation management decisions.</p>
+
+        <hr class="rule">
+        <p class="lot-prepared-by">
+          <strong>Prepared by:</strong> Wildwood Risk Consulting LLC &nbsp;|&nbsp; Circle Forestry &amp; Tree Care
+          <small>info@wildwoodrisk.com &middot; 435-962-0317<br>al@circle-forestry.com &middot; 801-382-7619</small>
+        </p>
+      {% else %}
+        <p class="empty-note">No record synced yet.</p>
+      {% endif %}
+    </section>
+
+    {% if header %}
+      <section class="page lot-site-section">
+        <h2 class="page-header">Site Conditions and Mitigation Recommendations</h2>
+        {% if report and report.map_image_url %}
+          <div class="lot-map-box">
+            <div class="lot-map-main">
+              <img class="reference-map" src="{{ report.map_image_url }}" alt="Parcel outline - Satellite">
+              <div class="map-key">
+                <div class="map-key-left">{{ macros.scale_bar(map_scale) }}</div>
+                <div class="north-arrow" aria-label="North">
+                  <span>N</span>
+                  <svg viewBox="0 0 40 56" aria-hidden="true"><path d="M20 0 L40 56 L20 44 L0 56 Z" fill="#000"/></svg>
+                </div>
+              </div>
+            </div>
+            <div class="lot-map-side">
+              <div class="map-legend">
+                <p class="map-legend-title">Legend</p>
+                <p>
+                  <svg class="swatch marker-swatch" viewBox="0 0 28 20" aria-hidden="true">
+                    <circle cx="14" cy="10" r="8.5" fill="#fff" stroke="#5a5a5a" stroke-width="1"/>
+                    <line x1="11.5" y1="5" x2="11.5" y2="15" stroke="#3c3c3c" stroke-width="1.6"/>
+                    <polygon points="12.5,5 19,7.5 12.5,10" fill="rgb(229, 57, 53)"/>
+                  </svg>Markers
+                </p>
+                <p><span class="swatch polygon-swatch"></span>Polygons</p>
+                <p><span class="swatch parcel-swatch"></span>Parcel Boundary</p>
+                <p><span class="swatch surrounding-parcel-swatch"></span>Surrounding Parcels</p>
+              </div>
+              <img src="{{ report_assets['wildwood_logo.png'] }}" alt="Wildwood Wildfire Risk Consulting logo">
+              <img src="{{ report_assets['circle_logo.png'] }}" alt="Circle Forestry &amp; Tree Care logo">
+            </div>
+          </div>
+        {% elif report %}
+          <p class="empty-note">No map image available for this property.</p>
+        {% else %}
+          <p class="empty-note">No report generated yet.</p>
+        {% endif %}
+
+        {# Rows without a finding or a recommendation hold "—"; leave them out of that list. #}
+        {% if location_of_concern_rows %}
+          <h3 class="lot-label">Findings</h3>
+          {% for row in location_of_concern_rows|rejectattr("findings", "equalto", "—") %}
+            <p class="body-text lot-location"><strong>{{ row.label }}</strong> &ndash; {{ row.findings }}</p>
+          {% endfor %}
+          <h3 class="lot-label">Recommendations</h3>
+          {% for row in location_of_concern_rows|rejectattr("recommendations", "equalto", "—") %}
+            <p class="body-text lot-location"><strong>{{ row.label }}</strong> &ndash; {{ row.recommendations }}</p>
+          {% endfor %}
+        {% elif report %}
+          <h3 class="lot-label">Findings</h3>
+          <p class="body-text">No locations of concern were recorded on this lot.</p>
+        {% endif %}
+      </section>
+
+      <section class="page lot-conclusion-section">
+        <h2 class="page-header">Conclusion and Disclaimer</h2>
+        <h3 class="lot-label">Conclusion</h3>
+        <p class="body-text">Wildfire risk cannot be fully eliminated in wildland urban interface environments. Proactive vegetation management, fuel reduction, and consideration of wildfire risk during future site development can help reduce wildfire exposure and improve overall property resilience.</p>
+        <p class="body-text">Implementation of the recommendations identified in this assessment should be considered as part of ongoing vegetation management and future development planning.</p>
+        <h3 class="lot-label lot-disclaimer">Disclaimer</h3>
+        <p class="body-text">This report is based on a visual evaluation of readily accessible areas and conditions present at the time of the assessment.</p>
+        <p class="body-text">The recommendations provided are intended to reduce hazardous vegetation and wildfire fuel conditions. Implementation of these measures may reduce wildfire exposure but does not totally eliminate wildfire risk or guarantee protection from wildfire. Wildfire behavior is influenced by numerous factors, including weather, terrain, vegetation, and conditions beyond the property.</p>
+        <p class="body-text">This assessment is intended to provide wildfire risk reduction guidance to the property owner and support future planning.</p>
+      </section>
+    {% endif %}
+{% endblock %}

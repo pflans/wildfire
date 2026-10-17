@@ -29,6 +29,8 @@ ITEM_SCORE_FIELDS = {
 INVERTED_ITEM_FIELDS = ("st_roof_intact",)
 
 PROFILES = ("default", "eagle_cove")
+# Report templates a batch can render with; reports without a batch use "home".
+TEMPLATES = ("home", "vacant_land")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
 JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary")
 BATCH_JOB_TYPES = ("sync_batch_source", "batch_summary")
@@ -285,23 +287,30 @@ def _check_profile(profile):
         raise ValueError(f"unknown profile {profile!r}; expected one of {PROFILES}")
 
 
-def _insert_batch(conn, name, profile, layer_key, actor):
+def _check_template(template):
+    if template not in TEMPLATES:
+        raise ValueError(f"unknown template {template!r}; expected one of {TEMPLATES}")
+
+
+def _insert_batch(conn, name, profile, layer_key, actor, template="home"):
     cur = conn.execute(
-        "INSERT INTO batches (name, profile, source_layer_key, created_at) VALUES (?, ?, ?, ?)",
-        (name, profile, layer_key, _now()),
+        "INSERT INTO batches (name, profile, source_layer_key, template, created_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (name, profile, layer_key, template, _now()),
     )
     batch_id = cur.lastrowid
     _audit(conn, "batch.created", "batch", batch_id, batch_id=batch_id,
-           details={"name": name, "profile": profile}, actor=actor)
+           details={"name": name, "profile": profile, "template": template}, actor=actor)
     return batch_id
 
 
-def create_batch(db_path, name, profile="default", actor=None):
+def create_batch(db_path, name, profile="default", actor=None, template="home"):
     """Create an empty batch. An eagle_cove batch imports from the Eagle Cove HA layer."""
     _check_profile(profile)
+    _check_template(template)
     layer_key = EAGLE_COVE_LAYER_KEY if profile == "eagle_cove" else None
     with _write_txn(db_path) as conn:
-        return _insert_batch(conn, name, profile, layer_key, actor)
+        return _insert_batch(conn, name, profile, layer_key, actor, template)
 
 
 def _source_layer_key(conn, url):
@@ -870,6 +879,7 @@ WITH latest AS (
 base AS (
     SELECT r.id AS id, r.objectid AS objectid, r.batch_id AS batch_id,
            COALESCE(r.profile, b.profile, 'default') AS profile,
+           COALESCE(b.template, 'home') AS template,
            r.status AS status, r.created_at AS created_at, r.updated_at AS updated_at,
            l.version AS current_version, l.generated_at AS generated_at,
            COALESCE(l.source_attributes_json, f.attributes) AS attrs,
@@ -889,7 +899,8 @@ _REPORTS_QUERY = (
     "json_extract(a.attrs, '$.UTAddPtID') AS address, "
     "json_extract(a.attrs, '$.ParcelID') AS parcel_id, "
     "json_extract(a.attrs, '$.BuildingID') AS building_id, "
-    "a.batch_id AS batch_id, a.profile AS profile, a.status AS status, "
+    "a.batch_id AS batch_id, a.profile AS profile, a.template AS template, "
+    "a.status AS status, "
     "a.current_version AS current_version, a.generated_at AS generated_at, "
     f"({_eff('risk_rate', 'o_risk_rate')}) AS risk_rate, "
     f"({_total_score_sql()}) AS total_score, "
@@ -1515,7 +1526,7 @@ def _resolve_selection(conn, objectids, report_ids, profile):
 
 
 def create_batch_with_reports(db_path, name, profile="default", objectids=None, report_ids=None,
-                              source=None, actor=None):
+                              source=None, actor=None, template="home"):
     """Create a batch and populate it in one transaction. Returns (batch_id, job_row or None).
 
     Exactly one of `objectids` (properties with a synced feature; reports are created or
@@ -1528,6 +1539,7 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
     archived or already in another batch; `.report_ids`), ConflictError (duplicate name).
     """
     _check_profile(profile)
+    _check_template(template)
     if sum(x is not None for x in (objectids, report_ids, source)) != 1:
         raise ValueError("exactly one of objectids, report_ids, source is required")
     if source is not None and profile != "eagle_cove":
@@ -1552,7 +1564,7 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
             if elsewhere:
                 raise BatchConflictError("Some reports already belong to another batch.", elsewhere)
         try:
-            batch_id = _insert_batch(conn, name, profile, layer_key, actor)
+            batch_id = _insert_batch(conn, name, profile, layer_key, actor, template)
         except sqlite3.IntegrityError:
             raise ConflictError(f"A batch named {name!r} already exists.")
         if source is not None:
@@ -1725,7 +1737,7 @@ def _batch_view(conn, batch):
     return {
         "id": batch["id"], "name": batch["name"], "profile": batch["profile"],
         "source_url": _source_layer_url(conn, batch["source_layer_key"]),
-        "created_at": batch["created_at"],
+        "template": batch["template"], "created_at": batch["created_at"],
         "report_count": sum(v for k, v in counts.items() if k != "archived"),
         "counts": counts, "active_job": _active_batch_job(conn, batch["id"]),
         "summary_url": summary_url,

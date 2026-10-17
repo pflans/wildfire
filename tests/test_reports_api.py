@@ -9,7 +9,8 @@ import report_fields
 from report_builder import _total_score
 
 SUMMARY_KEYS = {
-    "id", "objectid", "address", "parcel_id", "building_id", "batch_id", "profile", "status",
+    "id", "objectid", "address", "parcel_id", "building_id", "batch_id", "profile", "template",
+    "status",
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
     "created_at", "updated_at", "last_error",
 }

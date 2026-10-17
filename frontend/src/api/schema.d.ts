@@ -581,6 +581,8 @@ export interface components {
             batch_id?: number | null;
             /** @description Effective profile */
             profile: string;
+            /** @description The batch's report template; home without a batch */
+            template: string;
             status: string;
             current_version?: number | null;
             /** @description Latest version's generation time */
@@ -687,6 +689,8 @@ export interface components {
             batch_id?: number | null;
             /** @description Effective profile */
             profile: string;
+            /** @description The batch's report template; home without a batch */
+            template: string;
             status: string;
             current_version?: number | null;
             /** @description Latest version's generation time */
@@ -871,6 +875,11 @@ export interface components {
              * @enum {string}
              */
             profile?: "default" | "eagle_cove";
+            /**
+             * @description Report template: home (default) or vacant_land, for lots without buildings
+             * @enum {string}
+             */
+            template?: "home" | "vacant_land";
             /** @description Properties with a synced feature; reports are created or attached */
             objectids?: number[];
             /** @description Select the reports GET /reports would list */
@@ -884,6 +893,8 @@ export interface components {
             profile: string;
             /** @description URL of the layer the batch imports from (eagle_cove batches) */
             source_url?: string | null;
+            /** @description home or vacant_land */
+            template: string;
             created_at: string;
             /** @description Non-archived reports */
             report_count: number;

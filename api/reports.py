@@ -44,6 +44,8 @@ class ReportSummarySchema(ma.Schema):
     building_id = ma.fields.Raw(allow_none=True)
     batch_id = ma.fields.Integer(allow_none=True)
     profile = ma.fields.String(required=True, metadata={"description": "Effective profile"})
+    template = ma.fields.String(
+        required=True, metadata={"description": "The batch's report template; home without a batch"})
     status = ma.fields.String(required=True)
     current_version = ma.fields.Integer(allow_none=True)
     generated_at = ma.fields.String(allow_none=True, metadata={"description": "Latest version's generation time"})

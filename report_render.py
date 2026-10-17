@@ -16,6 +16,8 @@ import report_builder
 import report_fields
 
 TEMPLATE_NAME = "index.html"
+# Template file per batch template (db.TEMPLATES); vacant_land.html extends index.html.
+TEMPLATE_FILES = {"home": TEMPLATE_NAME, "vacant_land": "vacant_land.html"}
 _ROOT = os.path.dirname(os.path.abspath(__file__))
 _TEMPLATES_DIR = os.path.join(_ROOT, "templates")
 REPORT_ASSETS_DIR = os.path.join(_ROOT, report_builder.REPORT_ASSETS_DIR)
@@ -148,8 +150,8 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None):
     }
 
 
-def render_html(context):
-    return _env.get_template(TEMPLATE_NAME).render(**context)
+def render_html(context, template="home"):
+    return _env.get_template(TEMPLATE_FILES[template]).render(**context)
 
 
 def version_bundle(db_path, storage_root, report_id, version):
@@ -174,7 +176,8 @@ def version_bundle(db_path, storage_root, report_id, version):
     )
 
     context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat)
-    return Bundle(html=render_html(context), files=version_files(storage_root, row))
+    return Bundle(html=render_html(context, summary["template"]),
+                  files=version_files(storage_root, row))
 
 
 def version_files(storage_root, version_row):
