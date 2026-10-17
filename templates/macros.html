@@ -30,3 +30,21 @@
     <td>{{ row.recommendations }}</td>
   </tr>
 {% endmacro %}
+
+{# The map's scale bar; its width is a fraction of the enclosing --map-width. #}
+{% macro scale_bar(map_scale) %}
+{% if map_scale %}
+  <div class="scale-bar" style="width: calc(var(--map-width) * {{ '%.4f'|format(map_scale.width_pct / 100) }})">
+    <div class="scale-labels">
+      <span style="left: 0">{{ '%g'|format(map_scale.length_ft) }}</span>
+      <span style="left: 25%">{{ '%g'|format(map_scale.half_ft) }}</span>
+      <span style="left: 50%">0</span>
+      <span style="left: 100%">{{ '%g'|format(map_scale.length_ft) }}</span>
+    </div>
+    <div class="scale-track">
+      <span class="seg top-dark"></span><span class="seg bottom-dark"></span><span class="seg top-dark wide"></span>
+    </div>
+    <span class="scale-unit">US Feet</span>
+  </div>
+{% endif %}
+{% endmacro %}

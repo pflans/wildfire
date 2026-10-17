@@ -2018,6 +2018,10 @@
             "type": "string",
             "description": "Effective profile"
           },
+          "template": {
+            "type": "string",
+            "description": "The batch's report template; home without a batch"
+          },
           "status": {
             "type": "string"
           },
@@ -2061,6 +2065,7 @@
           "override_count",
           "profile",
           "status",
+          "template",
           "updated_at"
         ],
         "additionalProperties": false
@@ -2377,6 +2382,10 @@
             "type": "string",
             "description": "Effective profile"
           },
+          "template": {
+            "type": "string",
+            "description": "The batch's report template; home without a batch"
+          },
           "status": {
             "type": "string"
           },
@@ -2458,6 +2467,7 @@
           "overrides",
           "profile",
           "status",
+          "template",
           "updated_at",
           "version_count"
         ],
@@ -2960,6 +2970,14 @@
             ],
             "description": "default or eagle_cove. Omitted: eagle_cove for a source or all-negative (Eagle Cove) objectids, else default"
           },
+          "template": {
+            "type": "string",
+            "enum": [
+              "home",
+              "vacant_land"
+            ],
+            "description": "Report template: home (default) or vacant_land, for lots without buildings"
+          },
           "objectids": {
             "type": "array",
             "minItems": 1,
@@ -3004,6 +3022,10 @@
             "description": "URL of the layer the batch imports from (eagle_cove batches)",
             "nullable": true
           },
+          "template": {
+            "type": "string",
+            "description": "home or vacant_land"
+          },
           "created_at": {
             "type": "string"
           },
@@ -3042,7 +3064,8 @@
           "id",
           "name",
           "profile",
-          "report_count"
+          "report_count",
+          "template"
         ],
         "additionalProperties": false
       },

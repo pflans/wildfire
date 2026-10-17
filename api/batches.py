@@ -61,6 +61,11 @@ class CreateBatchSchema(ma.Schema):
         metadata={"description": "default or eagle_cove. Omitted: eagle_cove for a source or "
                                  "all-negative (Eagle Cove) objectids, else default"},
     )
+    template = ma.fields.String(
+        validate=ma.validate.OneOf(db.TEMPLATES),
+        metadata={"description": "Report template: home (default) or vacant_land, for lots "
+                                 "without buildings"},
+    )
     objectids = ma.fields.List(
         ma.fields.Integer(), validate=ma.validate.Length(min=1, max=MAX_SELECTION),
         metadata={"description": "Properties with a synced feature; reports are created or attached"},
@@ -125,6 +130,7 @@ class BatchSchema(ma.Schema):
     profile = ma.fields.String(required=True)
     source_url = ma.fields.String(allow_none=True, metadata={
         "description": "URL of the layer the batch imports from (eagle_cove batches)"})
+    template = ma.fields.String(required=True, metadata={"description": "home or vacant_land"})
     created_at = ma.fields.String(required=True)
     report_count = ma.fields.Integer(required=True, metadata={"description": "Non-archived reports"})
     counts = ma.fields.Dict(
@@ -282,7 +288,8 @@ def create_batch(body):
         kwargs["report_ids"] = _resolve_filter(body["filter"])
     try:
         batch_id, _ = db.create_batch_with_reports(
-            database(), body["name"], profile, actor=request_actor(), **kwargs
+            database(), body["name"], profile, actor=request_actor(),
+            template=body.get("template", "home"), **kwargs
         )
     except db.SelectionError as exc:
         abort(422, str(exc), details=exc.details or None)

@@ -31,7 +31,7 @@ def test_create_from_objectids_201_location_and_drafts(client, path):
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = resp.get_json()
     assert resp.headers["Location"] == f"{BATCHES}/{body['id']}"
-    assert body["name"] == "B" and body["profile"] == "default"
+    assert body["name"] == "B" and body["profile"] == "default" and body["template"] == "home"
     assert body["report_count"] == 2 and body["counts"]["draft"] == 2
     assert set(body["counts"]) == set(db.STATUSES)
     assert body["active_job"] is None and body["summary_url"] is None
@@ -100,6 +100,7 @@ def test_not_exactly_one_selector_422(client, path, extra):
     {"name": "B", "objectids": [1, 1]},
     {"name": "B", "objectids": [1], "bogus": 1},
     {"name": "B", "objectids": [1], "profile": "weird"},
+    {"name": "B", "objectids": [1], "template": "weird"},
     {"objectids": [1]},
 ])
 def test_invalid_bodies_422(client, path, body):
@@ -125,6 +126,15 @@ def test_profile_inferred_from_objectids(client, path):
     assert post_batch(client, name="B", objectids=[1]).get_json()["profile"] == "default"
     e = err(post_batch(client, name="C", objectids=[1, -4]), 422)
     assert e["details"]["objectids"] == [-4]
+
+
+def test_template_is_stored_and_returned_on_the_batch_and_its_reports(client, path):
+    default_features(path, 1)
+    body = post_batch(client, name="Lots", objectids=[1], template="vacant_land").get_json()
+    assert body["template"] == "vacant_land"
+    assert audit(path, body["id"], "batch.created")[0]["details_json"].count("vacant_land") == 1
+    report = batch_reports(path, body["id"])[0]
+    assert client.get(f"/api/v1/reports/{report['id']}").get_json()["template"] == "vacant_land"
 
 
 def seed_risk_reports(path, root):

@@ -233,7 +233,7 @@ def render_pages(pdf_path, pages_dir, dpi=100):
     return paths
 
 
-def generate(output_dir, pages=False, no_parcel=False):
+def generate(output_dir, pages=False, no_parcel=False, template="home"):
     output_dir = os.path.abspath(output_dir)
     work_dir = tempfile.mkdtemp(prefix="fixture-report-")
     parcels_path = os.path.join(work_dir, "parcels.geojson")
@@ -281,7 +281,7 @@ def generate(output_dir, pages=False, no_parcel=False):
     context = report_render.build_context(ATTRIBUTES, report, lat=LAT, pdf_link="report.pdf")
     html_path = os.path.join(output_dir, "index.html")
     with open(html_path, "w", encoding="utf-8") as f:
-        f.write(report_render.render_html(context))
+        f.write(report_render.render_html(context, template))
 
     pdf_path = os.path.join(output_dir, "report.pdf")
     pdf_export.html_file_to_pdf(html_path, pdf_path)
@@ -297,8 +297,10 @@ def main():
     parser.add_argument("output_dir", nargs="?", default="export/fixture")
     parser.add_argument("--pages", action="store_true", help="Also render each PDF page to a PNG (needs pymupdf).")
     parser.add_argument("--no-parcel", action="store_true", help="Generate as if no parcel was found for the property.")
+    parser.add_argument("--template", choices=["home", "vacant_land"], default="home",
+                        help="Report template to render.")
     args = parser.parse_args()
-    generate(args.output_dir, pages=args.pages, no_parcel=args.no_parcel)
+    generate(args.output_dir, pages=args.pages, no_parcel=args.no_parcel, template=args.template)
 
 
 if __name__ == "__main__":

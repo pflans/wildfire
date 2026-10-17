@@ -307,12 +307,22 @@ def _source_layers(conn):
     conn.execute("UPDATE batches SET source_layer_key = 0 WHERE profile = 'eagle_cove'")
 
 
+def _batch_template(conn):
+    # The report template a batch's reports render with (#141): 'home' (the full home
+    # assessment) or 'vacant_land' (a short report for lots without buildings).
+    conn.execute(
+        "ALTER TABLE batches ADD COLUMN template TEXT NOT NULL DEFAULT 'home' "
+        "CHECK (template IN ('home', 'vacant_land'))"
+    )
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
     (3, "version_overrides", _version_overrides),
     (4, "cover_image", _cover_image),
     (5, "source_layers", _source_layers),
+    (6, "batch_template", _batch_template),
 ]
 
 

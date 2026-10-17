@@ -108,6 +108,37 @@ def test_version_bundle_uses_the_effective_profile(tmp_path):
     assert _version_html(attrs, data, "eagle_cove") != _version_html(attrs, data, "default")
 
 
+def test_version_bundle_renders_the_batch_template(tmp_path):
+    path, root = str(tmp_path / "r.db"), str(tmp_path / "storage")
+    db.init_db(path)
+    batch_id = db.create_batch(path, "Lots", template="vacant_land")
+    report_id = _seed_version(path, root, 7, FIXTURE_ATTRS)
+    conn = db.get_connection(path)
+    conn.execute("UPDATE reports SET batch_id = ? WHERE id = ?", (batch_id, report_id))
+    conn.commit()
+    conn.close()
+
+    html = report_render.version_bundle(path, root, report_id, 1).html
+
+    assert "Vacant Land<br>Wildfire Risk Assessment" in html
+    assert html.count('class="page ') == 3
+    assert "Site Conditions and Mitigation Recommendations" in html
+    # Locations of concern: findings and recommendations listed apart, leaving out blanks.
+    assert "<strong>A</strong> &ndash; Dense oak brush." in html
+    assert "<strong>1</strong> &ndash; Move firewood." in html
+    assert "&ndash; —" not in html
+    for home_only in ("HAZARD RATING:", "Assessment Results</h2>", "Check List</h2>",
+                      "</span>Building Footprint"):
+        assert home_only not in html
+
+
+def test_vacant_land_without_a_record_or_report(tmp_path):
+    html = report_render.render_html(report_render.build_context({}, None), "vacant_land")
+    assert "No record synced yet." in html and html.count('class="page ') == 1
+    html = report_render.render_html(report_render.build_context(FIXTURE_ATTRS, None), "vacant_land")
+    assert "No report generated yet." in html and "Findings</h3>" not in html
+
+
 def test_version_bundle_errors(tmp_path):
     path, root = str(tmp_path / "r.db"), str(tmp_path / "storage")
     db.init_db(path)

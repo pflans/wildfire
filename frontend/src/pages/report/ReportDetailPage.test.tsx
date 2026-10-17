@@ -17,6 +17,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     building_id: "B-0410",
     batch_id: 2,
     profile: "eagle_cove",
+    template: "home",
     status: "ready",
     current_version: 3,
     generated_at: "2026-10-10T15:03:00+00:00",

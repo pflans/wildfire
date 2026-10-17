@@ -36,6 +36,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     objectid: 410,
     address: "PARK CITY | 9828 N SummitView Dr",
     profile: "eagle_cove",
+    template: "home",
     status: "ready",
     current_version: 3,
     override_count: 1,

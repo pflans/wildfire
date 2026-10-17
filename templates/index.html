@@ -791,6 +791,7 @@
       .page::after { content: none; }
       .cover-page { padding-top: 0; }
     }
+    {% block extra_styles %}{% endblock %}
   </style>
 </head>
 <body>
@@ -802,6 +803,7 @@
   {% endif %}
 
   <div class="sheet">
+    {% block pages %}
     <section class="page cover-page">
       <div class="logo-row">
         <img class="circle-logo" src="{{ report_assets['circle_logo.png'] }}" alt="Circle Forestry &amp; Tree Care logo">
@@ -872,20 +874,7 @@
             <img class="reference-map" src="{{ report.map_image_url }}" alt="Parcel &amp; footprint outline - Satellite">
             <div class="map-key">
               <div class="map-key-left">
-                {% if map_scale %}
-                  <div class="scale-bar" style="width: calc(var(--map-width) * {{ '%.4f'|format(map_scale.width_pct / 100) }})">
-                    <div class="scale-labels">
-                      <span style="left: 0">{{ '%g'|format(map_scale.length_ft) }}</span>
-                      <span style="left: 25%">{{ '%g'|format(map_scale.half_ft) }}</span>
-                      <span style="left: 50%">0</span>
-                      <span style="left: 100%">{{ '%g'|format(map_scale.length_ft) }}</span>
-                    </div>
-                    <div class="scale-track">
-                      <span class="seg top-dark"></span><span class="seg bottom-dark"></span><span class="seg top-dark wide"></span>
-                    </div>
-                    <span class="scale-unit">US Feet</span>
-                  </div>
-                {% endif %}
+                {{ macros.scale_bar(map_scale) }}
                 <p class="map-address">{{ header.street }}</p>
               </div>
               <div class="north-arrow" aria-label="North">
@@ -1148,6 +1137,7 @@
         <p class="body-text justified">Roof access was not available during the inspection; all observations were conducted from ground level. Roof areas should be professionally inspected at least every other year to evaluate condition and accumulation of organic material.</p>
       </section>
     {% endif %}
+    {% endblock %}
   </div>
 </body>
 </html>
