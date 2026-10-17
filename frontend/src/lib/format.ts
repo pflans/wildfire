@@ -70,3 +70,21 @@ export function errorMessage(error: unknown): string {
   }
   return `Request failed. ${String(error)}`;
 }
+
+export type ScoreLevel = { text: string; tone: "ok" | "warn" | "bad" };
+
+/** Same bands as the report's score colors (report_builder._score_label). */
+export function componentLevel(score: number | null): ScoreLevel | null {
+  if (score == null) return null;
+  if (score <= 0) return { text: "Low", tone: "ok" };
+  if (score <= 3) return { text: "Medium", tone: "warn" };
+  return { text: "High", tone: "bad" };
+}
+
+/** Same bands as the report's total score (report_builder._total_score_label). */
+export function totalLevel(score: number | null): ScoreLevel | null {
+  if (score == null) return null;
+  if (score <= 14) return { text: "Low", tone: "ok" };
+  if (score <= 29) return { text: "Moderate", tone: "warn" };
+  return { text: "High", tone: "bad" };
+}

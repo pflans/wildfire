@@ -426,3 +426,83 @@ button.chip {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Report detail: collapsible cards in the side column, and the score summary. */
+.card-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2) var(--s1) 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.card-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.card-toggle .i {
+  transition: transform 0.15s;
+}
+.card-toggle[aria-expanded="true"] .i {
+  transform: rotate(90deg);
+}
+.card-brief {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+.card-brief b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.score-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  margin: 0;
+}
+.score-tile {
+  display: contents;
+}
+.score-tile dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+.score-tile dd {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin: 0;
+}
+.score-tile .n {
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+.score-tile .n .risk {
+  font-size: var(--fs-sm);
+}
+.score-level {
+  width: 64px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.score-level.ok {
+  color: var(--ok-text);
+}
+.score-level.warn {
+  color: var(--warn-text);
+}
+.score-level.bad {
+  color: var(--bad-text);
+}

@@ -158,6 +158,30 @@ describe("report detail", () => {
     expect(await screen.findByRole("heading", { name: "Report fields" })).toBeInTheDocument();
   });
 
+  it("collapses Details and Scores and remembers them for this report", async () => {
+    mockApi();
+    const { unmount } = renderApp("/reports/4");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Details" }));
+    const details = within(screen.getByRole("region", { name: "Details" }));
+    expect(details.getByRole("button", { name: "Details" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(details.queryByText("SS-102")).not.toBeInTheDocument();
+    expect(details.getByText("Version 3")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Scores" })).toHaveTextContent("Total score");
+    unmount();
+
+    renderApp("/reports/4");
+    expect(await screen.findByRole("button", { name: "Details" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Scores" })).toHaveAttribute("aria-expanded", "true");
+    localStorage.clear();
+  });
+
   it("regenerates, shows progress, and loads the new version", async () => {
     let polls = 0;
     let report = makeReport();
