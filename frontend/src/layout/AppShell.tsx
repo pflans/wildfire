@@ -1,6 +1,8 @@
-import { useEffect, useRef, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
+import { api, unwrap } from "../api/client";
 import { useAuth } from "../auth/useAuth";
+import { Menu } from "../pages/report/Menu";
 import { BatchPicker } from "./BatchPicker";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -26,9 +28,29 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+/** The deployed commit from /api/v1/info, shortened; "unknown" when unset or unreachable. */
+function useCommit(): string {
+  const [commit, setCommit] = useState("unknown");
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .GET("/api/v1/info", { signal: controller.signal })
+      .then(unwrap)
+      .then(
+        (info) => {
+          if (typeof info?.commit === "string" && info.commit) setCommit(info.commit.slice(0, 7));
+        },
+        () => undefined,
+      );
+    return () => controller.abort();
+  }, []);
+  return commit;
+}
+
 /** Top bar, navigation rail, and the routed page (docs/ux/design-system.md, "App shell"). */
 export function AppShell() {
   const { user } = useAuth();
+  const commit = useCommit();
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -110,16 +132,15 @@ export function AppShell() {
             placeholder="Search address, ParcelID or BuildingID"
           />
         </form>
-        <a
-          className="iconbtn"
-          href="/api/v1/docs"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="API docs"
-          title="API docs"
-        >
-          <span className="i i-help"></span>
-        </a>
+        <Menu
+          label="Help"
+          icon="i-help"
+          iconOnly
+          items={[
+            { label: `Commit: ${commit}`, href: "/info", sameTab: true },
+            { label: "API documentation", href: "/api/v1/docs", newTab: true },
+          ]}
+        />
         {user && (
           <span className="avatar" title={user.name}>
             {initials(user.name)}

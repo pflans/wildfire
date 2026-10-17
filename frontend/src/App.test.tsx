@@ -54,6 +54,56 @@ describe("app shell", () => {
     expect(router.state.location.search).toBe("?q=Lower+Evergreen");
   });
 
+  it("opens the help menu with the deployed commit and API docs", async () => {
+    mockFetch(async () =>
+      jsonResponse({ commit: "0123456789abcdef", deployed_at: "2026-10-17T00:00:00Z" }),
+    );
+    renderApp("/batches");
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "Help" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const menu = screen.getByRole("menu", { name: "Help" });
+    expect(await within(menu).findByRole("menuitem", { name: "Commit: 0123456" })).toHaveAttribute(
+      "href",
+      "/info",
+    );
+    const commit = within(menu).getByRole("menuitem", { name: "Commit: 0123456" });
+    expect(commit).not.toHaveAttribute("target");
+    expect(commit).not.toHaveAttribute("download");
+    const docs = within(menu).getByRole("menuitem", { name: "API documentation" });
+    expect(docs).toHaveAttribute("href", "/api/v1/docs");
+    expect(docs).toHaveAttribute("target", "_blank");
+
+    await user.click(button);
+    expect(screen.queryByRole("menu", { name: "Help" })).not.toBeInTheDocument();
+  });
+
+  it("closes the help menu on Escape and on a click outside", async () => {
+    mockFetch(() => jsonResponse(healthy));
+    renderApp("/batches");
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "Help" });
+
+    await user.click(button);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: "Help" })).not.toBeInTheDocument();
+
+    await user.click(button);
+    await user.click(screen.getByRole("heading", { level: 1, name: "Batches" }));
+    expect(screen.queryByRole("menu", { name: "Help" })).not.toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows an unknown commit when GIT_SHA is unset", async () => {
+    mockFetch(() => jsonResponse({ commit: null, deployed_at: null }));
+    renderApp("/batches");
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(screen.getByRole("menuitem", { name: "Commit: unknown" })).toBeInTheDocument();
+  });
+
   it("shows a not-found page for unknown routes", () => {
     renderApp("/nope");
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
