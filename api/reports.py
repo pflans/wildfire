@@ -1,5 +1,5 @@
-"""Reports: filtered list, detail with effective values, overrides, cover image, versions,
-audit log, archive."""
+"""Reports: filtered list, detail with effective values, overrides, cover image, map settings,
+versions, audit log, archive."""
 import io
 import json
 
@@ -128,6 +128,22 @@ class CoverSchema(ma.Schema):
         "description": "The uploaded cover image, kept while Street View is selected (null: none)"})
 
 
+class MapLayersSchema(ma.Schema):
+    show_parcels = ma.fields.Boolean(required=True, metadata={
+        "description": "Draw the subject and surrounding parcel outlines"})
+    show_footprints = ma.fields.Boolean(required=True, metadata={
+        "description": "Draw the building footprint outline"})
+
+
+class MapSettingsSchema(ma.Schema):
+    show_parcels = ma.fields.Boolean(required=True, allow_none=True, metadata={
+        "description": "The report's override (null: use the default)"})
+    show_footprints = ma.fields.Boolean(required=True, allow_none=True, metadata={
+        "description": "The report's override (null: use the default)"})
+    effective = ma.fields.Nested(MapLayersSchema, required=True, metadata={
+        "description": "The values the next regeneration uses"})
+
+
 class ReportDetailSchema(ReportSummarySchema):
     version_count = ma.fields.Integer(required=True)
     source_synced_at = ma.fields.String(allow_none=True, metadata={
@@ -139,6 +155,7 @@ class ReportDetailSchema(ReportSummarySchema):
     )
     overrides = ma.fields.List(ma.fields.Nested(OverrideSchema), required=True)
     cover = ma.fields.Nested(CoverSchema, required=True)
+    map = ma.fields.Nested(MapSettingsSchema, required=True)
 
 
 class AuditEventSchema(ma.Schema):
@@ -262,6 +279,18 @@ class StrictBoolean(ma.fields.Boolean):
         return value
 
 
+class UpdateMapSettingsSchema(ma.Schema):
+    show_parcels = StrictBoolean(allow_none=True, metadata={
+        "description": "Draw the parcel outlines; null clears the override"})
+    show_footprints = StrictBoolean(allow_none=True, metadata={
+        "description": "Draw the building footprint; null clears the override"})
+
+    @ma.validates_schema
+    def _check_not_empty(self, data, **kwargs):
+        if not data:
+            raise ma.ValidationError(f"Set at least one of {', '.join(db.MAP_DEFAULTS)}.")
+
+
 class RegenerateSchema(ma.Schema):
     resync = StrictBoolean(
         load_default=False,
@@ -360,7 +389,12 @@ def _detail(report_id):
     ]
     cover_source, cover_upload = db.get_cover(path, report_id)
     body["cover"] = {"source": cover_source, "upload_url": storage.cover_upload_url(cover_upload)}
+    body["map"] = _map_body(db.get_map_settings(path, report_id))
     return body
+
+
+def _map_body(overrides):
+    return {**overrides, "effective": db.effective_map_settings(overrides)}
 
 
 def _require_report(report_id):
@@ -530,6 +564,41 @@ def select_report_cover(body, report_id):
     except db.ConflictError as exc:
         _conflict(exc)
     return _detail(report_id)
+
+
+# --- Map settings (#133) ----------------------------------------------------------------------
+
+@blp.route("/<int:report_id>/map", methods=["GET"])
+@blp.doc(operationId="getReportMapSettings")
+@blp.response(200, MapSettingsSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def get_report_map_settings(report_id):
+    overrides = db.get_map_settings(database(), report_id)
+    if overrides is None:
+        not_found("Report", report_id)
+    return _map_body(overrides)
+
+
+@blp.route("/<int:report_id>/map", methods=["PUT"])
+@blp.doc(
+    operationId="updateReportMapSettings",
+    description="Override which layers the reference map draws. Settings left out are not "
+                "changed; null clears the override, so the default (shown) applies. Like "
+                "saved edits, they show from the next regeneration on.",
+)
+@blp.arguments(UpdateMapSettingsSchema, location="json")
+@blp.response(200, MapSettingsSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description="The report is archived")
+def update_report_map_settings(body, report_id):
+    path = database()
+    try:
+        db.set_map_settings(path, report_id, body, actor=request_actor())
+    except db.NotFoundError:
+        not_found("Report", report_id)
+    except db.ConflictError as exc:
+        _conflict(exc)
+    return _map_body(db.get_map_settings(path, report_id))
 
 
 @blp.route("/<int:report_id>", methods=["DELETE"])

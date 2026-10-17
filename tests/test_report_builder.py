@@ -96,7 +96,7 @@ def test_eagle_cove_assessment_groups_cover_all_renamed_fields():
         assert expected in all_fields, f"{expected} missing from EAGLE_COVE_ASSESSMENT_GROUPS"
 
 
-def _compute_report_with_locations(tmp_path, fetch_locations, parcels=()):
+def _compute_report_with_locations(tmp_path, fetch_locations, parcels=(), map_settings=None):
     mock_geometry = MagicMock()
     mock_geometry.bbox_center.return_value = (-111.5, 40.68)
     mock_geometry.features_within_bbox.return_value = list(parcels)
@@ -110,7 +110,7 @@ def _compute_report_with_locations(tmp_path, fetch_locations, parcels=()):
         40.68, -111.5, parcel_geometry, None, str(tmp_path),
         geometry=mock_geometry, mapping=mock_mapping, elevation=MagicMock(),
         streetview=MagicMock(), arcgis_public=MagicMock(), locations_of_concern=mock_locations,
-        parcels_path="parcels.geojson",
+        parcels_path="parcels.geojson", map_settings=map_settings,
     )
     return result, mock_mapping, mock_geometry, parcel_geometry
 
@@ -154,6 +154,22 @@ def test_compute_report_passes_surrounding_parcels_except_subject_to_map(tmp_pat
     assert mock_geometry.features_within_bbox.call_args_list[0].args[0] == "parcels.geojson"
     _, kwargs = mock_mapping.fetch_static_map_image.call_args
     assert kwargs["surrounding_parcel_geometries"] == [neighbor["geometry"]]
+    assert (kwargs["show_parcels"], kwargs["show_footprints"]) == (True, True)
+
+
+def test_compute_report_with_parcels_hidden_skips_the_surrounding_parcels(tmp_path):
+    neighbor = {"geometry": {"type": "Polygon", "coordinates": [[[1, 1]]]}}
+
+    result, mock_mapping, mock_geometry, _ = _compute_report_with_locations(
+        tmp_path, lambda *a, **k: ([], []), parcels=[neighbor],
+        map_settings={"show_parcels": False, "show_footprints": False},
+    )
+
+    mock_geometry.features_within_bbox.assert_not_called()
+    _, kwargs = mock_mapping.fetch_static_map_image.call_args
+    assert kwargs["surrounding_parcel_geometries"] == []
+    assert (kwargs["show_parcels"], kwargs["show_footprints"]) == (False, False)
+    assert result["map_image_path"] == "images/map.png"
 
 
 def test_location_of_concern_rows_formats_rows_and_photo_urls():

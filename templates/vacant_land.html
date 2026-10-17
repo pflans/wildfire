@@ -211,8 +211,10 @@
                   </svg>Markers
                 </p>
                 <p><span class="swatch polygon-swatch"></span>Polygons</p>
+                {% if report.map_shows_parcels %}
                 <p><span class="swatch parcel-swatch"></span>Parcel Boundary</p>
                 <p><span class="swatch surrounding-parcel-swatch"></span>Surrounding Parcels</p>
+                {% endif %}
               </div>
               <img src="{{ report_assets['wildwood_logo.png'] }}" alt="Wildwood Wildfire Risk Consulting logo">
               <img src="{{ report_assets['circle_logo.png'] }}" alt="Circle Forestry &amp; Tree Care logo">

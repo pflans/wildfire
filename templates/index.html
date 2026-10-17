@@ -891,9 +891,13 @@
                   </svg>Markers
                 </p>
                 <p><span class="swatch polygon-swatch"></span>Polygons</p>
+                {% if report.map_shows_parcels %}
                 <p><span class="swatch parcel-swatch"></span>Parcel Boundary</p>
                 <p><span class="swatch surrounding-parcel-swatch"></span>Surrounding Parcels</p>
+                {% endif %}
+                {% if report.map_shows_footprints %}
                 <p><span class="swatch building-swatch"></span>Building Footprint</p>
+                {% endif %}
               </div>
             </div>
             <div class="map-logos">

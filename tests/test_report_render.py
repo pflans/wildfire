@@ -157,6 +157,16 @@ def test_vacant_land_renders_the_edited_texts():
     assert "Recommendations</h3>" not in _lot_html({"lot_recommendations": ""})
 
 
+@pytest.mark.parametrize("shown", [None, 1, 0])
+def test_vacant_land_legend_follows_the_version_parcel_setting(shown):
+    report = report_render.version_report_view(_data("images/", map_show_parcels=shown))
+    html = report_render.render_html(
+        report_render.build_context(FIXTURE_ATTRS, report), "vacant_land")
+
+    for name in ("Parcel Boundary", "Surrounding Parcels"):
+        assert (f"</span>{name}</p>" in html) == (shown != 0)
+
+
 def test_vacant_land_without_a_record_or_report(tmp_path):
     html = report_render.render_html(report_render.build_context({}, None), "vacant_land")
     assert "No record synced yet." in html and html.count('class="page ') == 1

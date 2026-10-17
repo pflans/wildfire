@@ -52,7 +52,7 @@ def compute_report(
     geometry=geometry, mapping=mapping, elevation=elevation,
     streetview=streetview, arcgis_public=arcgis_public,
     locations_of_concern=locations_of_concern,
-    parcels_path=config.PARCELS_GEOJSON_PATH,
+    parcels_path=config.PARCELS_GEOJSON_PATH, map_settings=None,
 ):
     """Compute all derived property data and render the map/street-view images into
     image_dir (fixed filenames: map.png, streetview.jpg, plus concern_<number>_<n>.jpg
@@ -63,7 +63,11 @@ def compute_report(
 
     parcel_geometry may be None (no parcel found, #139): the parcel values are then None, the
     map and slope use the building footprint, and locations of concern are searched within
-    geometry.NO_PARCEL_BUFFER_M of the point."""
+    geometry.NO_PARCEL_BUFFER_M of the point.
+
+    map_settings ({"show_parcels": bool, "show_footprints": bool}, default both shown) picks
+    the layers drawn on the reference map (#133). Hidden parcels also skip the surrounding
+    parcel lookup."""
     notes = []
     os.makedirs(image_dir, exist_ok=True)
     point = (lon, lat)
@@ -150,15 +154,19 @@ def compute_report(
     map_image_path = None
     map_scale = None
     try:
+        show_parcels = map_settings["show_parcels"] if map_settings else True
+        show_footprints = map_settings["show_footprints"] if map_settings else True
         surrounding_parcel_geometries = []
         try:
-            surrounding_parcel_geometries = [
-                nearby["geometry"]
-                for nearby in geometry.features_within_bbox(
-                    parcels_path, mapping.static_map_bbox(parcel_geometry, building_geometry, point),
-                )
-                if nearby["geometry"] != parcel_geometry
-            ]
+            if show_parcels:
+                surrounding_parcel_geometries = [
+                    nearby["geometry"]
+                    for nearby in geometry.features_within_bbox(
+                        parcels_path,
+                        mapping.static_map_bbox(parcel_geometry, building_geometry, point),
+                    )
+                    if nearby["geometry"] != parcel_geometry
+                ]
         except Exception as exc:
             notes.append(f"surrounding parcels lookup failed: {exc}")
 
@@ -166,6 +174,7 @@ def compute_report(
             parcel_geometry, building_geometry, config.AZURE_MAPS_KEY,
             surrounding_parcel_geometries=surrounding_parcel_geometries,
             locations_of_concern=concerns, point=point,
+            show_parcels=show_parcels, show_footprints=show_footprints,
         )
         with open(os.path.join(image_dir, "map.png"), "wb") as f:
             f.write(image_bytes)

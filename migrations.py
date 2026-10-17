@@ -316,6 +316,18 @@ def _batch_template(conn):
     )
 
 
+def _map_layers(conn):
+    # Whether the reference map draws parcels and building footprints (#133). On reports, NULL
+    # means "use the default" (shown); on versions, what that version's map drew (NULL for
+    # versions from before this migration, which drew both).
+    for table in ("reports", "report_versions"):
+        for column in ("map_show_parcels", "map_show_footprints"):
+            conn.execute(
+                f"ALTER TABLE {table} ADD COLUMN {column} INTEGER NULL "
+                f"CHECK ({column} IN (0, 1))"
+            )
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -323,6 +335,7 @@ MIGRATIONS = [
     (4, "cover_image", _cover_image),
     (5, "source_layers", _source_layers),
     (6, "batch_template", _batch_template),
+    (7, "map_layers", _map_layers),
 ]
 
 

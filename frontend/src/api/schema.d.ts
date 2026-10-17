@@ -161,6 +161,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        get: operations["getReportMapSettings"];
+        /** @description Override which layers the reference map draws. Settings left out are not changed; null clears the override, so the default (shown) applies. Like saved edits, they show from the next regeneration on. */
+        put: operations["updateReportMapSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{report_id}/restore": {
         parameters: {
             query?: never;
@@ -680,6 +699,20 @@ export interface components {
             /** @description The uploaded cover image, kept while Street View is selected (null: none) */
             upload_url?: string | null;
         };
+        MapLayers: {
+            /** @description Draw the subject and surrounding parcel outlines */
+            show_parcels: boolean;
+            /** @description Draw the building footprint outline */
+            show_footprints: boolean;
+        };
+        MapSettings: {
+            /** @description The report's override (null: use the default) */
+            show_parcels: boolean | null;
+            /** @description The report's override (null: use the default) */
+            show_footprints: boolean | null;
+            /** @description The values the next regeneration uses */
+            effective: components["schemas"]["MapLayers"];
+        };
         ReportDetail: {
             id: number;
             objectid: number;
@@ -714,6 +747,7 @@ export interface components {
             };
             overrides: components["schemas"]["Override"][];
             cover: components["schemas"]["Cover"];
+            map: components["schemas"]["MapSettings"];
         };
         UpdateReport: {
             /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, plus the item scores of the report's profile (see the detail's fields) */
@@ -731,6 +765,12 @@ export interface components {
         SelectCover: {
             /** @enum {string} */
             source: "streetview" | "upload";
+        };
+        UpdateMapSettings: {
+            /** @description Draw the parcel outlines; null clears the override */
+            show_parcels?: boolean | null;
+            /** @description Draw the building footprint; null clears the override */
+            show_footprints?: boolean | null;
         };
         ReportVersionSummary: {
             version: number;
@@ -1327,6 +1367,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportDetail"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getReportMapSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapSettings"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    updateReportMapSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMapSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapSettings"];
                 };
             };
             404: components["responses"]["NOT_FOUND"];

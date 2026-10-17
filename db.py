@@ -376,14 +376,16 @@ def set_report_status(db_path, report_id, status, actor=None):
 
 
 def _insert_version(conn, objectid, data, storage_path, actor, extra_details=None,
-                    cover_image_path=None):
+                    cover_image_path=None, map_settings=None):
     """Append a version inside an open write transaction and set the report 'ready'.
 
     `data` maps every column in migrations.DATA_COLUMNS to its value (named, never positional,
     so columns cannot be swapped). Creates the report if the property has none. The version
     snapshots the source attributes and the report's saved overrides, so it always renders
     the same way (#89). `cover_image_path` is the version's own copy of an uploaded cover
-    (relative to its directory), or None for its Street View photo (#114).
+    (relative to its directory), or None for its Street View photo (#114). `map_settings` is
+    what the version's map drew ({"show_parcels": bool, "show_footprints": bool}), or None
+    for both (#133).
     Returns (report_id, version).
     """
     missing = set(_DATA_COLS) - set(data)
@@ -415,13 +417,15 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     placeholders = ", ".join("?" for _ in _DATA_COLS)
     conn.execute(
         f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
-        f"source_attributes_json, overrides_json, cover_image_path, storage_path, created_by, "
-        f"created_at) VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?, ?)",
+        f"source_attributes_json, overrides_json, cover_image_path, map_show_parcels, "
+        f"map_show_footprints, storage_path, created_by, created_at) "
+        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             report_id, version, *(data[c] for c in _DATA_COLS),
             feat["attributes"] if feat else None,
-            json.dumps(overrides) if overrides else None, cover_image_path, storage_path,
-            actor, now,
+            json.dumps(overrides) if overrides else None, cover_image_path,
+            *(map_settings[name] if map_settings else None for name in MAP_DEFAULTS),
+            storage_path, actor, now,
         ),
     )
     conn.execute(
@@ -731,6 +735,67 @@ def set_cover_source(db_path, report_id, source, actor=None):
         _audit(conn, "cover.selected", "report", report_id, report_id=report_id,
                batch_id=report["batch_id"],
                details={"before": report["cover_source"], "after": source}, actor=actor)
+        return True
+
+
+# Reference map layers (#133): setting name -> built-in default. A report stores each setting
+# as an override in reports.map_<setting>, NULL meaning "use the default".
+MAP_DEFAULTS = {"show_parcels": True, "show_footprints": True}
+
+
+def _map_overrides(row):
+    return {
+        name: None if row[f"map_{name}"] is None else bool(row[f"map_{name}"])
+        for name in MAP_DEFAULTS
+    }
+
+
+def effective_map_settings(overrides):
+    """Each map setting's value: the report's override, else the built-in default."""
+    return {name: MAP_DEFAULTS[name] if overrides.get(name) is None else overrides[name]
+            for name in MAP_DEFAULTS}
+
+
+def get_map_settings(db_path, report_id):
+    """The report's map setting overrides, {name: bool or None}, or None if no report."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT map_show_parcels, map_show_footprints FROM reports WHERE id = ?",
+            (report_id,),
+        ).fetchone()
+        return None if row is None else _map_overrides(row)
+    finally:
+        conn.close()
+
+
+def set_map_settings(db_path, report_id, changes, actor=None):
+    """Set or clear (None) map setting overrides. False if nothing changed.
+
+    Like the cover, they apply from the next regeneration on.
+    """
+    with _write_txn(db_path) as conn:
+        report = conn.execute(
+            "SELECT id, batch_id, status, map_show_parcels, map_show_footprints "
+            "FROM reports WHERE id = ?", (report_id,),
+        ).fetchone()
+        if report is None:
+            raise NotFoundError(f"no report with id {report_id}")
+        if report["status"] == "archived":
+            raise ConflictError(f"Report {report_id} is archived.")
+        before = _map_overrides(report)
+        changed = {name: value for name, value in changes.items() if before[name] != value}
+        if not changed:
+            return False
+        assignments = ", ".join(f"map_{name} = ?" for name in changed)
+        conn.execute(
+            f"UPDATE reports SET {assignments}, updated_at = ? WHERE id = ?",
+            (*changed.values(), _now(), report_id),
+        )
+        _audit(conn, "map.updated", "report", report_id, report_id=report_id,
+               batch_id=report["batch_id"],
+               details={"before": {n: before[n] for n in changed}, "after": changed},
+               actor=actor)
         return True
 
 
@@ -1315,7 +1380,7 @@ def heartbeat_job(db_path, job_id, worker_id, progress=None):
 
 
 def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_storage,
-                          notes, actor=None, stage_cover=None):
+                          notes, actor=None, stage_cover=None, map_settings=None):
     """Publish a regenerated version in one transaction. Returns the new version number.
 
     `finalize_storage(version) -> storage_path` runs under the write lock (it moves the staged
@@ -1324,6 +1389,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
     `stage_cover(upload_path) -> relpath` (optional) also runs under the lock, before
     finalize_storage, when the report's cover is an upload: it copies that image into the
     staged files so the version keeps its own cover (#114).
+    `map_settings` is what the version's map drew (see _insert_version).
     """
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
@@ -1342,6 +1408,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
         report_id, version = _insert_version(
             conn, objectid, data, storage_path, actor, extra_details={"job_id": job_id},
             cover_image_path=cover_image_path,
+            map_settings=map_settings,
         )
         if report_id != job["report_id"] or version != next_version:
             raise RuntimeError(f"Job {job_id} produced a version for the wrong report.")

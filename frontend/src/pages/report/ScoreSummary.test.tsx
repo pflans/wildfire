@@ -35,6 +35,11 @@ function makeReport(id = 4): Report {
     },
     overrides: [],
     cover: { source: "streetview", upload_url: null },
+    map: {
+      show_parcels: null,
+      show_footprints: null,
+      effective: { show_parcels: true, show_footprints: true },
+    },
   };
 }
 

@@ -615,6 +615,84 @@
         }
       ]
     },
+    "/api/v1/reports/{report_id}/map": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "getReportMapSettings"
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ],
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMapSettings"
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "updateReportMapSettings",
+        "description": "Override which layers the reference map draws. Settings left out are not changed; null clears the override, so the default (shown) applies. Like saved edits, they show from the next regeneration on."
+      }
+    },
     "/api/v1/reports/{report_id}/restore": {
       "post": {
         "responses": {
@@ -2356,6 +2434,53 @@
         ],
         "additionalProperties": false
       },
+      "MapLayers": {
+        "type": "object",
+        "properties": {
+          "show_parcels": {
+            "type": "boolean",
+            "description": "Draw the subject and surrounding parcel outlines"
+          },
+          "show_footprints": {
+            "type": "boolean",
+            "description": "Draw the building footprint outline"
+          }
+        },
+        "required": [
+          "show_footprints",
+          "show_parcels"
+        ],
+        "additionalProperties": false
+      },
+      "MapSettings": {
+        "type": "object",
+        "properties": {
+          "show_parcels": {
+            "type": "boolean",
+            "description": "The report's override (null: use the default)",
+            "nullable": true
+          },
+          "show_footprints": {
+            "type": "boolean",
+            "description": "The report's override (null: use the default)",
+            "nullable": true
+          },
+          "effective": {
+            "description": "The values the next regeneration uses",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MapLayers"
+              }
+            ]
+          }
+        },
+        "required": [
+          "effective",
+          "show_footprints",
+          "show_parcels"
+        ],
+        "additionalProperties": false
+      },
       "ReportDetail": {
         "type": "object",
         "properties": {
@@ -2455,6 +2580,9 @@
           },
           "cover": {
             "$ref": "#/components/schemas/Cover"
+          },
+          "map": {
+            "$ref": "#/components/schemas/MapSettings"
           }
         },
         "required": [
@@ -2462,6 +2590,7 @@
           "created_at",
           "fields",
           "id",
+          "map",
           "objectid",
           "override_count",
           "overrides",
@@ -2517,6 +2646,22 @@
         "required": [
           "source"
         ],
+        "additionalProperties": false
+      },
+      "UpdateMapSettings": {
+        "type": "object",
+        "properties": {
+          "show_parcels": {
+            "type": "boolean",
+            "description": "Draw the parcel outlines; null clears the override",
+            "nullable": true
+          },
+          "show_footprints": {
+            "type": "boolean",
+            "description": "Draw the building footprint; null clears the override",
+            "nullable": true
+          }
+        },
         "additionalProperties": false
       },
       "ReportVersionSummary": {
