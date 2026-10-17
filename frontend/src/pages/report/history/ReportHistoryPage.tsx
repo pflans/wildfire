@@ -4,14 +4,16 @@ import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
 import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
 import { FILTERS, actorText, describe, type AuditEvent, type Category } from "./events";
+import { VersionsCard } from "./VersionsCard";
 
 type Report = Schemas["ReportDetail"];
+type Version = Schemas["ReportVersionSummary"];
 
 type Load =
   | { kind: "loading" }
   | { kind: "not-found"; message: string }
   | { kind: "error"; message: string }
-  | { kind: "ok"; report: Report; events: AuditEvent[]; total: number };
+  | { kind: "ok"; report: Report; versions: Version[]; events: AuditEvent[]; total: number };
 
 const PER_PAGE = 100;
 
@@ -21,6 +23,20 @@ function fetchEvents(id: number, page: number) {
       params: { path: { report_id: id }, query: { page, per_page: PER_PAGE, sort: "-id" } },
     })
     .then(unwrap);
+}
+
+/** Every version of the report, newest first. */
+async function fetchVersions(id: number) {
+  const versions: Version[] = [];
+  for (let page = 1; ; page++) {
+    const { data, meta } = await api
+      .GET("/api/v1/reports/{report_id}/versions", {
+        params: { path: { report_id: id }, query: { page, per_page: 100, sort: "-version" } },
+      })
+      .then(unwrap);
+    versions.push(...data);
+    if (page >= meta.total_pages) return versions;
+  }
 }
 
 /** Report history (wireframe 06): every audit event for the report, newest first. */
@@ -36,9 +52,11 @@ export function ReportHistoryPage() {
     Promise.all([
       api.GET("/api/v1/reports/{report_id}", { params: { path: { report_id: id } } }).then(unwrap),
       fetchEvents(id, 1),
+      fetchVersions(id),
     ]).then(
-      ([report, page]) =>
-        !cancelled && setLoad({ kind: "ok", report, events: page.data, total: page.meta.total }),
+      ([report, page, versions]) =>
+        !cancelled &&
+        setLoad({ kind: "ok", report, versions, events: page.data, total: page.meta.total }),
       (error: unknown) => {
         if (cancelled) return;
         if (error instanceof ApiError && error.status === 404) {
@@ -115,7 +133,7 @@ export function ReportHistoryPage() {
     );
   }
 
-  const { report, events, total } = load;
+  const { report, versions, events, total } = load;
   const title = addressOf(report.address) ?? `Report ${report.id}`;
   const labels = Object.fromEntries(Object.entries(report.fields).map(([n, f]) => [n, f.label]));
   const shown = events
@@ -134,59 +152,64 @@ export function ReportHistoryPage() {
       </div>
       <ReportTabs id={id} edits={report.override_count} />
 
-      <section className="card history" aria-labelledby="activity-title">
-        <div className="card-head">
-          <h2 id="activity-title">Activity</h2>
-          <span className="spacer"></span>
-          <select
-            className="input history-filter"
-            aria-label="Show"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value as Category | "all")}
-          >
-            {FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="card-body">
-          {shown.length === 0 ? (
-            <p className="muted">No events to show.</p>
-          ) : (
-            <ul className="timeline">
-              {shown.map(({ event, line }) => (
-                <li key={event.id}>
-                  <span className={`ev ${line.tone}`.trim()}>
-                    <span className={`i ${line.icon}`} aria-hidden="true"></span>
-                  </span>
-                  <div>
-                    <div className="what">{line.what}</div>
-                    <div className="when">
-                      {[formatDateTime(event.occurred_at), actorText(event), ...line.extra].join(
-                        " · ",
-                      )}
-                    </div>
-                  </div>
-                </li>
+      <div className="history">
+        <section className="card" aria-labelledby="activity-title">
+          <div className="card-head">
+            <h2 id="activity-title">Activity</h2>
+            <span className="spacer"></span>
+            <select
+              className="input history-filter"
+              aria-label="Show"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as Category | "all")}
+            >
+              {FILTERS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
               ))}
-            </ul>
-          )}
-          {events.length < total && (
-            <div className="history-more">
-              {more.error && (
-                <span className="small" role="alert">
-                  {more.error}
-                </span>
-              )}
-              <button type="button" className="btn text" disabled={more.busy} onClick={loadMore}>
-                Show older events
-              </button>
-            </div>
-          )}
+            </select>
+          </div>
+          <div className="card-body">
+            {shown.length === 0 ? (
+              <p className="muted">No events to show.</p>
+            ) : (
+              <ul className="timeline">
+                {shown.map(({ event, line }) => (
+                  <li key={event.id}>
+                    <span className={`ev ${line.tone}`.trim()}>
+                      <span className={`i ${line.icon}`} aria-hidden="true"></span>
+                    </span>
+                    <div>
+                      <div className="what">{line.what}</div>
+                      <div className="when">
+                        {[formatDateTime(event.occurred_at), actorText(event), ...line.extra].join(
+                          " · ",
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {events.length < total && (
+              <div className="history-more">
+                {more.error && (
+                  <span className="small" role="alert">
+                    {more.error}
+                  </span>
+                )}
+                <button type="button" className="btn text" disabled={more.busy} onClick={loadMore}>
+                  Show older events
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+        <div className="stack">
+          <VersionsCard id={id} current={report.current_version} versions={versions} />
         </div>
-      </section>
+      </div>
     </>
   );
 }

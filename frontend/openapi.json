@@ -2175,6 +2175,11 @@
             "type": "string",
             "nullable": true
           },
+          "total_score": {
+            "type": "number",
+            "description": "Sum of the score components, with the edits saved in this version",
+            "nullable": true
+          },
           "report_id": {
             "type": "integer"
           },
@@ -2528,6 +2533,11 @@
           },
           "storage_path": {
             "type": "string",
+            "nullable": true
+          },
+          "total_score": {
+            "type": "number",
+            "description": "Sum of the score components, with the edits saved in this version",
             "nullable": true
           }
         },

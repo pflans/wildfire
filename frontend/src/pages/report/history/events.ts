@@ -115,5 +115,9 @@ export function describe(event: AuditEvent, labels: Record<string, string> = {})
 /** Who did it: the signed-in user, or "System" for the worker ("system:worker") and events
  * without a user. */
 export function actorText(event: AuditEvent): string {
-  return !event.actor || event.actor.startsWith("system:") ? "System" : event.actor;
+  return actorName(event.actor);
+}
+
+export function actorName(actor: string | null | undefined): string {
+  return !actor || actor.startsWith("system:") ? "System" : actor;
 }

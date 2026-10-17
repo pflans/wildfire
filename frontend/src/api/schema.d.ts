@@ -628,6 +628,8 @@ export interface components {
             created_at: string;
             created_by?: string | null;
             storage_path?: string | null;
+            /** @description Sum of the score components, with the edits saved in this version */
+            total_score?: number | null;
             report_id: number;
             parcel_acres?: number | null;
             building_sqft?: number | null;
@@ -734,6 +736,8 @@ export interface components {
             created_at: string;
             created_by?: string | null;
             storage_path?: string | null;
+            /** @description Sum of the score components, with the edits saved in this version */
+            total_score?: number | null;
         };
         ReportVersionSummaryPage: {
             data: components["schemas"]["ReportVersionSummary"][];
