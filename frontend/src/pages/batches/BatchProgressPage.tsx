@@ -164,8 +164,39 @@ export function BatchProgressPage() {
         <span>{batch.name}</span>
       </div>
       <div className="page-header">
-        <h1>{batch.name}</h1>
-        {running && <span className="badge generating">Running</span>}
+        <div>
+          <div className="row">
+            <h1>{batch.name}</h1>
+            {running && <span className="badge generating">Running</span>}
+          </div>
+          {eagleCove && (
+            <div
+              className="row small muted"
+              style={{ marginTop: "var(--s2)" }}
+              role="group"
+              aria-label="Source layer"
+            >
+              <button
+                type="button"
+                className="btn sm"
+                disabled={busy || isActive(syncJob) || isActive(summaryJob) || reportJobs}
+                title={reportJobs ? "Wait for the report jobs to finish" : undefined}
+                onClick={syncSource}
+              >
+                <span className="i i-sync sm" aria-hidden="true"></span>Sync from ArcGIS
+              </button>
+              <span>
+                {isActive(syncJob)
+                  ? "Syncing…"
+                  : syncJob?.status === "failed"
+                    ? `Last sync failed: ${syncJob.error ?? "unknown error"}`
+                    : syncJob?.finished_at
+                      ? `Synced ${formatDateTime(syncJob.finished_at)}`
+                      : "Not synced yet"}
+              </span>
+            </div>
+          )}
+        </div>
         <span className="spacer"></span>
         <Link className="btn" to={`/reports?batch=${batch.id}`}>
           View reports
@@ -222,6 +253,59 @@ export function BatchProgressPage() {
         </div>
       </section>
 
+      {eagleCove && (
+        <section className="card" style={{ marginBottom: "var(--s5)" }} aria-label="Summary sheet">
+          <div className="toolbar">
+            <h2>Summary sheet</h2>
+            <span className="small muted">
+              {isActive(summaryJob)
+                ? "Generating…"
+                : summaryJob?.status === "failed"
+                  ? `Last attempt failed: ${summaryJob.error ?? "unknown error"}`
+                  : batch.summary_url
+                    ? `Generated ${formatDateTime(summaryJob?.finished_at)}`
+                    : "Not generated yet"}
+            </span>
+            <span className="spacer"></span>
+            {batch.summary_url && (
+              <>
+                <a
+                  className="btn text sm"
+                  href={batch.summary_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open
+                </a>
+                <a
+                  className="btn text sm"
+                  href={`/api/v1/batches/${batch.id}/summary?format=pdf&disposition=inline`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View PDF
+                </a>
+                <a
+                  className="btn text sm"
+                  href={`/api/v1/batches/${batch.id}/summary?format=pdf`}
+                  download
+                >
+                  Download PDF
+                </a>
+              </>
+            )}
+            <button
+              type="button"
+              className="btn sm"
+              disabled={busy || isActive(summaryJob) || isActive(syncJob)}
+              onClick={makeSummary}
+            >
+              {batch.summary_url ? "Regenerate summary sheet" : "Generate summary sheet"}
+            </button>
+          </div>
+        </section>
+      )}
+
       {failures.length > 0 && (
         <section className="card" style={{ marginBottom: "var(--s5)" }} aria-label="Failures">
           <div className="toolbar">
@@ -275,86 +359,6 @@ export function BatchProgressPage() {
               ))}
             </tbody>
           </table>
-        </section>
-      )}
-
-      {eagleCove && (
-        <section className="card" style={{ marginBottom: "var(--s5)" }} aria-label="Source layer">
-          <div className="toolbar">
-            <h2>Source layer</h2>
-            <span className="small muted">
-              {isActive(syncJob)
-                ? "Syncing…"
-                : syncJob?.status === "failed"
-                  ? `Last sync failed: ${syncJob.error ?? "unknown error"}`
-                  : syncJob?.finished_at
-                    ? `Synced ${formatDateTime(syncJob.finished_at)}`
-                    : "Not synced yet"}
-            </span>
-            <span className="spacer"></span>
-            <button
-              type="button"
-              className="btn sm"
-              disabled={busy || isActive(syncJob) || isActive(summaryJob) || reportJobs}
-              title={reportJobs ? "Wait for the report jobs to finish" : undefined}
-              onClick={syncSource}
-            >
-              <span className="i i-sync sm" aria-hidden="true"></span>Sync from ArcGIS
-            </button>
-          </div>
-        </section>
-      )}
-
-      {eagleCove && (
-        <section className="card" aria-label="Summary sheet">
-          <div className="toolbar">
-            <h2>Summary sheet</h2>
-            <span className="small muted">
-              {isActive(summaryJob)
-                ? "Generating…"
-                : summaryJob?.status === "failed"
-                  ? `Last attempt failed: ${summaryJob.error ?? "unknown error"}`
-                  : batch.summary_url
-                    ? `Generated ${formatDateTime(summaryJob?.finished_at)}`
-                    : "Not generated yet"}
-            </span>
-            <span className="spacer"></span>
-            {batch.summary_url && (
-              <>
-                <a
-                  className="btn text sm"
-                  href={batch.summary_url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open
-                </a>
-                <a
-                  className="btn text sm"
-                  href={`/api/v1/batches/${batch.id}/summary?format=pdf&disposition=inline`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View PDF
-                </a>
-                <a
-                  className="btn text sm"
-                  href={`/api/v1/batches/${batch.id}/summary?format=pdf`}
-                  download
-                >
-                  Download PDF
-                </a>
-              </>
-            )}
-            <button
-              type="button"
-              className="btn sm"
-              disabled={busy || isActive(summaryJob) || isActive(syncJob)}
-              onClick={makeSummary}
-            >
-              {batch.summary_url ? "Regenerate summary sheet" : "Generate summary sheet"}
-            </button>
-          </div>
         </section>
       )}
 
