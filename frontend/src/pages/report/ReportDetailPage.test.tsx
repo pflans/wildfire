@@ -23,6 +23,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     risk_rate: "Low",
     total_score: 22,
     override_count: 2,
+    stale: false,
     created_at: "2026-09-30T10:00:00+00:00",
     updated_at: "2026-10-10T15:03:00+00:00",
     version_count: 3,
@@ -386,6 +387,39 @@ describe("report detail", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       await waitFor(() => expect(posts(requests)).toHaveLength(1));
       expect(await posts(requests)[0]!.json()).toEqual({ resync: false });
+    });
+  });
+
+  describe("stale report", () => {
+    const BANNER = /Source data changed\./;
+
+    it("shows the stale badge and a banner that regenerates with resync false", async () => {
+      const { requests } = mockApi(
+        { report: makeReport({ stale: true }) },
+        on("POST", "/api/v1/reports/4/regenerate", () =>
+          jsonResponse({ id: 9, type: "regenerate_report", report_id: 4, status: "queued" }, 202),
+        ),
+      );
+      renderApp("/reports/4");
+
+      const banner = (await screen.findByText(BANNER)).closest(".banner") as HTMLElement;
+      expect(banner).toHaveTextContent(
+        `last synced ${formatDateTime("2026-10-10T14:59:00+00:00")}`,
+      );
+      expect(banner).toHaveTextContent("Your 2 edits are kept.");
+      const header = document.querySelector(".page-header")!;
+      expect(within(header as HTMLElement).getByText("Stale")).toHaveClass("badge", "stale");
+
+      await userEvent.click(within(banner).getByRole("button", { name: "Regenerate" }));
+      await waitFor(() => expect(requests.filter((r) => r.method === "POST")).toHaveLength(1));
+      expect(await requests.find((r) => r.method === "POST")!.json()).toEqual({ resync: false });
+    });
+
+    it("has no banner while archived", async () => {
+      mockApi({ report: makeReport({ stale: true, status: "archived" }) });
+      renderApp("/reports/4");
+      await screen.findByText("This report is archived.");
+      expect(screen.queryByText(BANNER)).not.toBeInTheDocument();
     });
   });
 

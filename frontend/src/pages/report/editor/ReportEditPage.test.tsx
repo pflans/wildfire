@@ -39,6 +39,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     status: "ready",
     current_version: 3,
     override_count: 1,
+    stale: false,
     created_at: "2026-09-30T10:00:00+00:00",
     updated_at: "2026-10-10T15:03:00+00:00",
     version_count: 3,

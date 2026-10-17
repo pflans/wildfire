@@ -778,6 +778,9 @@ base AS (
            r.status AS status, r.created_at AS created_at, r.updated_at AS updated_at,
            l.version AS current_version, l.generated_at AS generated_at,
            COALESCE(l.source_attributes_json, f.attributes) AS attrs,
+           -- Stale: the synced source data no longer matches the latest version's snapshot.
+           CASE WHEN json(f.attributes) != json(l.source_attributes_json) THEN 1 ELSE 0 END
+               AS stale,
            (SELECT COUNT(*) FROM report_versions WHERE report_id = r.id) AS version_count,
            (SELECT COUNT(*) FROM report_overrides WHERE report_id = r.id) AS override_count
     FROM reports r
@@ -799,7 +802,7 @@ _REPORTS_QUERY = (
     f"({_eff('risk_rate', 'o_risk_rate')}) AS risk_rate, "
     f"({_total_score_sql()}) AS total_score, "
     "a.override_count AS override_count, a.version_count AS version_count, "
-    "a.created_at AS created_at, a.updated_at AS updated_at, "
+    "a.stale AS stale, a.created_at AS created_at, a.updated_at AS updated_at, "
     "CASE WHEN a.status = 'failed' THEN (SELECT error FROM jobs j WHERE j.report_id = a.id "
     "AND j.status = 'failed' ORDER BY j.id DESC LIMIT 1) END AS last_error "
     f"FROM base a {_OVERRIDE_JOINS}"

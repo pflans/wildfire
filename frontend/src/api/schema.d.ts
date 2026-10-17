@@ -567,6 +567,8 @@ export interface components {
             /** @description Effective sum of the score components */
             total_score?: number | null;
             override_count: number;
+            /** @description The property's synced source data differs from the latest version's snapshot; regenerate to pick it up */
+            stale: boolean;
             created_at: string;
             updated_at: string;
             /** @description Error of the latest failed job; set only while status is failed */
@@ -669,6 +671,8 @@ export interface components {
             /** @description Effective sum of the score components */
             total_score?: number | null;
             override_count: number;
+            /** @description The property's synced source data differs from the latest version's snapshot; regenerate to pick it up */
+            stale: boolean;
             created_at: string;
             updated_at: string;
             /** @description Error of the latest failed job; set only while status is failed */

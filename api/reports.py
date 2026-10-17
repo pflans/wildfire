@@ -50,6 +50,9 @@ class ReportSummarySchema(ma.Schema):
     risk_rate = ma.fields.Raw(allow_none=True, metadata={"description": "Effective (override wins)"})
     total_score = ma.fields.Float(allow_none=True, metadata={"description": "Effective sum of the score components"})
     override_count = ma.fields.Integer(required=True)
+    stale = ma.fields.Boolean(required=True, metadata={
+        "description": "The property's synced source data differs from the latest version's "
+                       "snapshot; regenerate to pick it up"})
     created_at = ma.fields.String(required=True)
     updated_at = ma.fields.String(required=True)
     last_error = ma.fields.String(
@@ -298,6 +301,12 @@ def _version_body(row):
     return body
 
 
+def _summary(row):
+    body = dict(row)
+    body["stale"] = bool(row["stale"])
+    return body
+
+
 def _source_attrs(feature, version_row):
     """Latest version's snapshot, else the live feature attributes, else {}."""
     if version_row is not None and version_row["source_attributes_json"]:
@@ -334,7 +343,7 @@ def _detail(report_id):
             **report_fields.constraints(spec),
         }
 
-    body = dict(summary)
+    body = _summary(summary)
     body["source_synced_at"] = feature["synced_at"] if feature is not None else None
     body["risk_rate"] = effective_attrs.get("risk_rate")
     body["total_score"] = report_builder._total_score(effective_attrs)
@@ -382,7 +391,7 @@ def list_reports(args):
         generated_to=args.get("generated_to"), sort=sort, limit=args["per_page"],
         offset=offset(args),
     )
-    return page_envelope([dict(r) for r in rows], args, total)
+    return page_envelope([_summary(r) for r in rows], args, total)
 
 
 @blp.route("/counts")

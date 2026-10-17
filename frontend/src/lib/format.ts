@@ -7,10 +7,17 @@ const STATUS_LABELS: Record<string, string> = {
   ready: "Ready",
   failed: "Failed",
   archived: "Archived",
+  stale: "Stale",
 };
 
 export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+/** The status to show: "stale" replaces "ready" when the source data changed since the latest
+ * version was generated (wireframes 01 and 02). */
+export function shownStatus(report: { status: string; stale: boolean }): string {
+  return report.stale && report.status === "ready" ? "stale" : report.status;
 }
 
 /** "Oct 9, 2:41 PM" in the browser's time zone, with the year when it is not the current year;
