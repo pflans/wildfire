@@ -15,7 +15,7 @@ SUMMARY_KEYS = {
     "created_at", "updated_at", "last_error",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {"version_count", "version", "fields", "overrides", "source_synced_at",
-                              "cover"}
+                              "cover", "map"}
 FIELD_KEYS = {
     "label", "origin", "kind", "source", "override", "value", "overridden",
     "min", "max", "min_length", "max_length", "group", "inverted",

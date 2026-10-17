@@ -3,7 +3,8 @@
 regenerate_report re-computes a report's data and images into a staging directory and
 publishes them as the next version. Saved overrides are keyed on the report and are never
 changed here; db.complete_regeneration snapshots them into the new version (#89), and copies
-an uploaded cover image into it (#114).
+an uploaded cover image into it (#114). The report's map settings pick the layers drawn on
+the map, and the version records them (#133).
 
 sync_batch_source imports the batch's source layer, an Eagle Cove-schema layer, into the batch
 (features stored under negative objectids, see db.layer_objectid); batch_summary lives in
@@ -192,6 +193,7 @@ def regenerate_report(job, ctx):
     if report is None:
         raise GenerationError(f"Report {job['report_id']} not found.")
     objectid = report["objectid"]
+    map_settings = db.effective_map_settings(db.get_map_settings(ctx.db_path, job["report_id"]))
 
     if resync:
         ctx.progress("resync", step, total)
@@ -209,7 +211,7 @@ def regenerate_report(job, ctx):
         os.path.join(ctx.staging, "images"),
         geometry=geometry, mapping=mapping, elevation=elevation,
         streetview=streetview, arcgis_public=arcgis_public,
-        locations_of_concern=locations_of_concern,
+        locations_of_concern=locations_of_concern, map_settings=map_settings,
     )
     notes.extend(n for n in computed["notes"] if n != "no building footprint found")
     step += 1
@@ -223,6 +225,7 @@ def regenerate_report(job, ctx):
         ),
         notes=notes, actor=ctx.actor,
         stage_cover=lambda upload: storage.stage_cover(ctx.storage_root, ctx.staging, upload),
+        map_settings=map_settings,
     )
 
 

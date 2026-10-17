@@ -49,16 +49,18 @@ def _center(geometries):
     return (min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2
 
 
-def build_static_map_params(parcel_geometry, building_geometry=None, point=None):
+def build_static_map_params(parcel_geometry, building_geometry=None, point=None,
+                            show_parcels=True, show_footprints=True):
     """Static map request centered on the parcel and building. With neither (a property
-    with no parcel or footprint, #139) it centers on point=(lon, lat)."""
+    with no parcel or footprint, #139) it centers on point=(lon, lat). show_parcels and
+    show_footprints=False leave those outlines off the map without moving its center (#133)."""
     geometries = [g for g in (parcel_geometry, building_geometry) if g]
     center_lon, center_lat = _center(geometries) if geometries else point
 
     paths = []
-    if parcel_geometry:
+    if parcel_geometry and show_parcels:
         paths.append(_polygon_path_param(parcel_geometry, PARCEL_STYLE))
-    if building_geometry:
+    if building_geometry and show_footprints:
         paths.append(_polygon_path_param(building_geometry, WHITE_BUILDING_STYLE))
 
     params = {
@@ -204,14 +206,19 @@ def scale_bar(center_lat, zoom=DEFAULT_ZOOM, size_px=DEFAULT_SIZE):
 def fetch_static_map_image(
     parcel_geometry, building_geometry, api_key,
     surrounding_parcel_geometries=(), locations_of_concern=(), point=None,
+    show_parcels=True, show_footprints=True,
 ):
-    url, params = build_static_map_params(parcel_geometry, building_geometry, point)
+    """The reference map PNG. show_parcels=False leaves off the subject and surrounding parcel
+    outlines, show_footprints=False the building footprint (#133)."""
+    url, params = build_static_map_params(
+        parcel_geometry, building_geometry, point, show_parcels, show_footprints)
     response = requests.get(url, params=params, headers={"subscription-key": api_key})
     content_type = response.headers.get("Content-Type", "")
     if not content_type.startswith("image/"):
         raise RuntimeError(f"Failed to fetch static map: {response.text}")
     center_lon, center_lat = (float(v) for v in params["center"].split(","))
     return draw_reference_overlays(
-        response.content, center_lon, center_lat, params["zoom"], parcel_geometry,
-        surrounding_parcel_geometries, locations_of_concern,
+        response.content, center_lon, center_lat, params["zoom"],
+        parcel_geometry if show_parcels else None,
+        surrounding_parcel_geometries if show_parcels else (), locations_of_concern,
     )

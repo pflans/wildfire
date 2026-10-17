@@ -149,12 +149,13 @@ def _fixture_mapping(mapping):
     from PIL import Image, ImageDraw
 
     def fetch_static_map_image(parcel_geometry, building_geometry, api_key,
-                               surrounding_parcel_geometries=(), locations_of_concern=(), point=None):
+                               surrounding_parcel_geometries=(), locations_of_concern=(), point=None,
+                               show_parcels=True, show_footprints=True):
         _, params = mapping.build_static_map_params(parcel_geometry, building_geometry, point)
         center_lon, center_lat = (float(v) for v in params["center"].split(","))
         size = mapping.DEFAULT_SIZE
         basemap = Image.open(io.BytesIO(_image_bytes((size, size), (74, 92, 58), 1, "PNG")))
-        if building_geometry is not None:
+        if building_geometry is not None and show_footprints:
             ring = building_geometry["coordinates"][0]
             points = [mapping.lonlat_to_pixel(lon, lat, center_lon, center_lat, params["zoom"], size)
                       for lon, lat in ring]
@@ -163,8 +164,9 @@ def _fixture_mapping(mapping):
         basemap.save(buf, format="PNG")
         basemap = buf.getvalue()
         return mapping.draw_reference_overlays(
-            basemap, center_lon, center_lat, params["zoom"], parcel_geometry,
-            surrounding_parcel_geometries, locations_of_concern,
+            basemap, center_lon, center_lat, params["zoom"],
+            parcel_geometry if show_parcels else None,
+            surrounding_parcel_geometries if show_parcels else (), locations_of_concern,
         )
 
     return SimpleNamespace(**{
@@ -233,7 +235,7 @@ def render_pages(pdf_path, pages_dir, dpi=100):
     return paths
 
 
-def generate(output_dir, pages=False, no_parcel=False, template="home"):
+def generate(output_dir, pages=False, no_parcel=False, template="home", map_settings=None):
     output_dir = os.path.abspath(output_dir)
     work_dir = tempfile.mkdtemp(prefix="fixture-report-")
     parcels_path = os.path.join(work_dir, "parcels.geojson")
@@ -272,12 +274,14 @@ def generate(output_dir, pages=False, no_parcel=False, template="home"):
         )),
         arcgis_public=_fixture_arcgis_public(),
         locations_of_concern=_fixture_locations_of_concern(locations_of_concern),
-        parcels_path=parcels_path,
+        parcels_path=parcels_path, map_settings=map_settings,
     )
     print(f"generated report ({'; '.join(computed['notes']) or 'no notes'})")
     report_builder.copy_report_assets(image_dir)
 
-    report = report_render.version_report_view(generation.version_data(computed))
+    data = generation.version_data(computed)
+    data.update({f"map_{name}": int(value) for name, value in (map_settings or {}).items()})
+    report = report_render.version_report_view(data)
     context = report_render.build_context(ATTRIBUTES, report, lat=LAT, pdf_link="report.pdf")
     html_path = os.path.join(output_dir, "index.html")
     with open(html_path, "w", encoding="utf-8") as f:
@@ -299,8 +303,12 @@ def main():
     parser.add_argument("--no-parcel", action="store_true", help="Generate as if no parcel was found for the property.")
     parser.add_argument("--template", choices=["home", "vacant_land"], default="home",
                         help="Report template to render.")
+    parser.add_argument("--hide-parcels", action="store_true", help="Leave the parcel outlines off the map.")
+    parser.add_argument("--hide-footprints", action="store_true", help="Leave the building footprint off the map.")
     args = parser.parse_args()
-    generate(args.output_dir, pages=args.pages, no_parcel=args.no_parcel, template=args.template)
+    map_settings = {"show_parcels": not args.hide_parcels, "show_footprints": not args.hide_footprints}
+    generate(args.output_dir, pages=args.pages, no_parcel=args.no_parcel, template=args.template,
+             map_settings=map_settings)
 
 
 if __name__ == "__main__":

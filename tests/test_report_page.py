@@ -417,6 +417,7 @@ def test_generate_report_no_building_found_partial_success(mock_geometry, mock_m
     mock_mapping.fetch_static_map_image.assert_called_once_with(
         parcel["geometry"], None, config.AZURE_MAPS_KEY,
         surrounding_parcel_geometries=[], locations_of_concern=[], point=(-111.6, 40.7),
+        show_parcels=True, show_footprints=True,
     )
 
 

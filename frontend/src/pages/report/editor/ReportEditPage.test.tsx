@@ -62,6 +62,11 @@ function makeReport(overrides: Partial<Report> = {}): Report {
       notes: fieldValue("Internal notes", "annotation", "text", null, { max_length: 10000 }),
     },
     cover: { source: "streetview", upload_url: null },
+    map: {
+      show_parcels: null,
+      show_footprints: null,
+      effective: { show_parcels: true, show_footprints: true },
+    },
     overrides: [
       {
         field: "score_z2",

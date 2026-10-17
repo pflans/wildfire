@@ -44,6 +44,11 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     fields: {},
     overrides: [],
     cover: { source: "streetview", upload_url: null },
+    map: {
+      show_parcels: null,
+      show_footprints: null,
+      effective: { show_parcels: true, show_footprints: true },
+    },
     ...overrides,
   };
 }

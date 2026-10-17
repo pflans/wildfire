@@ -102,6 +102,8 @@ def version_report_view(version_row):
     cover_upload = (
         version_row["cover_image_path"] if "cover_image_path" in version_row.keys() else None
     )
+    # Whether the version's map drew a layer (#133); older versions and computed data drew both.
+    drawn = lambda column: column not in version_row.keys() or version_row[column] != 0
     return {
         "parcel_acres": version_row["parcel_acres"],
         "building_sqft": version_row["building_sqft"],
@@ -110,6 +112,8 @@ def version_report_view(version_row):
         "streetview_status": version_row["streetview_status"],
         "cover_image_url": cover_upload or streetview_url,
         "cover_is_upload": bool(cover_upload),
+        "map_shows_parcels": drawn("map_show_parcels"),
+        "map_shows_footprints": drawn("map_show_footprints"),
         "generated_at": version_row["generated_at"],
         "in_wui_zone": version_row["in_wui_zone"],
         "fire_station_distance_mi": version_row["fire_station_distance_mi"],

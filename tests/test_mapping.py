@@ -51,6 +51,24 @@ def test_build_static_map_params_includes_building_path_when_provided():
     assert params["path"][1].startswith("lcFFFFFF")
 
 
+@pytest.mark.parametrize("show_parcels, show_footprints, styles", [
+    (False, True, ["lcFFFFFF"]),
+    (True, False, ["lc0000FF"]),
+    (False, False, []),
+])
+def test_build_static_map_params_leaves_hidden_layers_off_but_keeps_the_center(
+        show_parcels, show_footprints, styles):
+    parcel = _square_geometry(0.0, 0.0, 0.01)
+    building = _square_geometry(0.009, 0.009, 0.001)
+    _, shown = mapping.build_static_map_params(parcel, building)
+
+    _, params = mapping.build_static_map_params(
+        parcel, building, show_parcels=show_parcels, show_footprints=show_footprints)
+
+    assert [path[:8] for path in params["path"]] == styles
+    assert params["center"] == shown["center"]
+
+
 @patch("mapping.requests.get")
 def test_fetch_static_map_image_returns_unannotated_png_on_success(mock_get):
     resp = MagicMock()
@@ -211,3 +229,19 @@ def test_fetch_static_map_image_draws_locations_of_concern(mock_get):
     x, y = mapping.lonlat_to_pixel(0.00005, -0.00025, 0.0, 0.0, 18)
     r, g, b = image.getpixel((int(x), int(y)))
     assert r > g and r > b
+
+
+@patch("mapping.requests.get")
+def test_fetch_static_map_image_with_parcels_hidden_draws_no_parcel_outlines(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/png"}
+    resp.content = _fake_png_bytes()
+    mock_get.return_value = resp
+    parcel = _square_geometry(0.0, 0.0, 0.0005)
+    neighbor = _square_geometry(0.0, 0.00075, 0.00025)
+
+    result = mapping.fetch_static_map_image(
+        parcel, None, "test-key", surrounding_parcel_geometries=[neighbor], show_parcels=False)
+
+    assert Image.open(io.BytesIO(result)).convert("RGB").getcolors() == [(800 * 800, (100, 120, 100))]
+    assert mock_get.call_args.kwargs["params"]["path"] == []
