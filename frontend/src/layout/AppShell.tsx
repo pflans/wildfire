@@ -28,9 +28,25 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-/** The deployed commit from /api/v1/info, shortened; "unknown" when unset or unreachable. */
-function useCommit(): string {
-  const [commit, setCommit] = useState("unknown");
+/** "Oct 16, 6:00 PM MDT" in Mountain time, where the team works; null when missing or unparseable. */
+function formatDeployTime(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("en-US", {
+    timeZone: "America/Denver",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+/** The help menu's commit label from /api/v1/info: the short commit and, when known, the deploy
+ * time; "Commit: unknown" when unset or unreachable. */
+function useCommitLabel(): string {
+  const [label, setLabel] = useState("Commit: unknown");
   useEffect(() => {
     const controller = new AbortController();
     api
@@ -38,19 +54,21 @@ function useCommit(): string {
       .then(unwrap)
       .then(
         (info) => {
-          if (typeof info?.commit === "string" && info.commit) setCommit(info.commit.slice(0, 7));
+          if (typeof info?.commit !== "string" || !info.commit) return;
+          const deployed = formatDeployTime(info.deployed_at);
+          setLabel(`Commit: ${info.commit.slice(0, 7)}${deployed ? ` · ${deployed}` : ""}`);
         },
         () => undefined,
       );
     return () => controller.abort();
   }, []);
-  return commit;
+  return label;
 }
 
 /** Top bar, navigation rail, and the routed page (docs/ux/design-system.md, "App shell"). */
 export function AppShell() {
   const { user } = useAuth();
-  const commit = useCommit();
+  const commitLabel = useCommitLabel();
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,7 +155,7 @@ export function AppShell() {
           icon="i-help"
           iconOnly
           items={[
-            { label: `Commit: ${commit}`, href: "/info", sameTab: true },
+            { label: commitLabel, href: "/info", sameTab: true },
             { label: "API documentation", href: "/api/v1/docs", newTab: true },
           ]}
         />

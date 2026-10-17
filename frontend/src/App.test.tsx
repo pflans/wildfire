@@ -66,11 +66,12 @@ describe("app shell", () => {
     await user.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const menu = screen.getByRole("menu", { name: "Help" });
-    expect(await within(menu).findByRole("menuitem", { name: "Commit: 0123456" })).toHaveAttribute(
-      "href",
-      "/info",
-    );
-    const commit = within(menu).getByRole("menuitem", { name: "Commit: 0123456" });
+    expect(
+      await within(menu).findByRole("menuitem", { name: "Commit: 0123456 · Oct 16, 6:00 PM MDT" }),
+    ).toHaveAttribute("href", "/info");
+    const commit = within(menu).getByRole("menuitem", {
+      name: "Commit: 0123456 · Oct 16, 6:00 PM MDT",
+    });
     expect(commit).not.toHaveAttribute("target");
     expect(commit).not.toHaveAttribute("download");
     const docs = within(menu).getByRole("menuitem", { name: "API documentation" });
@@ -102,6 +103,13 @@ describe("app shell", () => {
     renderApp("/batches");
     await userEvent.click(screen.getByRole("button", { name: "Help" }));
     expect(screen.getByRole("menuitem", { name: "Commit: unknown" })).toBeInTheDocument();
+  });
+
+  it("shows the commit without a time when DEPLOY_TIME is not a date", async () => {
+    mockFetch(async () => jsonResponse({ commit: "0123456789abcdef", deployed_at: "unknown" }));
+    renderApp("/batches");
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(await screen.findByRole("menuitem", { name: "Commit: 0123456" })).toBeInTheDocument();
   });
 
   it("shows a not-found page for unknown routes", () => {
