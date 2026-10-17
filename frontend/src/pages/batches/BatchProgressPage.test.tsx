@@ -148,7 +148,7 @@ describe("BatchProgressPage", () => {
     const done = progress({ done: true, active_jobs: 0, failures: [] });
     const calls = mockApi(defaults(batch(), done));
     renderApp("/batches/3");
-    const source = within(await screen.findByRole("region", { name: "Source layer" }));
+    const source = within(await screen.findByRole("group", { name: "Source layer" }));
     expect(source.getByText("Not synced yet")).toBeInTheDocument();
     await userEvent.click(source.getByRole("button", { name: "Sync from ArcGIS" }));
     expect(await screen.findByText(/^Syncing from ArcGIS\./)).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe("BatchProgressPage", () => {
       ),
     );
     renderApp("/batches/3");
-    const source = within(await screen.findByRole("region", { name: "Source layer" }));
+    const source = within(await screen.findByRole("group", { name: "Source layer" }));
     expect(source.getByText("Last sync failed: ArcGIS token expired")).toBeInTheDocument();
     expect(source.getByRole("button", { name: "Sync from ArcGIS" })).toBeDisabled();
   });
@@ -299,7 +299,7 @@ describe("BatchProgressPage", () => {
     renderApp("/batches/3");
     await screen.findByRole("heading", { name: "Eagle Cove 2026" });
     expect(screen.queryByRole("region", { name: "Summary sheet" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Source layer" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Source layer" })).not.toBeInTheDocument();
   });
 
   it("shows an error when the batch cannot be loaded", async () => {
