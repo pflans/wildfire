@@ -4,7 +4,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-ARCGIS_TOKEN_URL = "https://www.arcgis.com/sharing/rest/oauth2/token"
+ARCGIS_SHARING_URL = "https://www.arcgis.com/sharing/rest"
+ARCGIS_TOKEN_URL = f"{ARCGIS_SHARING_URL}/oauth2/token"
 
 ARCGIS_CLIENT_ID = os.environ["ARCGIS_CLIENT_ID"]
 ARCGIS_CLIENT_SECRET = os.environ["ARCGIS_CLIENT_SECRET"]

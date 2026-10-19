@@ -197,3 +197,29 @@ def test_fetch_attachment_raises_on_non_image(mock_get):
 
     with pytest.raises(RuntimeError, match="denied"):
         arcgis_client.fetch_attachment("tok", "https://example.com/FeatureServer/27", 5, 2)
+
+
+@patch("arcgis_client.requests.get")
+def test_search_items_follows_next_start(mock_get):
+    mock_get.side_effect = [
+        _mock_response({"results": [{"id": "a"}], "nextStart": 2}),
+        _mock_response({"results": [{"id": "b"}], "nextStart": -1}),
+    ]
+
+    items = arcgis_client.search_items("token123", 'type:"Feature Service"', page_size=1)
+
+    assert items == [{"id": "a"}, {"id": "b"}]
+    assert [c.kwargs["params"]["start"] for c in mock_get.call_args_list] == [1, 2]
+    assert mock_get.call_args.args[0] == f"{arcgis_client.config.ARCGIS_SHARING_URL}/search"
+
+
+@patch("arcgis_client.requests.get")
+def test_org_and_service_lookups_raise_on_error_response(mock_get):
+    mock_get.return_value = _mock_response({"error": {"message": "Token required"}})
+
+    with pytest.raises(RuntimeError, match="Org lookup failed"):
+        arcgis_client.fetch_org_id("token123")
+    with pytest.raises(RuntimeError, match="Content search failed"):
+        arcgis_client.search_items("token123", "q")
+    with pytest.raises(RuntimeError, match="Service lookup failed"):
+        arcgis_client.fetch_service_layers("token123", "https://example.com/FeatureServer")

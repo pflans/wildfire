@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api, unwrap } from "../../api/client";
+import { api, unwrap, type Schemas } from "../../api/client";
 import { errorMessage } from "../../lib/format";
 import { TEMPLATES, type Template } from "./templates";
 
@@ -19,25 +19,62 @@ function parseObjectids(text: string): number[] | string {
   return ids;
 }
 
-/** Create a batch from a list of objectids, then open it. The API infers the profile. */
+type Source = "objectids" | "layer";
+type Layers = Schemas["ArcgisLayer"][] | "loading" | { error: string };
+
+/** Create a batch from a list of objectids or by importing an ArcGIS org layer, then open it.
+ * The API infers the profile. */
 export function CreateBatchDialog({ onClose }: Props) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
+  const [source, setSource] = useState<Source>("objectids");
   const [objectids, setObjectids] = useState("");
+  const [layers, setLayers] = useState<Layers | null>(null);
+  const [layerUrl, setLayerUrl] = useState("");
   const [template, setTemplate] = useState<Template>("home");
   const [preparedFor, setPreparedFor] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const layerError =
+    typeof layers === "object" && layers && "error" in layers ? layers.error : null;
+
+  async function loadLayers() {
+    setLayers("loading");
+    try {
+      const all = unwrap(await api.GET("/api/v1/arcgis/layers")).data;
+      const compatible = all.filter((layer) => layer.compatible);
+      setLayers(compatible);
+      setLayerUrl(compatible[0]?.url ?? "");
+    } catch (e) {
+      setLayers({ error: errorMessage(e) });
+    }
+  }
+
+  function chooseSource(next: Source) {
+    setSource(next);
+    setError(null);
+    if (next === "layer" && (layers === null || layerError)) void loadLayers();
+  }
 
   async function submit() {
     if (!name.trim()) {
       setError("Enter a batch name.");
       return;
     }
-    const ids = parseObjectids(objectids);
-    if (typeof ids === "string") {
-      setError(ids);
-      return;
+    let selection: { objectids: number[] } | { source: string };
+    if (source === "layer") {
+      if (!layerUrl) {
+        setError("Choose a layer to import.");
+        return;
+      }
+      selection = { source: layerUrl };
+    } else {
+      const ids = parseObjectids(objectids);
+      if (typeof ids === "string") {
+        setError(ids);
+        return;
+      }
+      selection = { objectids: ids };
     }
     setBusy(true);
     setError(null);
@@ -46,7 +83,7 @@ export function CreateBatchDialog({ onClose }: Props) {
         await api.POST("/api/v1/batches", {
           body: {
             name: name.trim(),
-            objectids: ids,
+            ...selection,
             template,
             ...(preparedFor.trim() && { prepared_for: preparedFor.trim() }),
           },
@@ -88,21 +125,81 @@ export function CreateBatchDialog({ onClose }: Props) {
               onChange={(event) => setName(event.target.value)}
             />
           </div>
-          <div>
-            <label className="lbl" htmlFor="batch-objectids">
-              Objectids
+          <fieldset className="source-choice">
+            <legend className="lbl">Properties</legend>
+            <label className="check">
+              <input
+                type="radio"
+                name="batch-source"
+                checked={source === "objectids"}
+                onChange={() => chooseSource("objectids")}
+              />
+              Choose properties by objectid
             </label>
-            <textarea
-              id="batch-objectids"
-              className="input"
-              placeholder="101, 102, 103"
-              value={objectids}
-              onChange={(event) => setObjectids(event.target.value)}
-            />
-            <p className="field-help">
-              Properties must already be synced. Separate with commas or spaces.
-            </p>
-          </div>
+            <label className="check">
+              <input
+                type="radio"
+                name="batch-source"
+                checked={source === "layer"}
+                onChange={() => chooseSource("layer")}
+              />
+              Import an ArcGIS layer
+            </label>
+          </fieldset>
+          {source === "objectids" ? (
+            <div>
+              <label className="lbl" htmlFor="batch-objectids">
+                Objectids
+              </label>
+              <textarea
+                id="batch-objectids"
+                className="input"
+                placeholder="101, 102, 103"
+                value={objectids}
+                onChange={(event) => setObjectids(event.target.value)}
+              />
+              <p className="field-help">
+                Properties must already be synced. Separate with commas or spaces.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <label className="lbl" htmlFor="batch-layer">
+                Layer
+              </label>
+              <select
+                id="batch-layer"
+                className="input"
+                disabled={!Array.isArray(layers) || layers.length === 0}
+                value={layerUrl}
+                onChange={(event) => setLayerUrl(event.target.value)}
+              >
+                {layers === "loading" && <option value="">Loading layers…</option>}
+                {Array.isArray(layers) && layers.length === 0 && (
+                  <option value="">No compatible layers</option>
+                )}
+                {Array.isArray(layers) &&
+                  layers.map((layer) => (
+                    <option key={layer.url} value={layer.url}>
+                      {layer.service} / {layer.name}
+                    </option>
+                  ))}
+              </select>
+              {layerError ? (
+                <p className="field-error">
+                  {layerError}{" "}
+                  <button type="button" className="btn text" onClick={() => void loadLayers()}>
+                    Retry
+                  </button>
+                </p>
+              ) : (
+                <p className="field-help">
+                  Point layers in the ArcGIS org with the Eagle Cove HA fields (BuildingID,
+                  ParcelID, UTAddPtID). The batch imports every feature.
+                </p>
+              )}
+            </div>
+          )}
           <div>
             <label className="lbl" htmlFor="batch-template">
               Template

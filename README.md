@@ -168,6 +168,10 @@ Conventions every endpoint follows (`/api/v1/properties` is the reference exampl
 
   Each report's data and images are stored as a version under `STORAGE_DIR/reports/<id>/v<n>`.
 
+### ArcGIS org layers (`/api/v1/arcgis`)
+
+`listArcgisLayers` (`GET /api/v1/arcgis/layers`) lists every feature layer (not tables) of the Feature Service items in the ArcGIS org of the `WILDWOODRISK_CLIENT_ID` / `WILDWOODRISK_CLIENT_SECRET` credentials, as `{"data": [{url, name, service, compatible, missing_fields}]}` sorted by service title and layer name. It is not paginated. `compatible` is true for a point layer with `BuildingID`, `ParcelID` and `UTAddPtID`, the layers `createBatch` accepts as `source`; `missing_fields` lists the ones a layer lacks. A service that cannot be read is left out. The list is cached for 5 minutes. 503 when the credentials are not configured or sign-in fails, 502 when the org content search fails. The New batch dialog uses it for "Import an ArcGIS layer".
+
 ### Jobs (`/api/v1/jobs`) and the worker
 
 | Operation | Endpoint |

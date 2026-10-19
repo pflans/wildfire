@@ -6,11 +6,10 @@ import marshmallow as ma
 import requests
 
 import arcgis_client
-import config
 import db
 import report_export
 import storage
-from api import downloads
+from api import arcgis, downloads
 from api.blueprint import Blueprint
 from api.context import database, not_found, request_actor
 from api.errors import abort
@@ -25,8 +24,6 @@ blp = Blueprint(
 )
 
 MAX_SELECTION = 1000
-# Fields a source layer needs to be imported with the Eagle Cove report profile.
-SOURCE_LAYER_FIELDS = ("BuildingID", "ParcelID", "UTAddPtID")
 SORT_FIELDS = tuple(db.BATCH_SORT_COLUMNS)
 DEFAULT_SORT = "-created_at"
 LOCATION = {"Location": {"description": "URL of the job", "schema": {"type": "string"}}}
@@ -243,24 +240,15 @@ def _enqueue_batch_job(batch_id, type, payload):
 def _check_source_layer(url):
     """Abort unless the layer at url is reachable with the org credentials and is a point
     feature layer with SOURCE_LAYER_FIELDS."""
-    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
-        abort(503, "WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
-    try:
-        token = arcgis_client.get_access_token(
-            config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
-    except (RuntimeError, requests.RequestException, ValueError) as exc:
-        abort(503, f"Could not sign in to ArcGIS: {exc}")
+    token = arcgis.org_token()
     try:
         info = arcgis_client.fetch_layer_info(token, url)
     except (RuntimeError, requests.RequestException, ValueError) as exc:
         abort(422, f"The layer is not reachable with the org credentials: {exc}")
-    if info.get("type") != "Feature Layer" or info.get("geometryType") != "esriGeometryPoint":
-        abort(422, "The source must be a point feature layer.")
-    names = {f.get("name") for f in info.get("fields") or []}
-    missing = [f for f in SOURCE_LAYER_FIELDS if f not in names]
-    if missing:
-        abort(422, f"The layer is missing required fields: {', '.join(missing)}.",
-              details={"fields": missing})
+    problem = arcgis.layer_problem(info)
+    if problem:
+        message, missing = problem
+        abort(422, message, details={"fields": missing} if missing else None)
 
 
 def _resolve_filter(flt):

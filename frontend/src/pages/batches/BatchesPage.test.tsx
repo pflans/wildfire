@@ -18,8 +18,38 @@ const CREATED = {
   summary_url: null,
 };
 
+const HA2 = "https://example.test/EagleMountainsHA2/FeatureServer";
+const LAYERS = {
+  data: [
+    {
+      url: `${HA2}/3`,
+      name: "Assessments",
+      service: "Eagle Mountain HA2",
+      compatible: true,
+      missing_fields: [],
+    },
+    {
+      url: `${HA2}/1`,
+      name: "Trim Trees",
+      service: "Eagle Mountain HA2",
+      compatible: false,
+      missing_fields: ["ParcelID"],
+    },
+    {
+      url: "https://example.test/DC/FeatureServer/0",
+      name: "Lots",
+      service: "Deer Crest",
+      compatible: true,
+      missing_fields: [],
+    },
+  ],
+};
+
 /** Fake the API; return the bodies sent to POST /api/v1/batches. */
-function mockApi(create: () => Response = () => jsonResponse(CREATED, 201)) {
+function mockApi(
+  create: () => Response = () => jsonResponse(CREATED, 201),
+  layers: () => Response = () => jsonResponse(LAYERS),
+) {
   const posted: unknown[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input as Request;
@@ -29,6 +59,7 @@ function mockApi(create: () => Response = () => jsonResponse(CREATED, 201)) {
       return create();
     }
     if (path === "/api/v1/batches") return jsonResponse(EMPTY_PAGE);
+    if (path === "/api/v1/arcgis/layers") return layers();
     if (path === "/api/v1/batches/7") return jsonResponse(CREATED);
     if (path === "/api/v1/batches/7/progress") {
       return jsonResponse({
@@ -118,6 +149,52 @@ describe("New batch", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter a batch name.");
+    expect(posted).toEqual([]);
+  });
+
+  it("imports a compatible ArcGIS layer and opens the batch", async () => {
+    const posted = mockApi();
+    const { router } = renderApp("/batches");
+    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.type(screen.getByLabelText("Name"), "HA2");
+    await userEvent.click(screen.getByLabelText("Import an ArcGIS layer"));
+    expect(screen.queryByLabelText("Objectids")).not.toBeInTheDocument();
+
+    const select = screen.getByLabelText("Layer");
+    await waitFor(() => expect(select).toHaveValue(`${HA2}/3`));
+    expect(Array.from(select.querySelectorAll("option"), (o) => o.textContent)).toEqual([
+      "Eagle Mountain HA2 / Assessments",
+      "Deer Crest / Lots",
+    ]);
+    await userEvent.selectOptions(select, "Deer Crest / Lots");
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+
+    await waitFor(() =>
+      expect(posted).toEqual([
+        { name: "HA2", source: "https://example.test/DC/FeatureServer/0", template: "home" },
+      ]),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe("/batches/7"));
+  });
+
+  it("shows a layer list error, retries, and needs a layer", async () => {
+    let fail = true;
+    const posted = mockApi(undefined, () =>
+      fail
+        ? jsonResponse({ error: { code: "service_unavailable", message: "Not configured." } }, 503)
+        : jsonResponse({ data: [] }),
+    );
+    renderApp("/batches");
+    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.type(screen.getByLabelText("Name"), "HA2");
+    await userEvent.click(screen.getByLabelText("Import an ArcGIS layer"));
+    expect(await screen.findByText(/Not configured\./)).toBeInTheDocument();
+
+    fail = false;
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("option", { name: "No compatible layers" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a layer to import.");
     expect(posted).toEqual([]);
   });
 });

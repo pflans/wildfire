@@ -539,6 +539,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/arcgis/layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every feature layer of the feature services in the ArcGIS org, marked compatible when it can be a batch source. Not paginated. Cached for 300 seconds. */
+        get: operations["listArcgisLayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1013,6 +1030,21 @@ export interface components {
                 [key: string]: (Record<string, never> | null) | components["schemas"]["BatchJobRef"];
             };
         };
+        ArcgisLayer: {
+            /** @description Layer URL, the batch source */
+            url: string;
+            /** @description Layer name */
+            name: string;
+            /** @description Title of the service item */
+            service: string;
+            /** @description A point layer with the Eagle Cove HA fields, so it can be imported */
+            compatible: boolean;
+            /** @description Which of BuildingID, ParcelID, UTAddPtID the layer lacks */
+            missing_fields: string[];
+        };
+        ArcgisLayerList: {
+            data: components["schemas"]["ArcgisLayer"][];
+        };
     };
     responses: {
         /** @description Default error response */
@@ -1053,6 +1085,15 @@ export interface components {
         };
         /** @description Service Unavailable */
         SERVICE_UNAVAILABLE: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Bad Gateway */
+        BAD_GATEWAY: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2070,6 +2111,29 @@ export interface operations {
                 };
             };
             404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    listArcgisLayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArcgisLayerList"];
+                };
+            };
+            502: components["responses"]["BAD_GATEWAY"];
+            503: components["responses"]["SERVICE_UNAVAILABLE"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

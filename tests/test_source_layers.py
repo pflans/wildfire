@@ -7,6 +7,7 @@ import sqlite3
 
 import pytest
 
+import api.arcgis
 import api.batches
 import config
 import db
@@ -38,6 +39,7 @@ def layers(monkeypatch, fakes):
         lambda token, url, **kw: ha_response(by_url[url]))
     fakes.arcgis_client.fetch_layer_info.return_value = layer_info()
     monkeypatch.setattr(api.batches, "arcgis_client", fakes.arcgis_client)
+    monkeypatch.setattr(api.arcgis, "arcgis_client", fakes.arcgis_client)
     return by_url
 
 
