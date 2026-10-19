@@ -9,6 +9,8 @@ const CREATED = {
   id: 7,
   name: "Oct run",
   profile: "eagle_cove",
+  template: "home",
+  prepared_for: null,
   created_at: "2026-10-12T10:00:00+00:00",
   report_count: 0,
   counts: { draft: 0, queued: 0, generating: 0, ready: 0, failed: 0, archived: 0 },
@@ -54,9 +56,29 @@ describe("New batch", () => {
     await userEvent.type(screen.getByLabelText("Objectids"), "101, 102");
     await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
 
-    await waitFor(() => expect(posted).toEqual([{ name: "Oct run", objectids: [101, 102] }]));
+    await waitFor(() =>
+      expect(posted).toEqual([{ name: "Oct run", objectids: [101, 102], template: "home" }]),
+    );
     await waitFor(() => expect(router.state.location.pathname).toBe("/batches/7"));
     expect(screen.queryByLabelText("Profile")).not.toBeInTheDocument();
+  });
+
+  it("sends the chosen template and Prepared for", async () => {
+    const posted = mockApi();
+    renderApp("/batches");
+    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    expect(screen.getByLabelText("Template")).toHaveValue("home");
+    await userEvent.type(screen.getByLabelText("Name"), "Lots");
+    await userEvent.type(screen.getByLabelText("Objectids"), "101");
+    await userEvent.selectOptions(screen.getByLabelText("Template"), "Vacant land");
+    await userEvent.type(screen.getByLabelText("Prepared for"), " Deer Crest HOA ");
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+
+    await waitFor(() =>
+      expect(posted).toEqual([
+        { name: "Lots", objectids: [101], template: "vacant_land", prepared_for: "Deer Crest HOA" },
+      ]),
+    );
   });
 
   it("shows the API error and stays open", async () => {

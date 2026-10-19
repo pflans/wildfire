@@ -162,6 +162,9 @@
             <p class="no-streetview">No Street View imagery available for this address ({{ report.streetview_status }}).</p>
           {% endif %}
           <div class="lot-info">
+            {% if prepared_for %}
+              <p><strong>Prepared for:</strong><br>{{ prepared_for }}</p>
+            {% endif %}
             {% if lot and lot.property_owner %}
               <p><strong>Property Owner:</strong><br>{{ lot.property_owner }}</p>
             {% endif %}

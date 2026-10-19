@@ -1517,7 +1517,45 @@
             "minimum": 0
           }
         }
-      ]
+      ],
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBatch"
+              }
+            }
+          }
+        },
+        "tags": [
+          "batches"
+        ],
+        "operationId": "updateBatch",
+        "description": "Change the batch's report template or Prepared for. Reports render on read, so previews, exports and existing versions follow the change."
+      }
     },
     "/api/v1/batches/{batch_id}/sync": {
       "post": {
@@ -3137,6 +3175,12 @@
             ],
             "description": "Report template: home (default) or vacant_land, for lots without buildings"
           },
+          "prepared_for": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Who the reports are prepared for, e.g. an HOA; shown on the vacant land cover. Blank or null clears it",
+            "nullable": true
+          },
           "objectids": {
             "type": "array",
             "minItems": 1,
@@ -3185,6 +3229,11 @@
             "type": "string",
             "description": "home or vacant_land"
           },
+          "prepared_for": {
+            "type": "string",
+            "description": "Shown as Prepared for on the vacant land cover",
+            "nullable": true
+          },
           "created_at": {
             "type": "string"
           },
@@ -3222,6 +3271,7 @@
           "created_at",
           "id",
           "name",
+          "prepared_for",
           "profile",
           "report_count",
           "template"
@@ -3245,6 +3295,26 @@
           "data",
           "meta"
         ],
+        "additionalProperties": false
+      },
+      "UpdateBatch": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string",
+            "enum": [
+              "home",
+              "vacant_land"
+            ],
+            "description": "home or vacant_land"
+          },
+          "prepared_for": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Who the reports are prepared for, e.g. an HOA; shown on the vacant land cover. Blank or null clears it",
+            "nullable": true
+          }
+        },
         "additionalProperties": false
       },
       "BatchRegenerate": {

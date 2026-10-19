@@ -137,6 +137,60 @@ def test_template_is_stored_and_returned_on_the_batch_and_its_reports(client, pa
     assert client.get(f"/api/v1/reports/{report['id']}").get_json()["template"] == "vacant_land"
 
 
+def test_create_with_prepared_for_trims_and_blank_is_null(client, path):
+    default_features(path, 1, 2)
+    body = post_batch(client, name="A", objectids=[1], prepared_for="  Deer Crest HOA ").get_json()
+    assert body["prepared_for"] == "Deer Crest HOA"
+    assert post_batch(client, name="B", objectids=[2], prepared_for=" ").get_json()[
+        "prepared_for"] is None
+    report = batch_reports(path, body["id"])[0]
+    assert db.get_report_summary(path, report["id"])["prepared_for"] == "Deer Crest HOA"
+
+
+# --- update ------------------------------------------------------------------------------------
+
+def test_patch_sets_template_and_prepared_for_with_an_audit_event(client, path):
+    default_features(path, 1)
+    batch_id = post_batch(client, name="Lots", objectids=[1]).get_json()["id"]
+    resp = client.patch(f"{BATCHES}/{batch_id}", json={
+        "template": "vacant_land", "prepared_for": "Deer Crest Master Association"})
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert (body["template"], body["prepared_for"]) == (
+        "vacant_land", "Deer Crest Master Association")
+    assert client.get(f"{BATCHES}/{batch_id}").get_json()["template"] == "vacant_land"
+    [event] = audit(path, batch_id, "batch.updated")
+    assert json.loads(event["details_json"]) == {
+        "template": {"from": "home", "to": "vacant_land"},
+        "prepared_for": {"from": None, "to": "Deer Crest Master Association"},
+    }
+
+    # Only changed fields are recorded; an unchanged PATCH records nothing.
+    client.patch(f"{BATCHES}/{batch_id}", json={"template": "vacant_land", "prepared_for": ""})
+    client.patch(f"{BATCHES}/{batch_id}", json={"prepared_for": None})
+    events = audit(path, batch_id, "batch.updated")
+    assert len(events) == 2
+    assert json.loads(events[1]["details_json"]) == {
+        "prepared_for": {"from": "Deer Crest Master Association", "to": None}}
+    assert client.get(f"{BATCHES}/{batch_id}").get_json()["prepared_for"] is None
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"template": "mansion"}, {"template": None}, {"prepared_for": "x" * 201},
+    {"name": "Renamed"},
+])
+def test_patch_invalid_bodies_422(client, path, body):
+    default_features(path, 1)
+    batch_id = post_batch(client, name="Lots", objectids=[1]).get_json()["id"]
+    err(client.patch(f"{BATCHES}/{batch_id}", json=body), 422)
+    assert client.get(f"{BATCHES}/{batch_id}").get_json()["template"] == "home"
+    assert audit(path, batch_id, "batch.updated") == []
+
+
+def test_patch_unknown_batch_404(client):
+    err(client.patch(f"{BATCHES}/999", json={"template": "home"}), 404)
+
+
 def seed_risk_reports(path, root):
     ids = {}
     for oid, risk in [(1, "High"), (2, "Low"), (3, "High"), (4, "Moderate")]:
@@ -441,6 +495,7 @@ EXPECTED_OPERATIONS = {
     ("post", "/api/v1/batches"): ("createBatch", {"201", "409", "422"}),
     ("get", "/api/v1/batches"): ("listBatches", {"200"}),
     ("get", "/api/v1/batches/{batch_id}"): ("getBatch", {"200", "404"}),
+    ("patch", "/api/v1/batches/{batch_id}"): ("updateBatch", {"200", "404", "422"}),
     ("post", "/api/v1/batches/{batch_id}/sync"): ("syncBatch", {"202", "404", "409"}),
     ("post", "/api/v1/batches/{batch_id}/regenerate"): ("regenerateBatch", {"202", "404", "422"}),
     ("post", "/api/v1/batches/{batch_id}/retry-failed"): (

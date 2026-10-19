@@ -12,6 +12,8 @@ function batch(extra: Json = {}): Json {
     id: 3,
     name: "Eagle Cove 2026",
     profile: "eagle_cove",
+    template: "home",
+    prepared_for: null,
     created_at: "2026-10-11T10:02:00+00:00",
     report_count: 10,
     counts: COUNTS,
@@ -280,6 +282,44 @@ describe("BatchProgressPage", () => {
     await waitFor(() =>
       expect(bodies).toEqual([{ statuses: ["draft"], resync: false }, { resync: false }]),
     );
+  });
+
+  it("saves the template and Prepared for, sending only what changed", async () => {
+    const base = defaults();
+    const bodies: unknown[] = [];
+    let fail = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const request = input as Request;
+      const path = new URL(request.url).pathname;
+      if (request.method === "PATCH" && path === "/api/v1/batches/3") {
+        const body = (await request.json()) as Json;
+        bodies.push(body);
+        if (fail)
+          return jsonResponse({ error: { code: "unprocessable", message: "Too long." } }, 422);
+        return jsonResponse(batch({ template: "vacant_land", prepared_for: "Deer Crest HOA" }));
+      }
+      const result = base({ method: request.method, path });
+      return result instanceof Response ? result : jsonResponse(result ?? {});
+    });
+    renderApp("/batches/3");
+
+    let settings = within(await screen.findByRole("form", { name: "Report settings" }));
+    expect(settings.getByLabelText("Template")).toHaveValue("home");
+    expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.selectOptions(settings.getByLabelText("Template"), "Vacant land");
+    await userEvent.type(settings.getByLabelText("Prepared for"), " Deer Crest HOA ");
+    await userEvent.click(settings.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved the report settings.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ template: "vacant_land", prepared_for: "Deer Crest HOA" }]);
+    settings = within(screen.getByRole("form", { name: "Report settings" }));
+    expect(settings.getByLabelText("Template")).toHaveValue("vacant_land");
+    expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    fail = true;
+    await userEvent.clear(settings.getByLabelText("Prepared for"));
+    await userEvent.click(settings.getByRole("button", { name: "Save" }));
+    expect(await settings.findByRole("alert")).toHaveTextContent("Too long.");
+    expect(bodies[1]).toEqual({ prepared_for: null });
   });
 
   it("disables Generate all reports while the source layer syncs", async () => {
