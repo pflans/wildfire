@@ -76,6 +76,17 @@ def normalize_layer_url(url):
     return url.strip().rstrip("/")
 
 
+def building_key(attrs):
+    """What identifies a source layer feature: its BuildingID, else its address (UTAddPtID),
+    else its OBJECTID, as a string; None when it has none. Some layers (Deer Crest, #128)
+    have no BuildingID."""
+    for field in ("BuildingID", "UTAddPtID", "OBJECTID"):
+        value = (attrs or {}).get(field)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return None
+
+
 class NotFoundError(ValueError):
     """The report (or other entity) does not exist."""
 
@@ -966,7 +977,8 @@ _REPORTS_QUERY = (
     "json_extract(a.attrs, '$.ParcelID') AS parcel_id, "
     "json_extract(a.attrs, '$.BuildingID') AS building_id, "
     "json_extract(a.attrs, '$.assessor') AS assessor, "
-    "json_extract(a.attrs, '$.assess_date') AS assess_date, "
+    "COALESCE(json_extract(a.attrs, '$.assess_date'), "
+    "json_extract(a.attrs, '$.Assessment_Date')) AS assess_date, "
     "a.batch_id AS batch_id, a.profile AS profile, a.template AS template, "
     "a.prepared_for AS prepared_for, "
     "a.status AS status, "
@@ -1711,10 +1723,11 @@ def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field
             building_id = attrs.get("BuildingID")
             ha_oid = attrs.get(id_field)
             if isinstance(ha_oid, bool) or not isinstance(ha_oid, int) or ha_oid <= 0:
-                skipped.append({"reason": "no objectid", "building_id": building_id})
+                skipped.append({"reason": "no objectid", "building_id": building_key(attrs)})
                 continue
             if ha_oid >= LAYER_OID_SPAN:
-                skipped.append({"reason": "objectid out of range", "building_id": building_id})
+                skipped.append({"reason": "objectid out of range",
+                                "building_id": building_key(attrs)})
                 continue
             objectid = layer_objectid(layer_key, ha_oid)
             seen.add(objectid)

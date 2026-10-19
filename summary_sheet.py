@@ -117,10 +117,12 @@ def _build_row(attrs, lat, lon):
     row = {
         "address": address,
         "building_id": attrs.get("BuildingID"),
+        "key": db.building_key(attrs),
         "parcel_id": attrs.get("ParcelID"),
         "status": attrs.get("Status"),
         "assessor": attrs.get("assessor"),
-        "assess_date": report_builder._format_value("assess_date", attrs.get("assess_date")),
+        "assess_date": report_builder._format_value(
+            "assess_date", report_builder.assessment_date(attrs)),
         "risk_rate": attrs.get("risk_rate"),
         "thumbnail_data_uri": None,
         "thumbnail_note": None,
@@ -158,14 +160,14 @@ def _build_row(attrs, lat, lon):
         )
     except Exception as exc:
         row["thumbnail_note"] = "Imagery unavailable"
-        log.warning("BuildingID %s: footprint/imagery resolution failed: %s",
-                    row["building_id"], exc)
+        log.warning("%s: footprint/imagery resolution failed: %s", row["key"], exc)
 
     return row
 
 
 def build_rows(sources, related_counts, progress=None):
-    """One summary row per source ({"attrs", "lat", "lon"}), sorted by BuildingID.
+    """One summary row per source ({"attrs", "lat", "lon"}), sorted by BuildingID (else
+    address, else OBJECTID, see db.building_key).
     progress(completed, total, row) is called after each row."""
     rows = []
     for i, source in enumerate(sources, 1):
@@ -178,12 +180,18 @@ def build_rows(sources, related_counts, progress=None):
         rows.append(row)
         if progress is not None:
             progress(i, len(sources), row)
-    rows.sort(key=lambda r: _building_id_sort_key(r["building_id"]))
+    # Rows keyed on their OBJECTID (no BuildingID or address) go last.
+    rows.sort(key=lambda r: (not (r["building_id"] or r["address"]),
+                             _building_id_sort_key(r["key"])))
     return rows
 
 
-def render(rows, related_counts):
-    return _env.get_template(TEMPLATE_NAME).render(rows=rows, related_labels=list(related_counts))
+def render(rows, related_counts, title="Eagle Cove"):
+    """The sheet's HTML. The Building ID column is left out when no row has a BuildingID."""
+    return _env.get_template(TEMPLATE_NAME).render(
+        rows=rows, related_labels=list(related_counts), title=title,
+        show_building_id=any(r["building_id"] for r in rows),
+    )
 
 
 def layer_summary(progress=None):
@@ -211,12 +219,17 @@ def batch_summary(job, ctx):
     batch_id = job["batch_id"]
 
     ctx.progress("related", 0, 1)
-    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
-        raise _generation_error("WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
-    token = arcgis_client.get_access_token(
-        config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
-    )
-    related_counts = _fetch_related_counts(token)
+    # The related layers are Eagle Mountain's, keyed on its BuildingIDs: other layers (Deer
+    # Crest, #128) get no related-count columns and are titled with the batch name.
+    layer = db.get_batch_source_layer(ctx.db_path, batch_id)
+    title, related_counts = db.get_batch(ctx.db_path, batch_id)["name"], {}
+    if layer is None or layer[0] == db.EAGLE_COVE_LAYER_KEY:
+        if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
+            raise _generation_error("WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+        token = arcgis_client.get_access_token(
+            config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
+        )
+        title, related_counts = "Eagle Cove", _fetch_related_counts(token)
 
     source_rows = [
         {**s, "attrs": report_fields.apply(s["overrides"], s["attrs"])[0]}
@@ -228,7 +241,7 @@ def batch_summary(job, ctx):
                       progress=lambda i, total, row: ctx.progress("rows", i, total))
 
     ctx.progress("render", total, total)
-    html = render(rows, related_counts)
+    html = render(rows, related_counts, title)
     with open(os.path.join(ctx.staging, "summary.html"), "w", encoding="utf-8") as f:
         f.write(html)
 

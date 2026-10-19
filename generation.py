@@ -109,8 +109,9 @@ def _locate_default(objectid, ctx):
 def locate_eagle_cove(attrs, lat, lon):
     """Returns (parcel, building, notes) for an Eagle Cove feature: the parcel from
     report_builder.find_eagle_cove_parcel (None if not found), and the footprint nearest the
-    point within the parcel, else within geometry.NO_PARCEL_BUFFER_M of the point (no
-    footprint-service call). Also used by scripts/generate_eagle_cove_reports.py."""
+    point within the parcel, else within geometry.NO_PARCEL_BUFFER_M of the point, from the
+    local Eagle Cove extract, else from the footprint service. Also used by
+    scripts/generate_eagle_cove_reports.py."""
     notes = []
     parcel, parcel_note = report_builder.find_eagle_cove_parcel(
         attrs.get("ParcelID"), (lat, lon), geometry=geometry
@@ -127,6 +128,18 @@ def locate_eagle_cove(attrs, lat, lon):
     building = geometry.find_nearest_feature_within(
         area, lat, lon, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH
     )
+    if building is None:
+        # The local extract only covers Eagle Cove; other layers (Deer Crest, #128) use the
+        # statewide footprint service.
+        try:
+            footprints = arcgis_public.fetch_geojson_features_in_bbox(
+                config.BUILDING_FOOTPRINTS_LAYER_URL, geometry.bbox_with_padding(area, pad_m=0),
+            )
+            building = geometry.find_nearest_feature_within(area, lat, lon, features=footprints)
+        except Exception as exc:
+            notes.append(f"building footprint service lookup failed: {exc}")
+        if building is not None:
+            notes.append("building footprint from the footprint service")
     if building is None:
         notes.append("no building footprint found")
     return parcel, building, notes

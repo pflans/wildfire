@@ -517,6 +517,12 @@ def _slugify(label):
     return label.lower().replace(" ", "-")
 
 
+def assessment_date(attrs):
+    """assess_date, else Assessment_Date: some Deer Crest features (#128) only fill the latter."""
+    value = attrs.get("assess_date")
+    return attrs.get("Assessment_Date") if value is None else value
+
+
 def _format_value(field, value):
     if value is None:
         return "—"
@@ -598,7 +604,7 @@ def _build_header_view(attrs):
         "zip_code": attrs.get("ZipCode"),
         "state": attrs.get("State"),
         "parcel_id": attrs.get("ParcelID"),
-        "assess_date": _format_value("assess_date", attrs.get("assess_date")),
+        "assess_date": _format_value("assess_date", assessment_date(attrs)),
         "assessor": attrs.get("assessor"),
     }
 
