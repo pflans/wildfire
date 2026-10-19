@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 import os
 
@@ -7,6 +8,8 @@ from shapely.geometry import Point, shape
 from shapely.ops import nearest_points
 
 _GEOD = Geod(ellps="WGS84")
+
+log = logging.getLogger("geometry")
 
 METERS_PER_ACRE = 4046.8564224
 METERS_PER_SQUARE_FOOT = 0.09290304
@@ -35,6 +38,22 @@ def _load_features(geojson_path):
     return features
 
 
+def _features_in(geojson_paths):
+    """Yields the features of one GeoJSON path, or of each path in a list in order. A missing
+    file in a list is skipped with a warning, so an optional county parcel file (#127) can be
+    left out of a local setup."""
+    if isinstance(geojson_paths, str):
+        yield from _load_features(geojson_paths)
+        return
+    for path in geojson_paths:
+        try:
+            features = _load_features(path)
+        except FileNotFoundError:
+            log.warning("GeoJSON file %s not found; skipping it", path)
+            continue
+        yield from features
+
+
 def _bbox_contains(geometry_dict, lon, lat):
     if geometry_dict.get("type") != "Polygon":
         return True
@@ -45,8 +64,10 @@ def _bbox_contains(geometry_dict, lon, lat):
 
 
 def find_containing_feature(lat, lon, geojson_path):
+    """geojson_path may be a list of paths, searched in order (as may the path arguments of
+    find_feature_by_property, find_nearest_feature and features_within_bbox)."""
     point = Point(lon, lat)
-    for feature in _load_features(geojson_path):
+    for feature in _features_in(geojson_path):
         if not _bbox_contains(feature["geometry"], lon, lat):
             continue
         if shape(feature["geometry"]).contains(point):
@@ -55,7 +76,7 @@ def find_containing_feature(lat, lon, geojson_path):
 
 
 def find_feature_by_property(geojson_path, property_name, value):
-    for feature in _load_features(geojson_path):
+    for feature in _features_in(geojson_path):
         if feature["properties"].get(property_name) == value:
             return feature
     return None
@@ -66,7 +87,7 @@ def find_nearest_feature(lat, lon, geojson_path, max_distance_m=25):
     best_feature = None
     best_distance = None
 
-    for feature in _load_features(geojson_path):
+    for feature in _features_in(geojson_path):
         polygon = shape(feature["geometry"])
         nearest = nearest_points(polygon, point)[0]
         _, _, distance_m = _GEOD.inv(lon, lat, nearest.x, nearest.y)
@@ -130,7 +151,7 @@ def features_within_bbox(geojson_path, bbox):
         [left, bottom], [right, bottom], [right, top], [left, top], [left, bottom],
     ]]})
     return [
-        feature for feature in _load_features(geojson_path)
+        feature for feature in _features_in(geojson_path)
         if shape(feature["geometry"]).intersects(envelope)
     ]
 

@@ -217,7 +217,7 @@ def test_eagle_cove_report_uses_parcel_id_and_nearest_footprint_lookup(
     assert job_row(path, jid)["status"] == "succeeded", job_row(path, jid)["error"]
 
     fakes.geometry.find_feature_by_property.assert_called_once_with(
-        config.PARCELS_GEOJSON_PATH, "PARCEL_ID", "PARCEL-2")
+        config.PARCELS_GEOJSON_PATHS, "PARCEL_ID", "PARCEL-2")
     fakes.geometry.find_nearest_feature_within.assert_called_once_with(
         PARCEL_GEOM, 40.68, -111.50, config.EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH)
     fakes.arcgis_public.fetch_geojson_features_in_bbox.assert_not_called()
@@ -237,7 +237,7 @@ def test_parcel_id_miss_falls_back_to_point_in_polygon_with_note(client, path, r
     jid = regenerate(client, path, root, rid[-1])
     assert job_row(path, jid)["status"] == "succeeded", job_row(path, jid)["error"]
     fakes.geometry.find_containing_feature.assert_called_once_with(
-        40.68, -111.50, config.PARCELS_GEOJSON_PATH)
+        40.68, -111.50, config.PARCELS_GEOJSON_PATHS)
     assert "parcel: point-in-polygon fallback" in job_result(path, jid)["notes"]
 
 
@@ -298,7 +298,7 @@ def test_blank_parcel_id_falls_back_to_the_nearest_parcel(client, path, root, fa
     assert job_row(path, jid)["status"] == "succeeded", job_row(path, jid)["error"]
     fakes.geometry.find_feature_by_property.assert_not_called()
     fakes.geometry.find_nearest_feature.assert_called_once_with(
-        40.68, -111.50, config.PARCELS_GEOJSON_PATH)
+        40.68, -111.50, config.PARCELS_GEOJSON_PATHS)
     assert "parcel: nearest parcel fallback" in job_result(path, jid)["notes"]
 
 

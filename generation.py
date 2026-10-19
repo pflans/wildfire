@@ -65,7 +65,7 @@ def _resync(objectid, ctx):
 
 def _locate_default(objectid, ctx):
     """Returns (lat, lon, parcel, building, notes): the parcel containing the point (else the
-    nearest, else None), and the largest footprint on it from the footprint service (else the
+    nearest within 25 m, with a note, else None) from any county parcel file, and the largest footprint on it from the footprint service (else the
     local extract). With no parcel, the footprint nearest the point within
     geometry.NO_PARCEL_BUFFER_M is used instead."""
     rows = db.list_features(ctx.db_path, objectid=objectid)
@@ -76,9 +76,11 @@ def _locate_default(objectid, ctx):
     lat, lon = rows[0]["lat"], rows[0]["lon"]
     notes = []
 
-    parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
+    parcel = geometry.find_containing_feature(lat, lon, config.PARCELS_GEOJSON_PATHS)
     if parcel is None:
-        parcel = geometry.find_nearest_feature(lat, lon, config.PARCELS_GEOJSON_PATH)
+        parcel = geometry.find_nearest_feature(lat, lon, config.PARCELS_GEOJSON_PATHS)
+        if parcel is not None:
+            notes.append("parcel: nearest parcel fallback")
     if parcel is None:
         notes.append("no parcel found")
         area = geometry.point_buffer(lat, lon, geometry.NO_PARCEL_BUFFER_M)

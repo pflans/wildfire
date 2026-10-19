@@ -21,6 +21,10 @@ RUN playwright install --with-deps chromium
 # object changes. The path matches config.PARCELS_GEOJSON_PATH's default.
 ARG PARCELS_URL=https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Summit_County-1708208589039504075.geojson
 ADD ${PARCELS_URL} data/Parcels_Summit_County-1708208589039504075.geojson
+# Wasatch County parcels (~35 MB, for Deer Crest). The path matches
+# config.WASATCH_PARCELS_GEOJSON_PATH's default.
+ARG WASATCH_PARCELS_URL=https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Wasatch_-497765299433314507.geojson
+ADD ${WASATCH_PARCELS_URL} data/Parcels_Wasatch_-497765299433314507.geojson
 
 COPY . .
 COPY --from=frontend /frontend/dist frontend/dist

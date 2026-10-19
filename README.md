@@ -34,7 +34,16 @@ curl -fL -o data/Parcels_Summit_County-1708208589039504075.geojson \
   https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Summit_County-1708208589039504075.geojson
 ```
 
-The Docker image downloads the same file at build time. To update it, upload a newer copy from Summit County GIS / Utah AGRC open data to that S3 object.
+`data/Parcels_Wasatch_-497765299433314507.geojson` is the Wasatch County, UT parcel file (same UGRC schema), needed for Deer Crest properties. Download it with:
+
+```bash
+curl -fL -o data/Parcels_Wasatch_-497765299433314507.geojson \
+  https://wildfire-report-393584246683-us-east-2-an.s3.us-east-2.amazonaws.com/Parcels_Wasatch_-497765299433314507.geojson
+```
+
+Parcel lookups search both files: the `ParcelID` match first, then the parcel containing the point, then the nearest parcel within 25 m (noted on the report). A missing file is skipped with a warning, so a local setup with only the Summit file still works. Override the paths with `PARCELS_GEOJSON_PATH` and `WASATCH_PARCELS_GEOJSON_PATH`.
+
+The Docker image downloads both files at build time. To update one, upload a newer copy from the county GIS / Utah AGRC open data to its S3 object.
 
 ### Building footprint data
 
