@@ -28,6 +28,42 @@ def fetch_layer_info(token, layer_url):
     return data
 
 
+def fetch_org_id(token):
+    """The id of the org the token signs in to."""
+    response = requests.get(f"{config.ARCGIS_SHARING_URL}/portals/self",
+                            params={"f": "json", "token": token})
+    data = response.json()
+    if "id" not in data:
+        raise RuntimeError(f"Org lookup failed: {data}")
+    return data["id"]
+
+
+def search_items(token, query, page_size=100):
+    """Every item matching an ArcGIS content search query, following nextStart."""
+    items = []
+    start = 1
+    while start > 0:
+        response = requests.get(
+            f"{config.ARCGIS_SHARING_URL}/search",
+            params={"q": query, "num": page_size, "start": start, "f": "json", "token": token},
+        )
+        data = response.json()
+        if "results" not in data:
+            raise RuntimeError(f"Content search failed: {data}")
+        items.extend(data["results"])
+        start = data.get("nextStart", -1)
+    return items
+
+
+def fetch_service_layers(token, service_url):
+    """The layers of a feature service with their metadata, fields included (one request)."""
+    response = requests.get(f"{service_url}/layers", params={"f": "json", "token": token})
+    data = response.json()
+    if "layers" not in data:
+        raise RuntimeError(f"Service lookup failed: {data}")
+    return data["layers"]
+
+
 def fetch_all_features(token, layer_url, page_size=1000, max_records=None, where="1=1"):
     features = []
     object_id_field = None

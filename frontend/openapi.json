@@ -1907,6 +1907,36 @@
           }
         }
       ]
+    },
+    "/api/v1/arcgis/layers": {
+      "get": {
+        "responses": {
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "502": {
+            "$ref": "#/components/responses/BAD_GATEWAY"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArcgisLayerList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "arcgis"
+        ],
+        "operationId": "listArcgisLayers",
+        "description": "Every feature layer of the feature services in the ArcGIS org, marked compatible when it can be a batch source. Not paginated. Cached for 300 seconds."
+      }
     }
   },
   "info": {
@@ -1937,6 +1967,10 @@
     {
       "name": "batches",
       "description": "Batches of reports: create, bulk regenerate, progress, retry failures, Eagle Cove import and summary sheet"
+    },
+    {
+      "name": "arcgis",
+      "description": "Feature layers in the ArcGIS org, for importing into a batch"
     }
   ],
   "openapi": "3.0.3",
@@ -3463,6 +3497,57 @@
           "total"
         ],
         "additionalProperties": false
+      },
+      "ArcgisLayer": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Layer URL, the batch source"
+          },
+          "name": {
+            "type": "string",
+            "description": "Layer name"
+          },
+          "service": {
+            "type": "string",
+            "description": "Title of the service item"
+          },
+          "compatible": {
+            "type": "boolean",
+            "description": "A point layer with the Eagle Cove HA fields, so it can be imported"
+          },
+          "missing_fields": {
+            "type": "array",
+            "description": "Which of BuildingID, ParcelID, UTAddPtID the layer lacks",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "compatible",
+          "missing_fields",
+          "name",
+          "service",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "ArcgisLayerList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArcgisLayer"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -3508,6 +3593,16 @@
       },
       "SERVICE_UNAVAILABLE": {
         "description": "Service Unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BAD_GATEWAY": {
+        "description": "Bad Gateway",
         "content": {
           "application/json": {
             "schema": {
