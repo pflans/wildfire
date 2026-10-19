@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, unwrap } from "../../api/client";
 import { errorMessage } from "../../lib/format";
+import { TEMPLATES, type Template } from "./templates";
 
 interface Props {
   onClose: () => void;
@@ -23,6 +24,8 @@ export function CreateBatchDialog({ onClose }: Props) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [objectids, setObjectids] = useState("");
+  const [template, setTemplate] = useState<Template>("home");
+  const [preparedFor, setPreparedFor] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +43,14 @@ export function CreateBatchDialog({ onClose }: Props) {
     setError(null);
     try {
       const batch = unwrap(
-        await api.POST("/api/v1/batches", { body: { name: name.trim(), objectids: ids } }),
+        await api.POST("/api/v1/batches", {
+          body: {
+            name: name.trim(),
+            objectids: ids,
+            template,
+            ...(preparedFor.trim() && { prepared_for: preparedFor.trim() }),
+          },
+        }),
       );
       navigate(`/batches/${batch.id}`);
     } catch (e) {
@@ -92,6 +102,38 @@ export function CreateBatchDialog({ onClose }: Props) {
             <p className="field-help">
               Properties must already be synced. Separate with commas or spaces.
             </p>
+          </div>
+          <div>
+            <label className="lbl" htmlFor="batch-template">
+              Template
+            </label>
+            <select
+              id="batch-template"
+              className="input"
+              value={template}
+              onChange={(event) => setTemplate(event.target.value as Template)}
+            >
+              {TEMPLATES.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <p className="field-help">Vacant land is a short report for lots without buildings.</p>
+          </div>
+          <div>
+            <label className="lbl" htmlFor="batch-prepared-for">
+              Prepared for
+            </label>
+            <input
+              id="batch-prepared-for"
+              className="input"
+              maxLength={200}
+              placeholder="Deer Crest Master Association"
+              value={preparedFor}
+              onChange={(event) => setPreparedFor(event.target.value)}
+            />
+            <p className="field-help">Optional. Shown on the vacant land cover.</p>
           </div>
           {error && (
             <p className="field-error" role="alert">

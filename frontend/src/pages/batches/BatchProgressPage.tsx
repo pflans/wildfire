@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { addressOf, errorMessage, formatDateTime, textOrDash } from "../../lib/format";
 import { BatchBar } from "./BatchBar";
+import { BatchSettings } from "./BatchSettings";
 
 type Batch = Schemas["Batch"];
 type Progress = Schemas["BatchProgress"];
@@ -252,6 +253,16 @@ export function BatchProgressPage() {
           </div>
         </div>
       </section>
+
+      <BatchSettings
+        // A new key resets the form when the saved settings change.
+        key={`${batch.template}|${batch.prepared_for ?? ""}`}
+        batch={batch}
+        onSaved={(saved) => {
+          setData({ ...data, batch: saved });
+          setSnack("Saved the report settings.");
+        }}
+      />
 
       {eagleCove && (
         <section className="card" style={{ marginBottom: "var(--s5)" }} aria-label="Summary sheet">

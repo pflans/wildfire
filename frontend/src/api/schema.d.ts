@@ -420,7 +420,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Change the batch's report template or Prepared for. Reports render on read, so previews, exports and existing versions follow the change. */
+        patch: operations["updateBatch"];
         trace?: never;
     };
     "/api/v1/batches/{batch_id}/sync": {
@@ -926,6 +927,8 @@ export interface components {
              * @enum {string}
              */
             template?: "home" | "vacant_land";
+            /** @description Who the reports are prepared for, e.g. an HOA; shown on the vacant land cover. Blank or null clears it */
+            prepared_for?: string | null;
             /** @description Properties with a synced feature; reports are created or attached */
             objectids?: number[];
             /** @description Select the reports GET /reports would list */
@@ -941,6 +944,8 @@ export interface components {
             source_url?: string | null;
             /** @description home or vacant_land */
             template: string;
+            /** @description Shown as Prepared for on the vacant land cover */
+            prepared_for: string | null;
             created_at: string;
             /** @description Non-archived reports */
             report_count: number;
@@ -956,6 +961,15 @@ export interface components {
         BatchPage: {
             data: components["schemas"]["Batch"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        UpdateBatch: {
+            /**
+             * @description home or vacant_land
+             * @enum {string}
+             */
+            template?: "home" | "vacant_land";
+            /** @description Who the reports are prepared for, e.g. an HOA; shown on the vacant land cover. Blank or null clears it */
+            prepared_for?: string | null;
         };
         BatchRegenerate: {
             /** @description Subset of the batch (default: all non-archived reports) */
@@ -1835,6 +1849,35 @@ export interface operations {
                 };
             };
             404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    updateBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

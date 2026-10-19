@@ -30,6 +30,7 @@ SOURCE_LAYER_FIELDS = ("BuildingID", "ParcelID", "UTAddPtID")
 SORT_FIELDS = tuple(db.BATCH_SORT_COLUMNS)
 DEFAULT_SORT = "-created_at"
 LOCATION = {"Location": {"description": "URL of the job", "schema": {"type": "string"}}}
+PREPARED_FOR_MAX = 200
 
 
 # --- Schemas ---------------------------------------------------------------------------------
@@ -54,6 +55,25 @@ class BatchFilterSchema(ma.Schema):
             )
 
 
+class PreparedFor(ma.fields.String):
+    """Optional text, trimmed; blank or null stores null (left off the cover)."""
+
+    def __init__(self, **kwargs):
+        super().__init__(
+            allow_none=True,
+            metadata={"maxLength": PREPARED_FOR_MAX,
+                      "description": "Who the reports are prepared for, e.g. an HOA; shown "
+                                     "on the vacant land cover. Blank or null clears it"},
+            **kwargs,
+        )
+
+    def _deserialize(self, value, attr, data, **kwargs):
+        value = super()._deserialize(value, attr, data, **kwargs).strip()
+        if len(value) > PREPARED_FOR_MAX:
+            raise ma.ValidationError(f"Longer than {PREPARED_FOR_MAX} characters.")
+        return value or None
+
+
 class CreateBatchSchema(ma.Schema):
     name = ma.fields.String(required=True, validate=ma.validate.Length(min=1, max=200))
     profile = ma.fields.String(
@@ -66,6 +86,7 @@ class CreateBatchSchema(ma.Schema):
         metadata={"description": "Report template: home (default) or vacant_land, for lots "
                                  "without buildings"},
     )
+    prepared_for = PreparedFor()
     objectids = ma.fields.List(
         ma.fields.Integer(), validate=ma.validate.Length(min=1, max=MAX_SELECTION),
         metadata={"description": "Properties with a synced feature; reports are created or attached"},
@@ -100,6 +121,17 @@ class CreateBatchSchema(ma.Schema):
                 "Provide exactly one of objectids, filter or source.", "_schema")
 
 
+class UpdateBatchSchema(ma.Schema):
+    template = ma.fields.String(
+        validate=ma.validate.OneOf(db.TEMPLATES), metadata={"description": "home or vacant_land"})
+    prepared_for = PreparedFor()
+
+    @ma.validates_schema
+    def _not_empty(self, data, **kwargs):
+        if not data:
+            raise ma.ValidationError("Provide template or prepared_for.", "_schema")
+
+
 class BatchRegenerateSchema(ma.Schema):
     report_ids = ma.fields.List(
         ma.fields.Integer(), validate=ma.validate.Length(min=1, max=MAX_SELECTION),
@@ -131,6 +163,8 @@ class BatchSchema(ma.Schema):
     source_url = ma.fields.String(allow_none=True, metadata={
         "description": "URL of the layer the batch imports from (eagle_cove batches)"})
     template = ma.fields.String(required=True, metadata={"description": "home or vacant_land"})
+    prepared_for = ma.fields.String(required=True, allow_none=True, metadata={
+        "description": "Shown as Prepared for on the vacant land cover"})
     created_at = ma.fields.String(required=True)
     report_count = ma.fields.Integer(required=True, metadata={"description": "Non-archived reports"})
     counts = ma.fields.Dict(
@@ -289,7 +323,8 @@ def create_batch(body):
     try:
         batch_id, _ = db.create_batch_with_reports(
             database(), body["name"], profile, actor=request_actor(),
-            template=body.get("template", "home"), **kwargs
+            template=body.get("template", "home"), prepared_for=body.get("prepared_for"),
+            **kwargs
         )
     except db.SelectionError as exc:
         abort(422, str(exc), details=exc.details or None)
@@ -322,6 +357,23 @@ def get_batch(batch_id):
     if view is None:
         not_found("Batch", batch_id)
     return _batch_body(view)
+
+
+@blp.route("/<int:batch_id>", methods=["PATCH"])
+@blp.doc(
+    operationId="updateBatch",
+    description="Change the batch's report template or Prepared for. Reports render on "
+                "read, so previews, exports and existing versions follow the change.",
+)
+@blp.arguments(UpdateBatchSchema, location="json")
+@blp.response(200, BatchSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def update_batch(body, batch_id):
+    try:
+        db.update_batch(database(), batch_id, body, actor=request_actor())
+    except db.NotFoundError:
+        not_found("Batch", batch_id)
+    return _batch_body(db.get_batch(database(), batch_id))
 
 
 @blp.route("/<int:batch_id>/sync", methods=["POST"])

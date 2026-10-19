@@ -113,6 +113,7 @@ def test_version_bundle_renders_the_batch_template(tmp_path):
     path, root = str(tmp_path / "r.db"), str(tmp_path / "storage")
     db.init_db(path)
     batch_id = db.create_batch(path, "Lots", template="vacant_land")
+    db.update_batch(path, batch_id, {"prepared_for": "Deer Crest Master Association"})
     report_id = _seed_version(path, root, 7, FIXTURE_ATTRS)
     conn = db.get_connection(path)
     conn.execute("UPDATE reports SET batch_id = ? WHERE id = ?", (batch_id, report_id))
@@ -122,6 +123,7 @@ def test_version_bundle_renders_the_batch_template(tmp_path):
     html = report_render.version_bundle(path, root, report_id, 1).html
 
     assert "Vacant Land<br>Wildfire Risk Assessment" in html
+    assert "<strong>Prepared for:</strong><br>Deer Crest Master Association" in html
     assert html.count('class="page ') == 3
     assert "Site Conditions and Mitigation Recommendations" in html
     # Findings from the locations of concern, leaving out blanks; Recommendations default to
@@ -153,6 +155,7 @@ def test_vacant_land_renders_the_edited_texts():
     assert "<strong>Polygon 1</strong> &ndash; Thin the oak.</p>" in html
     assert ">Keep the road clear.</p>" in html
     assert "Move firewood." not in html
+    assert "Prepared for:" not in html
     # An emptied Recommendations text hides the section.
     assert "Recommendations</h3>" not in _lot_html({"lot_recommendations": ""})
 

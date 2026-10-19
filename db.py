@@ -292,15 +292,16 @@ def _check_template(template):
         raise ValueError(f"unknown template {template!r}; expected one of {TEMPLATES}")
 
 
-def _insert_batch(conn, name, profile, layer_key, actor, template="home"):
+def _insert_batch(conn, name, profile, layer_key, actor, template="home", prepared_for=None):
     cur = conn.execute(
-        "INSERT INTO batches (name, profile, source_layer_key, template, created_at) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (name, profile, layer_key, template, _now()),
+        "INSERT INTO batches (name, profile, source_layer_key, template, prepared_for, "
+        "created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (name, profile, layer_key, template, prepared_for, _now()),
     )
     batch_id = cur.lastrowid
     _audit(conn, "batch.created", "batch", batch_id, batch_id=batch_id,
-           details={"name": name, "profile": profile, "template": template}, actor=actor)
+           details={"name": name, "profile": profile, "template": template,
+                    "prepared_for": prepared_for}, actor=actor)
     return batch_id
 
 
@@ -944,7 +945,7 @@ WITH latest AS (
 base AS (
     SELECT r.id AS id, r.objectid AS objectid, r.batch_id AS batch_id,
            COALESCE(r.profile, b.profile, 'default') AS profile,
-           COALESCE(b.template, 'home') AS template,
+           COALESCE(b.template, 'home') AS template, b.prepared_for AS prepared_for,
            r.status AS status, r.created_at AS created_at, r.updated_at AS updated_at,
            l.version AS current_version, l.generated_at AS generated_at,
            COALESCE(l.source_attributes_json, f.attributes) AS attrs,
@@ -967,6 +968,7 @@ _REPORTS_QUERY = (
     "json_extract(a.attrs, '$.assessor') AS assessor, "
     "json_extract(a.attrs, '$.assess_date') AS assess_date, "
     "a.batch_id AS batch_id, a.profile AS profile, a.template AS template, "
+    "a.prepared_for AS prepared_for, "
     "a.status AS status, "
     "a.current_version AS current_version, a.generated_at AS generated_at, "
     f"({_eff('risk_rate', 'o_risk_rate')}) AS risk_rate, "
@@ -1597,7 +1599,7 @@ def _resolve_selection(conn, objectids, report_ids, profile):
 
 
 def create_batch_with_reports(db_path, name, profile="default", objectids=None, report_ids=None,
-                              source=None, actor=None, template="home"):
+                              source=None, actor=None, template="home", prepared_for=None):
     """Create a batch and populate it in one transaction. Returns (batch_id, job_row or None).
 
     Exactly one of `objectids` (properties with a synced feature; reports are created or
@@ -1635,7 +1637,8 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
             if elsewhere:
                 raise BatchConflictError("Some reports already belong to another batch.", elsewhere)
         try:
-            batch_id = _insert_batch(conn, name, profile, layer_key, actor, template)
+            batch_id = _insert_batch(conn, name, profile, layer_key, actor, template,
+                                     prepared_for)
         except sqlite3.IntegrityError:
             raise ConflictError(f"A batch named {name!r} already exists.")
         if source is not None:
@@ -1808,11 +1811,36 @@ def _batch_view(conn, batch):
     return {
         "id": batch["id"], "name": batch["name"], "profile": batch["profile"],
         "source_url": _source_layer_url(conn, batch["source_layer_key"]),
-        "template": batch["template"], "created_at": batch["created_at"],
+        "template": batch["template"], "prepared_for": batch["prepared_for"],
+        "created_at": batch["created_at"],
         "report_count": sum(v for k, v in counts.items() if k != "archived"),
         "counts": counts, "active_job": _active_batch_job(conn, batch["id"]),
         "summary_url": summary_url,
     }
+
+
+def update_batch(db_path, batch_id, changes, actor=None):
+    """Set a batch's template and/or prepared_for (the keys of `changes`), with a
+    batch.updated event listing the fields that changed. Raises NotFoundError."""
+    unknown = set(changes) - {"template", "prepared_for"}
+    if unknown:
+        raise ValueError(f"unknown batch fields {sorted(unknown)}")
+    if "template" in changes:
+        _check_template(changes["template"])
+    with _write_txn(db_path) as conn:
+        batch = conn.execute("SELECT * FROM batches WHERE id = ?", (batch_id,)).fetchone()
+        if batch is None:
+            raise NotFoundError(f"batch {batch_id} not found")
+        changed = {k: {"from": batch[k], "to": v} for k, v in changes.items() if batch[k] != v}
+        if not changed:
+            return
+        # Column names come from the fixed set checked above.
+        conn.execute(
+            f"UPDATE batches SET {', '.join(f'{k} = ?' for k in changed)} WHERE id = ?",
+            (*(c["to"] for c in changed.values()), batch_id),
+        )
+        _audit(conn, "batch.updated", "batch", batch_id, batch_id=batch_id, details=changed,
+               actor=actor)
 
 
 BATCH_SORT_COLUMNS = {"id": "id", "name": "name", "created_at": "created_at"}

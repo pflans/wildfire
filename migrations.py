@@ -328,6 +328,12 @@ def _map_layers(conn):
             )
 
 
+def _batch_prepared_for(conn):
+    # Who a batch's reports are prepared for (#143), e.g. an HOA; shown on the vacant land
+    # cover. NULL leaves it out.
+    conn.execute("ALTER TABLE batches ADD COLUMN prepared_for TEXT NULL")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -336,6 +342,7 @@ MIGRATIONS = [
     (5, "source_layers", _source_layers),
     (6, "batch_template", _batch_template),
     (7, "map_layers", _map_layers),
+    (8, "batch_prepared_for", _batch_prepared_for),
 ]
 
 

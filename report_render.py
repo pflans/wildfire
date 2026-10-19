@@ -125,13 +125,14 @@ def version_report_view(version_row):
     }
 
 
-def build_context(attrs, report, profile="default", lat=None, pdf_link=None):
+def build_context(attrs, report, profile="default", lat=None, pdf_link=None, prepared_for=None):
     """Template context for a standalone report page.
 
     attrs: the property's source attributes ({} or None renders the "no record" page).
     report: a version_report_view dict, or None.
     pdf_link: href of a PDF shipped next to index.html; None leaves out the Download PDF
     button.
+    prepared_for: the batch's Prepared for (vacant land cover), or None.
     """
     settings = PROFILES[profile]
     header = None
@@ -178,6 +179,7 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None):
         "location_of_concern_rows": report_builder._location_of_concern_rows(report),
         "assessor_notes": assessor_notes,
         "lot": _lot_view(report),
+        "prepared_for": prepared_for,
         # The template shows the scale bar only on the map, so it needs both.
         "map_scale": (
             mapping.scale_bar(lat) if lat is not None and report and report["map_image_url"]
@@ -211,7 +213,8 @@ def version_bundle(db_path, storage_root, report_id, version):
         json.loads(row["overrides_json"] or "{}"), attrs, version_report_view(row)
     )
 
-    context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat)
+    context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat,
+                            prepared_for=summary["prepared_for"])
     return Bundle(html=render_html(context, summary["template"]),
                   files=version_files(storage_root, row))
 
