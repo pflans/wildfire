@@ -235,6 +235,17 @@ def test_eagle_cove_ha2_fields_render_and_fire_recommendations():
     assert {"z1_eaves_shrubs", "z2_deadwoody", "z3_crowns"} <= report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS
 
 
+def test_eagle_cove_snapshot_without_ha2_fields_renders_them_unanswered():
+    # Snapshots synced from EagleMountainsHA have no z1_eaves_shrubs, z2_deadwoody or z3_crowns.
+    ha2_fields = ("z1_eaves_shrubs", "z2_deadwoody", "z3_crowns")
+    old = {"z1_mulch": 1, "z2_ladder": 1, "z3_contveg": 2}
+    unanswered = {**old, **{f: None for f in ha2_fields}}
+    assert _eagle_cove_groups(old) == _eagle_cove_groups(unanswered)
+    groups = _eagle_cove_groups(old)
+    for label, field in zip(("Zone 1", "Zone 2", "Zone 3"), ha2_fields):
+        assert report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS[field] not in _group(groups, label)["recommendations"]
+
+
 def test_eagle_cove_recommendations_follow_field_order_within_group():
     groups = _eagle_cove_groups({"st_gutters_debris": 1, "st_vents_no_screen": 1, "st_roof_intact": 1})
     recs = report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS

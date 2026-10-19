@@ -1,6 +1,7 @@
 """Batches import any Eagle Cove-schema ArcGIS layer (#108): the source_layers migration, the
 per-layer objectid namespace, creating a batch from a layer URL, sync and re-sync, report
 generation and the summary sheet for a second layer. Every external service is faked."""
+import importlib
 import json
 import sqlite3
 
@@ -97,8 +98,56 @@ def test_migration_points_existing_eagle_cove_batches_at_the_ha_layer(tmp_path, 
     assert db.get_batch(path, 2)["source_url"] is None
 
 
-def test_migration_default_layer_url_matches_config():
-    assert migrations.EAGLE_COVE_HA_LAYER_URL == config.EAGLE_COVE_HA_LAYER_URL
+def test_migration_default_layer_url_matches_config(monkeypatch):
+    # The tests set EAGLE_COVE_HA_LAYER_URL; compare the built-in defaults without it.
+    monkeypatch.delenv("EAGLE_COVE_HA_LAYER_URL")
+    try:
+        importlib.reload(config)
+        importlib.reload(migrations)
+        assert migrations.EAGLE_COVE_HA_LAYER_URL == config.EAGLE_COVE_HA_LAYER_URL
+        assert "/EagleMountainsHA2/" in config.EAGLE_COVE_HA_LAYER_URL
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+        importlib.reload(migrations)
+
+
+def _v6_db(tmp_path, monkeypatch, layers):
+    """A database at migration 6 with the given (key, url) source layers."""
+    path = str(tmp_path / "v6.db")
+    monkeypatch.setattr(migrations, "MIGRATIONS", migrations.MIGRATIONS[:6])
+    db.init_db(path)
+    conn = sqlite3.connect(path)
+    conn.execute("DELETE FROM source_layers")
+    conn.executemany("INSERT INTO source_layers (key, url, created_at) VALUES (?, ?, 'x')", layers)
+    conn.execute("INSERT INTO batches (name, profile, created_at, source_layer_key) "
+                 "VALUES ('ec', 'eagle_cove', 'x', 0)")
+    conn.commit()
+    conn.close()
+    monkeypatch.undo()
+    return path
+
+
+def test_migration_moves_the_old_ha_layer_to_ha2(tmp_path, monkeypatch):
+    path = _v6_db(tmp_path, monkeypatch, [(0, migrations.EAGLE_COVE_OLD_HA_LAYER_URL)])
+
+    db.init_db(path)
+
+    assert [tuple(r) for r in sql(path, "SELECT key, url FROM source_layers")] == [
+        (0, HA_LAYER_URL)]
+    assert db.get_batch(path, 1)["source_url"] == HA_LAYER_URL
+
+
+@pytest.mark.parametrize("layers", [
+    [(0, "https://example.test/custom/FeatureServer/1")],
+    [(0, migrations.EAGLE_COVE_OLD_HA_LAYER_URL), (1, HA_LAYER_URL)],
+], ids=["other-url", "ha2-already-a-layer"])
+def test_migration_leaves_other_layers_alone(tmp_path, monkeypatch, layers):
+    path = _v6_db(tmp_path, monkeypatch, layers)
+
+    db.init_db(path)
+
+    assert [tuple(r) for r in sql(path, "SELECT key, url FROM source_layers ORDER BY key")] == layers
 
 
 # --- create from a layer URL ------------------------------------------------------------------

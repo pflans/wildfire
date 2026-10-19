@@ -47,7 +47,12 @@ _BASELINE_ADDED_COLUMNS = (
 # migrations do not pull in config, which needs every API key set.
 EAGLE_COVE_HA_LAYER_URL = os.environ.get(
     "EAGLE_COVE_HA_LAYER_URL",
-    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA/FeatureServer/3",
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA2/FeatureServer/3",
+)
+
+# The layer Eagle Cove imported from before EagleMountainsHA2 replaced it (#126).
+EAGLE_COVE_OLD_HA_LAYER_URL = (
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA/FeatureServer/3"
 )
 
 
@@ -334,6 +339,18 @@ def _batch_prepared_for(conn):
     conn.execute("ALTER TABLE batches ADD COLUMN prepared_for TEXT NULL")
 
 
+def _eagle_cove_ha2(conn):
+    # EagleMountainsHA2 replaces EagleMountainsHA (#126) with the same features, OBJECTIDs and
+    # BuildingIDs, so key 0 (and its objectids) moves to the new URL and existing batches
+    # re-sync from it. Skipped when the new URL is already another layer's (UNIQUE url).
+    url = EAGLE_COVE_HA_LAYER_URL.strip().rstrip("/")
+    conn.execute(
+        "UPDATE source_layers SET url = ? WHERE key = 0 AND url = ? "
+        "AND NOT EXISTS (SELECT 1 FROM source_layers WHERE url = ?)",
+        (url, EAGLE_COVE_OLD_HA_LAYER_URL, url),
+    )
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -343,6 +360,7 @@ MIGRATIONS = [
     (6, "batch_template", _batch_template),
     (7, "map_layers", _map_layers),
     (8, "batch_prepared_for", _batch_prepared_for),
+    (9, "eagle_cove_ha2", _eagle_cove_ha2),
 ]
 
 
