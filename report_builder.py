@@ -52,7 +52,7 @@ def compute_report(
     geometry=geometry, mapping=mapping, elevation=elevation,
     streetview=streetview, arcgis_public=arcgis_public,
     locations_of_concern=locations_of_concern,
-    parcels_path=config.PARCELS_GEOJSON_PATH, map_settings=None,
+    parcels_path=config.PARCELS_GEOJSON_PATHS, map_settings=None,
 ):
     """Compute all derived property data and render the map/street-view images into
     image_dir (fixed filenames: map.png, streetview.jpg, plus concern_<number>_<n>.jpg
@@ -220,20 +220,21 @@ def compute_report(
 
 def find_eagle_cove_parcel(parcel_id, point, geometry=geometry):
     """The parcel of an Eagle Cove property: the ParcelID match, else the parcel containing the
-    point, else the nearest parcel within 25 m. A blank ParcelID (some features have " ") is
+    point, else the nearest parcel within 25 m, searching every county parcel file
+    (config.PARCELS_GEOJSON_PATHS). A blank ParcelID (some features have " ") is
     treated as missing. Returns (parcel, note): note names the fallback used, and parcel is None
     when nothing matched."""
     parcel_id = (parcel_id or "").strip()
     if parcel_id:
-        parcel = geometry.find_feature_by_property(config.PARCELS_GEOJSON_PATH, "PARCEL_ID", parcel_id)
+        parcel = geometry.find_feature_by_property(config.PARCELS_GEOJSON_PATHS, "PARCEL_ID", parcel_id)
         if parcel is not None:
             return parcel, None
     if point is None:
         return None, None
-    parcel = geometry.find_containing_feature(*point, config.PARCELS_GEOJSON_PATH)
+    parcel = geometry.find_containing_feature(*point, config.PARCELS_GEOJSON_PATHS)
     if parcel is not None:
         return parcel, "parcel: point-in-polygon fallback"
-    parcel = geometry.find_nearest_feature(*point, config.PARCELS_GEOJSON_PATH)
+    parcel = geometry.find_nearest_feature(*point, config.PARCELS_GEOJSON_PATHS)
     if parcel is not None:
         return parcel, "parcel: nearest parcel fallback"
     return None, None

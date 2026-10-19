@@ -28,6 +28,12 @@ GPXZ_PAD_M = float(os.environ.get("GPXZ_PAD_M", "15"))
 PARCELS_GEOJSON_PATH = os.environ.get(
     "PARCELS_GEOJSON_PATH", "data/Parcels_Summit_County-1708208589039504075.geojson"
 )
+WASATCH_PARCELS_GEOJSON_PATH = os.environ.get(
+    "WASATCH_PARCELS_GEOJSON_PATH", "data/Parcels_Wasatch_-497765299433314507.geojson"
+)
+# Every county parcel file, searched in order by the parcel lookups (#127). A missing file is
+# skipped with a warning.
+PARCELS_GEOJSON_PATHS = [PARCELS_GEOJSON_PATH, WASATCH_PARCELS_GEOJSON_PATH]
 BUILDING_FOOTPRINTS_PATH = os.environ.get(
     "BUILDING_FOOTPRINTS_PATH", "data/building_footprints_extract.geojson"
 )
