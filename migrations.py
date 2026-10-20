@@ -351,6 +351,59 @@ def _eagle_cove_ha2(conn):
     )
 
 
+def _ai_results(conn):
+    # Every AI edit or summary result with its provenance (#169). Keyed on (report_id, function,
+    # prompt_version, model); a forced re-run adds a row, and the latest row is the result.
+    # input_hash is the SHA-256 of the payload it was generated from, for staleness.
+    conn.execute(
+        """
+        CREATE TABLE ai_results (
+            id                 INTEGER PRIMARY KEY,
+            report_id          INTEGER NOT NULL REFERENCES reports(id),
+            function           TEXT NOT NULL CHECK (function IN ('edit-findings', 'summary')),
+            prompt_version     TEXT NOT NULL,
+            model              TEXT NOT NULL,
+            input_hash         TEXT NOT NULL,
+            output_json        TEXT NOT NULL,
+            user_message       TEXT NOT NULL,
+            input_tokens       INTEGER NOT NULL,
+            output_tokens      INTEGER NOT NULL,
+            cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
+            cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+            flags_json         TEXT NOT NULL DEFAULT '[]',
+            status             TEXT NOT NULL DEFAULT 'pending_review'
+                CHECK (status IN ('pending_review', 'accepted', 'rejected')),
+            created_by         TEXT NULL,
+            created_at         TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX ai_results_key_idx "
+        "ON ai_results(report_id, function, prompt_version, model, id)"
+    )
+    # One row per AI-written report field (an item finding, recommendation or notes, a report
+    # note, a summary paragraph). original_text is the assessor's text (NULL for summary
+    # paragraphs, which have none), ai_text what the AI wrote, text what the report shows now.
+    # The AI never overwrites original_text.
+    conn.execute(
+        """
+        CREATE TABLE ai_fields (
+            id            INTEGER PRIMARY KEY,
+            report_id     INTEGER NOT NULL REFERENCES reports(id),
+            field         TEXT NOT NULL,
+            result_id     INTEGER NOT NULL REFERENCES ai_results(id),
+            original_text TEXT NULL,
+            ai_text       TEXT NOT NULL,
+            text          TEXT NOT NULL,
+            updated_by    TEXT NULL,
+            updated_at    TEXT NOT NULL,
+            UNIQUE(report_id, field)
+        )
+        """
+    )
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -361,6 +414,7 @@ MIGRATIONS = [
     (7, "map_layers", _map_layers),
     (8, "batch_prepared_for", _batch_prepared_for),
     (9, "eagle_cove_ha2", _eagle_cove_ha2),
+    (10, "ai_results", _ai_results),
 ]
 
 
