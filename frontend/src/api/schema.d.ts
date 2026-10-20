@@ -529,7 +529,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Download every non-archived report in the batch as one zip: batch-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID for Eagle Cove batches, else report-<id>), batch-<id>/summary.html when a summary sheet exists, and batch-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only. */
+        /** @description Download every non-archived report in the batch as one zip: batch-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID, else the address, for Eagle Cove batches, else report-<id>), batch-<id>/summary.html when a summary sheet exists, and batch-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only. */
         get: operations["exportBatch"];
         put?: never;
         post?: never;
@@ -1039,7 +1039,7 @@ export interface components {
             service: string;
             /** @description A point layer with the Eagle Cove HA fields, so it can be imported */
             compatible: boolean;
-            /** @description Which of BuildingID, ParcelID, UTAddPtID the layer lacks */
+            /** @description Which of ParcelID, UTAddPtID the layer lacks */
             missing_fields: string[];
         };
         ArcgisLayerList: {

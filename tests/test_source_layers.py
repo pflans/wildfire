@@ -175,7 +175,7 @@ def test_create_from_layer_url_stores_the_layer_and_queues_a_sync(client, path, 
 def test_create_rejects_a_layer_missing_required_fields(client, path, layers, fakes):
     fakes.arcgis_client.fetch_layer_info.return_value = layer_info(fields=("OBJECTID", "ParcelID"))
     body = err(post_batch(client, name="x", source=SECOND_URL), 422)
-    assert body["details"] == {"fields": ["BuildingID", "UTAddPtID"]}
+    assert body["details"] == {"fields": ["UTAddPtID"]}
     assert sql(path, "SELECT COUNT(*) FROM batches")[0][0] == 0
     assert sql(path, "SELECT COUNT(*) FROM source_layers")[0][0] == 1
 

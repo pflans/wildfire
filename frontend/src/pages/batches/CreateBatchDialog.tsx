@@ -194,8 +194,8 @@ export function CreateBatchDialog({ onClose }: Props) {
                 </p>
               ) : (
                 <p className="field-help">
-                  Point layers in the ArcGIS org with the Eagle Cove HA fields (BuildingID,
-                  ParcelID, UTAddPtID). The batch imports every feature.
+                  Point layers in the ArcGIS org with the Eagle Cove HA fields (ParcelID,
+                  UTAddPtID). The batch imports every feature.
                 </p>
               )}
             </div>

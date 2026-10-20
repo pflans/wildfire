@@ -59,10 +59,11 @@ def summary_pdf(html_path):
 
 
 def _folder_name(row, profile, taken):
-    """BuildingID for Eagle Cove (as the batch script names folders), else report-<id>."""
+    """BuildingID for Eagle Cove (as the batch script names folders; else the address, else the
+    OBJECTID, see db.building_key), else report-<id>."""
     name = None
     if profile == "eagle_cove":
-        name = re.sub(r"[^A-Za-z0-9._-]+", "_", str(row["attrs"].get("BuildingID") or "")).strip("._")
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", db.building_key(row["attrs"]) or "").strip("._")
     name = name or f"report-{row['report_id']}"
     if name in taken:
         name = f"{name}-{row['report_id']}"

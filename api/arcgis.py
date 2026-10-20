@@ -16,8 +16,9 @@ blp = Blueprint(
     description="Feature layers in the ArcGIS org, for importing into a batch",
 )
 
-# Fields a source layer needs to be imported with the Eagle Cove report profile.
-SOURCE_LAYER_FIELDS = ("BuildingID", "ParcelID", "UTAddPtID")
+# Fields a source layer needs to be imported with the Eagle Cove report profile. BuildingID is
+# optional (Deer Crest has none, #128); see db.building_key.
+SOURCE_LAYER_FIELDS = ("ParcelID", "UTAddPtID")
 CACHE_SECONDS = 300
 _ARCGIS_ERRORS = (RuntimeError, requests.RequestException, ValueError)
 # {"at": time.monotonic() of the listing, "layers": [...]}, or empty before the first listing.

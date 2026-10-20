@@ -481,7 +481,8 @@ def download_batch_summary(args, batch_id):
     operationId="exportBatch",
     description="Download every non-archived report in the batch as one zip: "
                 "batch-<id>/<folder>/index.html plus images/ per report (its current version; "
-                "the folder is the BuildingID for Eagle Cove batches, else report-<id>), "
+                "the folder is the BuildingID, else the address, for Eagle Cove batches, else "
+                "report-<id>), "
                 "batch-<id>/summary.html when a summary sheet exists, and "
                 "batch-<id>/manifest.json listing the included reports and the skipped ones "
                 "(reason no_version or no_files). HTML only.",

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Eagle Cove Summary Sheet</title>
+  <title>{{ title }} Summary Sheet</title>
   <style>
     @page { size: landscape; margin: 0.5in; }
     body {
@@ -62,12 +62,12 @@
   </style>
 </head>
 <body>
-  <h1>Eagle Cove Property Summary <span class="count">({{ rows|length }} properties)</span></h1>
+  <h1>{{ title }} Property Summary <span class="count">({{ rows|length }} properties)</span></h1>
   <table>
     <thead>
       <tr>
         <th>Address</th>
-        <th>Building ID</th>
+        {% if show_building_id %}<th>Building ID</th>{% endif %}
         <th>Parcel ID</th>
         <th>Status</th>
         <th>Assessor</th>
@@ -83,8 +83,8 @@
       {% for row in rows %}
         <tr>
           <td>{{ row.address }}</td>
-          <td>{{ row.building_id }}</td>
-          <td>{{ row.parcel_id }}</td>
+          {% if show_building_id %}<td>{{ row.building_id or "—" }}</td>{% endif %}
+          <td>{{ (row.parcel_id or "")|trim or "—" }}</td>
           <td>{{ row.status or "—" }}</td>
           <td>{{ row.assessor or "—" }}</td>
           <td>{{ row.assess_date or "—" }}</td>
@@ -94,7 +94,7 @@
           {% endfor %}
           <td>
             {% if row.thumbnail_data_uri %}
-              <img class="thumbnail" src="{{ row.thumbnail_data_uri }}" alt="Aerial view of {{ row.building_id }}">
+              <img class="thumbnail" src="{{ row.thumbnail_data_uri }}" alt="Aerial view of {{ row.key }}">
             {% else %}
               <div class="no-thumbnail">{{ row.thumbnail_note or "No imagery" }}</div>
             {% endif %}
