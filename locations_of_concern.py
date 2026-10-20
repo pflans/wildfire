@@ -52,6 +52,12 @@ def _marker_recommendations(properties):
     return (properties.get("recom") or "").strip() or None
 
 
+def location_id(location):
+    """A location's stable id for matching AI edits back (#168): "<kind>-<OBJECTID>", stored
+    since #168. Older versions have none, so theirs is derived from kind and report number."""
+    return location.get("id") or f"{location['kind']}-n{location['number']}"
+
+
 def _save_photo(image_bytes, path):
     """Re-encode as a JPEG no larger than MAX_PHOTO_PX, applying the EXIF rotation
     phone cameras record instead of rotating the pixels."""
@@ -85,8 +91,8 @@ def fetch_locations_of_concern(
     markers_layer_url=config.CONCERN_MARKERS_LAYER_URL,
     arcgis_client=arcgis_client,
 ):
-    """Return (locations, notes). Each location is a dict with kind ("polygon"/"marker"),
-    number, label (e.g. "Polygon 1"), findings, recommendations, photos (filenames saved
+    """Return (locations, notes). Each location is a dict with id ("polygon-<OBJECTID>"),
+    kind ("polygon"/"marker"), number, label (e.g. "Polygon 1"), findings, recommendations, photos (filenames saved
     into image_dir) and geometry (GeoJSON). Only features that intersect the parcel are
     included. A photo download failure is reported in notes rather than raised, so one
     bad attachment doesn't drop the location from the report."""
@@ -113,6 +119,7 @@ def fetch_locations_of_concern(
             except Exception as exc:
                 notes.append(f"{label} photos failed: {exc}")
             locations.append({
+                "id": f"{kind}-{properties['OBJECTID']}",
                 "kind": kind,
                 "number": number,
                 "label": label,
