@@ -1,4 +1,4 @@
-"""Background jobs: status and result of a regeneration, batch sync or summary job."""
+"""Background jobs: status and result of a regeneration, batch sync, summary or AI edit job."""
 import json
 
 import marshmallow as ma
@@ -26,6 +26,7 @@ class JobResultSchema(ma.Schema):
     regenerate_report: version, storage_path, notes, overrides.
     sync_batch_source: created, updated, conflicts, missing, skipped, duplicate_building_ids.
     batch_summary: storage_path, file, url, rows, pending, thumbnails_missing.
+    ai_edit: result_id, skipped.
     """
     version = ma.fields.Integer(metadata={"description": "The version the job created"})
     storage_path = ma.fields.String(metadata={"description": "Directory of the job's output under STORAGE_DIR"})
@@ -48,6 +49,9 @@ class JobResultSchema(ma.Schema):
         "description": "Objectids of batch reports no longer in the layer (sync_batch_source)"})
     skipped = ma.fields.List(ma.fields.Dict(), metadata={
         "description": "Features not imported, with reason and building_id (sync_batch_source)"})
+    result_id = ma.fields.Integer(metadata={"description": "The AI result the job saved or kept (ai_edit)"})
+    skipped = ma.fields.Boolean(metadata={
+        "description": "The latest result was made from the same input, so the AI was not called (ai_edit)"})
     duplicate_building_ids = ma.fields.List(ma.fields.String(), metadata={
         "description": "BuildingIDs that occur on more than one feature (sync_batch_source)"})
 

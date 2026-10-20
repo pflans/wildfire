@@ -556,6 +556,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/ai/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        /** @description The latest AI edit: original and polished text, the text the report shows and the state of every field, the flags, and the latest job. */
+        get: operations["getAIEdit"];
+        put?: never;
+        /** @description Queue an AI edit of the current version's findings, recommendations and notes. Poll the job with getJob, then review with getAIEdit. A report's first generation queues one automatically; afterwards it runs only on request. Without force, a result made from the same input is kept and no tokens are spent. */
+        post: operations["runAIEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/ai/edit/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Show the result's polished text in the report, for all fields or the given ones. The original text is kept for revert. Flags never block acceptance. */
+        post: operations["acceptAIEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/ai/edit/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Put the assessor's original text back in the given fields. */
+        post: operations["revertAIEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -889,10 +947,10 @@ export interface components {
             conflicts?: number[];
             /** @description Objectids of batch reports no longer in the layer (sync_batch_source) */
             missing?: number[];
-            /** @description Features not imported, with reason and building_id (sync_batch_source) */
-            skipped?: {
-                [key: string]: unknown;
-            }[];
+            /** @description The latest result was made from the same input, so the AI was not called (ai_edit) */
+            skipped?: boolean;
+            /** @description The AI result the job saved or kept (ai_edit) */
+            result_id?: number;
             /** @description BuildingIDs that occur on more than one feature (sync_batch_source) */
             duplicate_building_ids?: string[];
         };
@@ -1044,6 +1102,84 @@ export interface components {
         };
         ArcgisLayerList: {
             data: components["schemas"]["ArcgisLayer"][];
+        };
+        RunAIEdit: {
+            /**
+             * @description Call the AI even when the latest result was made from the same input
+             * @default false
+             */
+            force: boolean;
+        };
+        AIFlag: {
+            /** @description Item or note id */
+            id: string;
+            issue: string;
+        };
+        AIField: {
+            field: string;
+            /** @description The assessor's text as sent */
+            original: string;
+            /** @description The AI's text */
+            polished: string;
+            /** @description What the report shows */
+            text: string;
+            /** @description ai, ai-edited-by-human, stale or human */
+            state: string;
+            /** @description The report shows this result's text for the field */
+            accepted: boolean;
+        };
+        AIEditItem: {
+            id: string;
+            /** @description polygon or marker */
+            type: string;
+            number: number;
+            finding: components["schemas"]["AIField"];
+            recommendation: components["schemas"]["AIField"];
+        };
+        AIEditNote: {
+            field: string;
+            /** @description The assessor's text as sent */
+            original: string;
+            /** @description The AI's text */
+            polished: string;
+            /** @description What the report shows */
+            text: string;
+            /** @description ai, ai-edited-by-human, stale or human */
+            state: string;
+            /** @description The report shows this result's text for the field */
+            accepted: boolean;
+            id: string;
+        };
+        AIEditResult: {
+            result_id: number;
+            /** @description pending_review, accepted or rejected */
+            status: string;
+            prompt_version: string;
+            model: string;
+            created_at: string;
+            /** @description The report's findings or notes changed since this result was made */
+            stale: boolean;
+            /** @description Possible text/score mismatches to review; they never block acceptance */
+            flags: components["schemas"]["AIFlag"][];
+            items: components["schemas"]["AIEditItem"][];
+            notes: components["schemas"]["AIEditNote"][];
+        };
+        AIEdit: {
+            /** @description AI is configured */
+            enabled: boolean;
+            /** @description Latest ai_edit job */
+            job?: components["schemas"]["Job"] | (Record<string, never> | null);
+            /** @description Latest result for the current prompt version and model */
+            result?: components["schemas"]["AIEditResult"] | (Record<string, never> | null);
+        };
+        AcceptAIEdit: {
+            /** @description The reviewed result (result.result_id of getAIEdit) */
+            result_id: number;
+            /** @description Fields to accept, e.g. item:<id>:finding or note:<id>; all when absent */
+            fields?: string[];
+        };
+        RevertAIEdit: {
+            fields: string[];
         };
     };
     responses: {
@@ -2134,6 +2270,120 @@ export interface operations {
             };
             502: components["responses"]["BAD_GATEWAY"];
             503: components["responses"]["SERVICE_UNAVAILABLE"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAIEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIEdit"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    runAIEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunAIEdit"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            503: components["responses"]["SERVICE_UNAVAILABLE"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    acceptAIEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptAIEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIEdit"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    revertAIEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevertAIEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIEdit"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

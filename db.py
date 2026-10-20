@@ -32,7 +32,7 @@ PROFILES = ("default", "eagle_cove")
 # Report templates a batch can render with; reports without a batch use "home".
 TEMPLATES = ("home", "vacant_land")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
-JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary")
+JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary", "ai_edit")
 BATCH_JOB_TYPES = ("sync_batch_source", "batch_summary")
 
 # Q1(b), #108: features of a source layer (an ArcGIS layer with the Eagle Cove HA schema, see
@@ -988,7 +988,8 @@ _REPORTS_QUERY = (
     "a.override_count AS override_count, a.version_count AS version_count, "
     "a.created_at AS created_at, a.updated_at AS updated_at, "
     "CASE WHEN a.status = 'failed' THEN (SELECT error FROM jobs j WHERE j.report_id = a.id "
-    "AND j.status = 'failed' ORDER BY j.id DESC LIMIT 1) END AS last_error "
+    "AND j.type = 'regenerate_report' AND j.status = 'failed' ORDER BY j.id DESC LIMIT 1) "
+    "END AS last_error "
     f"FROM base a {_OVERRIDE_JOINS}"
     ") "
 )
@@ -1378,7 +1379,8 @@ def claim_next_job(db_path, worker_id, now=None):
             "heartbeat_at = ?, started_at = COALESCE(started_at, ?) WHERE id = ?",
             (worker_id, now, now, job["id"]),
         )
-        if job["report_id"] is not None:
+        # Only a regeneration changes the report's status; an AI job leaves it ready.
+        if job["type"] == "regenerate_report":
             _set_report_status(conn, job["report_id"], job["batch_id"], "generating", job["id"],
                                actor=WORKER_ACTOR)
         return _fetch_job(conn, job["id"])
@@ -1398,7 +1400,8 @@ def heartbeat_job(db_path, job_id, worker_id, progress=None):
 
 
 def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_storage,
-                          notes, actor=None, stage_cover=None, map_settings=None):
+                          notes, actor=None, stage_cover=None, map_settings=None,
+                          queue_ai_edit=False):
     """Publish a regenerated version in one transaction. Returns the new version number.
 
     `finalize_storage(version) -> storage_path` runs under the write lock (it moves the staged
@@ -1408,6 +1411,8 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
     finalize_storage, when the report's cover is an upload: it copies that image into the
     staged files so the version keeps its own cover (#114).
     `map_settings` is what the version's map drew (see _insert_version).
+    `queue_ai_edit` queues an ai_edit job when this is the report's first version (#170); later
+    versions run the edit only on request.
     """
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
@@ -1454,6 +1459,8 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
             "finished_at = ?, heartbeat_at = ? WHERE id = ?",
             (json.dumps(progress), _now(), _now(), job_id),
         )
+        if queue_ai_edit and version == 1:
+            _insert_ai_edit_job(conn, report_id, job["batch_id"], False, actor)
         return version
 
 
@@ -1478,7 +1485,7 @@ def _requeue_or_fail(conn, job, error, retry_at, actor=None):
         details = {"job_id": job["id"], "attempt": job["attempts"], "error": error}
     _audit(conn, action, "job", job["id"], report_id=job["report_id"],
            batch_id=job["batch_id"], details=details, actor=actor)
-    if job["report_id"] is not None:
+    if job["type"] == "regenerate_report":
         _set_report_status(conn, job["report_id"], job["batch_id"], new_report_status,
                            job["id"], actor)
     return "queued" if retry else "failed"
@@ -1903,7 +1910,8 @@ def get_batch_progress(db_path, batch_id):
                 "FROM reports r LEFT JOIN features f ON f.objectid = r.objectid "
                 "WHERE r.batch_id = ? AND r.status = 'failed' ORDER BY r.id", (batch_id,)):
             job = conn.execute(
-                "SELECT id, error, finished_at FROM jobs WHERE report_id = ? ORDER BY id DESC "
+                "SELECT id, error, finished_at FROM jobs WHERE report_id = ? "
+                "AND type = 'regenerate_report' ORDER BY id DESC "
                 "LIMIT 1", (r["id"],),
             ).fetchone()
             attrs = json.loads(r["attrs"]) if r["attrs"] else {}
@@ -2043,30 +2051,34 @@ def save_ai_result(db_path, report_id, function, result, input_hash, actor=None)
     The result is pending_review until accepted or rejected. Its flags are the output's
     `flags` (the edit function's; the summary has none).
     """
+    with _write_txn(db_path) as conn:
+        return _insert_ai_result(conn, report_id, function, result, input_hash, actor)
+
+
+def _insert_ai_result(conn, report_id, function, result, input_hash, actor):
     if function not in AI_FUNCTIONS:
         raise ValueError(f"unknown AI function {function!r}")
-    with _write_txn(db_path) as conn:
-        report = _get_report_row(conn, report_id)
-        result_id = conn.execute(
-            "INSERT INTO ai_results (report_id, function, prompt_version, model, input_hash, "
-            "output_json, user_message, input_tokens, output_tokens, cache_read_tokens, "
-            "cache_write_tokens, flags_json, created_by, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                report_id, function, result.prompt_version, result.model, input_hash,
-                json.dumps(result.output), result.user_message, result.input_tokens,
-                result.output_tokens, result.cache_read_tokens, result.cache_write_tokens,
-                json.dumps(result.output.get("flags") or []), actor, _now(),
-            ),
-        ).lastrowid
-        _audit(conn, "ai.run", "ai_result", result_id, report_id=report_id,
-               batch_id=report["batch_id"], actor=actor, details={
-                   "function": function, "prompt_version": result.prompt_version,
-                   "model": result.model, "input_hash": input_hash,
-                   "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
-                   "cache_read_tokens": result.cache_read_tokens,
-                   "cache_write_tokens": result.cache_write_tokens,
-               })
+    report = _get_report_row(conn, report_id)
+    result_id = conn.execute(
+        "INSERT INTO ai_results (report_id, function, prompt_version, model, input_hash, "
+        "output_json, user_message, input_tokens, output_tokens, cache_read_tokens, "
+        "cache_write_tokens, flags_json, created_by, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            report_id, function, result.prompt_version, result.model, input_hash,
+            json.dumps(result.output), result.user_message, result.input_tokens,
+            result.output_tokens, result.cache_read_tokens, result.cache_write_tokens,
+            json.dumps(result.output.get("flags") or []), actor, _now(),
+        ),
+    ).lastrowid
+    _audit(conn, "ai.run", "ai_result", result_id, report_id=report_id,
+           batch_id=report["batch_id"], actor=actor, details={
+               "function": function, "prompt_version": result.prompt_version,
+               "model": result.model, "input_hash": input_hash,
+               "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
+               "cache_read_tokens": result.cache_read_tokens,
+               "cache_write_tokens": result.cache_write_tokens,
+           })
     return result_id
 
 
@@ -2224,3 +2236,75 @@ def list_ai_fields(db_path, report_id, current_hashes=None):
         row["field"]: {**dict(row), "state": field_state(row, current_hashes.get(row["function"]))}
         for row in rows
     }
+
+
+# --- AI edit jobs (#170) ------------------------------------------------------------------------
+
+def _insert_ai_edit_job(conn, report_id, batch_id, force, actor):
+    """Queue an ai_edit job inside an open write transaction. ActiveJobError when the report
+    already has a queued or running job."""
+    try:
+        job_id = conn.execute(
+            "INSERT INTO jobs (type, report_id, batch_id, payload_json, status, created_at) "
+            "VALUES ('ai_edit', ?, ?, ?, 'queued', ?)",
+            (report_id, batch_id, json.dumps({"force": bool(force)}), _now()),
+        ).lastrowid
+    except sqlite3.IntegrityError:
+        active = conn.execute(
+            "SELECT * FROM jobs WHERE report_id = ? AND status IN ('queued','running')",
+            (report_id,),
+        ).fetchone()
+        raise ActiveJobError(f"Report {report_id} already has an active job ({active['id']}).",
+                             active)
+    _audit(conn, "job.enqueued", "job", job_id, report_id=report_id, batch_id=batch_id,
+           details={"job_id": job_id, "type": "ai_edit", "force": bool(force)}, actor=actor)
+    return _fetch_job(conn, job_id)
+
+
+def enqueue_ai_edit(db_path, report_id, force=False, actor=None):
+    """Queue an AI edit of the report's current version. Returns the job row.
+
+    Raises NotFoundError, ConflictError (archived, or no version yet) or ActiveJobError.
+    """
+    with _write_txn(db_path) as conn:
+        report = _get_report_row(conn, report_id)
+        if report["status"] == "archived":
+            raise ConflictError(f"Report {report_id} is archived.")
+        if conn.execute("SELECT 1 FROM report_versions WHERE report_id = ?",
+                        (report_id,)).fetchone() is None:
+            raise ConflictError(f"Report {report_id} has no version yet; generate it first.")
+        return _insert_ai_edit_job(conn, report_id, report["batch_id"], force, actor)
+
+
+def latest_ai_edit_job(db_path, report_id):
+    """The report's newest ai_edit job row, or None."""
+    conn = get_connection(db_path)
+    try:
+        return conn.execute(
+            "SELECT * FROM jobs WHERE report_id = ? AND type = 'ai_edit' ORDER BY id DESC LIMIT 1",
+            (report_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def complete_ai_job(db_path, job_id, worker_id, function, result, input_hash):
+    """Mark a leased AI job succeeded. `result` is the ai_client.AIResult to save (in the same
+    transaction), or the id of the current result that was kept without an API call.
+    Returns the job result: {result_id, skipped}."""
+    with _write_txn(db_path) as conn:
+        job = _leased_job(conn, job_id, worker_id)
+        if isinstance(result, int):
+            outcome = {"result_id": result, "skipped": True}
+        else:
+            result_id = _insert_ai_result(conn, job["report_id"], function, result, input_hash,
+                                          WORKER_ACTOR)
+            outcome = {"result_id": result_id, "skipped": False}
+        now = _now()
+        conn.execute(
+            "UPDATE jobs SET status = 'succeeded', progress_json = ?, error = NULL, "
+            "finished_at = ?, heartbeat_at = ? WHERE id = ?",
+            (json.dumps({"stage": "done", "completed": 1, "total": 1, "result": outcome}),
+             now, now, job_id),
+        )
+        return outcome
