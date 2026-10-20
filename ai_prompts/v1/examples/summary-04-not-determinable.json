@@ -1,0 +1,117 @@
+{
+  "_source": "Report PHASE2__DC_9802_N_SummitView_Dr.txt. Output is the published AI-owned text (template sentences removed).",
+  "input": {
+    "rating": {
+      "band": "Not Determinable",
+      "total": null,
+      "observed_vegetation_site_access_band": "Moderate",
+      "limitation": "Home was under remodel at the time of assessment, which limited evaluation of structural hardening and ember resistance."
+    },
+    "scores": {
+      "site_access": 2,
+      "structural": null,
+      "zone_1": 8,
+      "zone_2": 3,
+      "zone_3": 0
+    },
+    "slope": "10-20°",
+    "checklist": [
+      {
+        "section": "site_access",
+        "item": "Driveway access width is compromised by vegetation encroachment.",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Bark mulch or other combustible ground cover present",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "severity": "High",
+        "points": 3
+      },
+      {
+        "section": "zone_1",
+        "item": "Firewood storage present",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible material adjacent to natural gas service meter",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Shrubs or tall grass located beneath eaves or windows",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Significant ladder fuels present (shrubs beneath tree canopies)",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "severity": "Low",
+        "points": 1
+      }
+    ],
+    "items": [
+      {
+        "id": "M1",
+        "type": "marker",
+        "number": 1,
+        "finding": "Multiple conifers are growing very close to the eaves and exterior wall, placing combustible vegetation next to the structure. Additionally squirrels appear to be nesting or accessing the area near the siding, which may indicate openings or sheltered combustible areas that should be checked during remodel work.",
+        "recommendation": "Limb the conifers to provide ~6 ft of clearance from the ground and maintain adequate separation between branches and the structure. If adequate clearance cannot be maintained, consider removing the conifers. Inspect the adjacent siding and eave area for gaps, nesting material, or combustible debris, and seal any openings with appropriate fire and rodent resistant materials."
+      },
+      {
+        "id": "M2",
+        "type": "marker",
+        "number": 2,
+        "finding": "A shrub is growing within the gas meter area, placing combustible vegetation directly adjacent to utility infrastructure.",
+        "recommendation": "Remove vegetation from around the gas meter and maintain a clear, noncombustible area around the meter. Replace with gravel, rock, or other noncombustible ground cover and keep the area free of weeds and debris."
+      },
+      {
+        "id": "M3",
+        "type": "marker",
+        "number": 3,
+        "finding": "A large conifer is touching or growing immediately adjacent to the home, creating direct fuel contact with the structure and increasing ladder fuel potential.",
+        "recommendation": "Remove the conifer or prune it back to provide adequate clearance from the home. If long-term clearance cannot be maintained due to the tree’s size or location, removal is recommended."
+      },
+      {
+        "id": "M4",
+        "type": "marker",
+        "number": 4,
+        "finding": "A conifer is located in close proximity to the home and deck area, with branches extending near combustible structural components.",
+        "recommendation": "Limb the conifer to increase vertical clearance and trim branches back from the deck, roo ine, and exterior wall. Maintain separation over time, or consider removal if adequate clearance cannot be maintained."
+      }
+    ],
+    "notes": [
+      "Surrounding roads and nearby ski runs provide separation and defensible space around portions of the home.",
+      "Extended zone in generally good condition, with limited vegetation concerns farther from the structure."
+    ]
+  },
+  "output": {
+    "rating_band": "Not Determinable",
+    "overall_risk": {
+      "strengths": "The property benefits from surrounding roads and nearby ski runs, which provide separation and defensible space around portions of the home. The extended zone also appears to be in generally good condition, with limited vegetation concerns observed farther from the structure.",
+      "improvements": "Areas for improvement include clearing and maintaining the driveway corridor to support emergency access and reduce fuel continuity, removing combustible vegetation within the 0–5 foot immediate ignition zone, maintaining a noncombustible area around the gas meter, relocating firewood during summer months, and pruning or removing conifers located too close to the home."
+    },
+    "conclusion": "Because the home was under remodel at the time of assessment, the full overall ignition vulnerability rating is not determinable. However, the vegetation, defensible space, and site access conditions that were evaluated indicate moderate observed vegetation and site access ignition vulnerability. Completion of the recommendations outlined in this report will help reduce fuel continuity, improve emergency access, and strengthen defensible space around the home. Structural hardening and ember resistance conditions should be reviewed once remodel work is complete to confirm that vents, openings, roof areas, decks, and other exterior features are adequately protected."
+  }
+}

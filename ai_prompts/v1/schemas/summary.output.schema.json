@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "summary.output",
+  "title": "Summary: output",
+  "description": "Plain-text fields for the report template. No markdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rating_band", "overall_risk", "conclusion"],
+  "properties": {
+    "rating_band": { "enum": ["Low", "Moderate", "High", "Not Determinable"], "description": "Echo of the input band, as a consistency check." },
+    "overall_risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strengths", "improvements"],
+      "properties": {
+        "strengths": { "type": "string", "minLength": 1, "description": "Paragraph about what helps the property." },
+        "improvements": { "type": "string", "minLength": 1, "description": "Paragraph naming the main areas for improvement." }
+      }
+    },
+    "conclusion": { "type": "string", "minLength": 1, "description": "One paragraph. The template appends the standard disclaimer paragraph." }
+  }
+}

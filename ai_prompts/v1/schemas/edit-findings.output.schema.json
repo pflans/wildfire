@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edit-findings.output",
+  "title": "Edit findings: output",
+  "description": "Polished text only. Scores and checklist answers are deliberately absent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items", "notes", "flags"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "description": "One entry per input item, in input order, with id, type and number copied exactly.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "number", "finding", "recommendation"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["polygon", "marker"] },
+          "number": { "type": "integer", "minimum": 1 },
+          "finding": { "type": "string" },
+          "recommendation": { "type": "string" },
+          "notes": { "type": "string", "description": "Present only if the input item had notes." }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "description": "Polished report-level notes, same ids as input. Empty when none were provided.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "flags": {
+      "type": "array",
+      "description": "Possible mismatches between text and scores or checklist, for the assessor to review. Empty when none.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "issue"],
+        "properties": {
+          "id": { "type": "string", "description": "Item or note id the issue relates to." },
+          "issue": { "type": "string", "description": "One plain sentence." }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "_source": "Report PHASE1__DC_3416_W_Snowtop_Ct.txt. Output is the published AI-owned text (template sentences removed). The improvements paragraph is lightly adapted (the published report has no areas-for-improvement paragraph), built from the report's own 'no polygons or markers' row and conclusion.",
+  "input": {
+    "rating": {
+      "band": "Low",
+      "total": 3
+    },
+    "scores": {
+      "site_access": 1,
+      "structural": 0,
+      "zone_1": 1,
+      "zone_2": 1,
+      "zone_3": 0
+    },
+    "slope": "<10°",
+    "checklist": [
+      {
+        "section": "site_access",
+        "item": "Nearest re hydrant is not clearly visible.",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "severity": "Low",
+        "points": 1
+      }
+    ],
+    "items": [],
+    "notes": [
+      "Well maintained irrigated lawn.",
+      "Masonry patio.",
+      "Steel siding.",
+      "Gravel used in place of bark mulch."
+    ]
+  },
+  "output": {
+    "rating_band": "Low",
+    "overall_risk": {
+      "strengths": "The property is in good overall condition from a wildfire perspective, with significant defensible space provided by the well maintained irrigated lawn, masonry patio, steel siding, and use of gravel in place of bark mulch.",
+      "improvements": "No polygons or markers were identified at the time of assessment, and no significant areas for improvement were observed. Continued routine maintenance of vegetation, gutters, roof edges, and noncombustible areas around the home will help preserve these conditions."
+    },
+    "conclusion": "The residence evaluated in this assessment exhibits low wildfire ignition vulnerability based on observed site conditions, vegetation proximity, and structural features. The property is in good overall condition from a wildfire perspective, with significant defensible space supported by maintained irrigated lawn, masonry patio, steel siding, and gravel used in place of bark mulch. Implementation of the recommendations outlined in this report, along with continued routine maintenance of vegetation, gutters, roof edges, and noncombustible areas around the home, can help maintain the home’s low ignition vulnerability and further reduce the likelihood of structure ignition from wind driven embers, radiant heat, and direct flame contact."
+  }
+}

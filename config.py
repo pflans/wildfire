@@ -96,3 +96,11 @@ CONCERN_MARKERS_LAYER_URL = os.environ.get(
     "CONCERN_MARKERS_LAYER_URL",
     "https://services7.arcgis.com/ZAT56KjJmAM1sHEH/arcgis/rest/services/Hazards/FeatureServer/27",
 )
+
+# AI edit and summary functions (ai_client.py). The app runs with AI off when there is no
+# ANTHROPIC_API_KEY, or when AI_ENABLED is set to 0/false.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
+AI_ENABLED = bool(ANTHROPIC_API_KEY) and os.environ.get("AI_ENABLED", "1").lower() not in ("0", "false", "no", "off")
+AI_MODEL = os.environ.get("AI_MODEL", "claude-sonnet-5-5")
+AI_MAX_TOKENS = int(os.environ.get("AI_MAX_TOKENS", "16000"))
+AI_MAX_RETRIES = int(os.environ.get("AI_MAX_RETRIES", "4"))

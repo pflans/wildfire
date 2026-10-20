@@ -1,0 +1,149 @@
+{
+  "_source": "Report PHASE1__DC_3207_W_HomeRun_Ct.txt. Output is the published AI-owned text (template sentences removed).",
+  "input": {
+    "rating": {
+      "band": "Moderate",
+      "total": 29
+    },
+    "scores": {
+      "site_access": 2,
+      "structural": 3,
+      "zone_1": 5,
+      "zone_2": 9,
+      "zone_3": 10
+    },
+    "slope": "10-20°",
+    "checklist": [
+      {
+        "section": "site_access",
+        "item": "Driveway access width is compromised by vegetation encroachment.",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "structural",
+        "item": "Gutters contain combustible debris",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "structural",
+        "item": "Roof valleys contain leaf and needle litter",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "structural",
+        "item": "Leaves/needles against home, under stairs, or beneath deck",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Bark mulch or other combustible ground cover present",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_1",
+        "item": "Shrubs or tall grass located beneath eaves or windows",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "severity": "High",
+        "points": 3
+      },
+      {
+        "section": "zone_2",
+        "item": "Significant ladder fuels present (shrubs beneath tree canopies)",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "severity": "High",
+        "points": 3
+      },
+      {
+        "section": "zone_2",
+        "item": "Firewood storage 5 - 30 feet of home",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Heavy dead or woody material present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Continuous vegetation without openings present",
+        "severity": "High",
+        "points": 3
+      },
+      {
+        "section": "zone_3",
+        "item": "Heavy dead or woody material present",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_3",
+        "item": "Standing dead or visibly declining trees present",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_3",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "severity": "High",
+        "points": 3
+      }
+    ],
+    "items": [
+      {
+        "id": "P1",
+        "type": "polygon",
+        "number": 1,
+        "finding": "Dense mixed hardwood vegetation is present in this area, with standing dead trees and ladder fuels beneath the canopy. These conditions create horizontal and vertical fuel continuity and reduce the effectiveness of defensible space.",
+        "recommendation": "Remove standing dead trees and ladder fuels beneath the canopy. Selectively thin dense hardwood vegetation to create openings, improve spacing between vegetation groups, and reduce horizontal and vertical fuel continuity while maintaining a natural appearance."
+      },
+      {
+        "id": "M2",
+        "type": "marker",
+        "number": 2,
+        "finding": "Combustible material beneath the wood overhang. This places combustible material directly below a combustible structural element, increasing vulnerability to ember ignition and flame contact in this area.",
+        "recommendation": "Remove accumulated debris from beneath and around the structure, replace it with noncombustible material such as gravel, rock, or hardscape, and maintain this area clear of leaves, needles, wood debris, and other combustible material."
+      },
+      {
+        "id": "M3",
+        "type": "marker",
+        "number": 3,
+        "finding": "Dense vegetation, including conifers and aspen, is growing close to the structure with limited separation. Branches are overhanging the roof, and bark mulch is present beneath the vegetation, creating continuous combustible fuel near the home. Polygon 2",
+        "recommendation": "Remove ladder fuels, limb conifers as needed, and selectively thin vegetation to increase spacing from the structure and reduce fuel continuity. Maintain adequate clearance between vegetation and the home. Marker 2 Marker 3"
+      }
+    ],
+    "notes": [
+      "Maintained greenbelt in the backyard; vegetation beyond it becomes dense and continuous."
+    ]
+  },
+  "output": {
+    "rating_band": "Moderate",
+    "overall_risk": {
+      "strengths": "The property benefits from a maintained greenbelt in the backyard; however, vegetation beyond this area becomes dense and continuous.",
+      "improvements": "Several mature trees are growing close to the structure and over the roofline, and ladder fuels are present in the surrounding vegetation. Recommended improvements should focus on increasing vegetation spacing, removing ladder fuels, and reducing overhanging vegetation near the structure to improve defensible space and reduce ignition vulnerability."
+    },
+    "conclusion": "The residence evaluated in this assessment exhibits moderate wildfire ignition vulnerability based on observed site conditions, vegetation proximity, and structural features. While the maintained greenbelt provides a positive defensible space feature, dense vegetation, ladder fuels, and mature trees growing close to the structure create conditions that should be addressed to reduce wildfire exposure. Implementation of the recommendations outlined in this report, particularly those addressing vegetation spacing, ladder fuel removal, overhanging branches, and dense vegetation near the home, should be prioritized to reduce fuel continuity and improve the home’s overall wildfire resilience."
+  }
+}
