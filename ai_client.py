@@ -18,11 +18,14 @@ import config
 # Schema keywords the structured-output backend does not support. They are removed from the
 # schema sent to the API and still enforced by the local validation.
 UNSUPPORTED_KEYWORDS = {"minLength", "maxLength", "minimum", "maximum", "multipleOf"}
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
 class AIDisabledError(RuntimeError):
     """AI is switched off (no ANTHROPIC_API_KEY, or AI_ENABLED=0)."""
+
+
+class AIInputError(ValueError):
+    """The report payload does not match the function's input schema."""
 
 
 class AIResponseError(RuntimeError):
@@ -72,9 +75,24 @@ def request_schema(function: str, version: str | None = None) -> dict:
     return _strip_unsupported(schema)
 
 
+def _first_error(schema: dict, instance) -> str | None:
+    errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(instance), key=lambda e: list(e.path))
+    if not errors:
+        return None
+    where = "/".join(str(p) for p in errors[0].path) or "(root)"
+    return f"at {where}: {errors[0].message}"
+
+
+def check_input(payload: dict, function: str, version: str | None = None) -> None:
+    """Reject a payload the prompt cannot ground its output on."""
+    error = _first_error(ai_prompts.load_schema(function, "input", version), payload)
+    if error:
+        raise AIInputError(f"payload fails the input schema {error}")
+
+
 def parse_output(response, function: str, version: str | None = None) -> dict:
     """The JSON output of a response, validated against the full output schema."""
-    if response.stop_reason in ("refusal", "max_tokens"):
+    if response.stop_reason != "end_turn":
         raise AIResponseError(f"response stopped with {response.stop_reason!r}")
     text = next((b.text for b in response.content if b.type == "text"), None)
     if text is None:
@@ -83,11 +101,9 @@ def parse_output(response, function: str, version: str | None = None) -> dict:
         output = json.loads(text)
     except json.JSONDecodeError as e:
         raise AIResponseError(f"response is not JSON: {e}") from e
-    schema = ai_prompts.load_schema(function, "output", version)
-    errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(output), key=lambda e: list(e.path))
-    if errors:
-        where = "/".join(str(p) for p in errors[0].path) or "(root)"
-        raise AIResponseError(f"response fails the output schema at {where}: {errors[0].message}")
+    error = _first_error(ai_prompts.load_schema(function, "output", version), output)
+    if error:
+        raise AIResponseError(f"response fails the output schema {error}")
     return output
 
 
@@ -95,19 +111,17 @@ def run(function: str, payload: dict, *, version: str | None = None,
         client: anthropic.Anthropic | None = None, model: str | None = None) -> AIResult:
     """Send one report to an AI function and return its validated output with provenance."""
     version = version or ai_prompts.latest_version()
+    check_input(payload, function, version)
     system = ai_prompts.load_prompt(function, version)
     schema = request_schema(function, version)
     user_message = json.dumps(payload, indent=2, ensure_ascii=False)
     client = client or make_client()
-    response = client.beta.messages.create(
+    response = client.messages.create(
         model=model or config.AI_MODEL,
         max_tokens=config.AI_MAX_TOKENS,
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": user_message}],
         output_config={"format": {"type": "json_schema", "schema": schema}},
-        # On a safety decline, the API re-runs the request on a fallback model.
-        betas=[FALLBACK_BETA],
-        fallbacks="default",
     )
     output = parse_output(response, function, version)
     usage = response.usage

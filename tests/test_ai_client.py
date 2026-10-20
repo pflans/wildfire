@@ -26,7 +26,7 @@ class FakeClient:
     def __init__(self, response):
         self.response = response
         self.calls = []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
+        self.messages = SimpleNamespace(create=self._create)
 
     def _create(self, **kwargs):
         self.calls.append(kwargs)
@@ -107,11 +107,18 @@ def test_non_json_output_raises():
         ai_client.run("summary", SUMMARY["input"], client=FakeClient(_response("Here is the summary")))
 
 
-@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
+@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens", "pause_turn", None])
 def test_refused_or_truncated_response_raises(stop_reason):
     client = FakeClient(_response(SUMMARY["output"], stop_reason=stop_reason))
-    with pytest.raises(ai_client.AIResponseError, match=stop_reason):
+    with pytest.raises(ai_client.AIResponseError, match=repr(stop_reason)):
         ai_client.run("summary", SUMMARY["input"], client=client)
+
+
+def test_payload_not_matching_input_schema_raises():
+    client = FakeClient(_response(SUMMARY["output"]))
+    with pytest.raises(ai_client.AIInputError, match="input schema"):
+        ai_client.run("summary", {"garbage": 1}, client=client)
+    assert client.calls == []
 
 
 def test_disabled_without_key(monkeypatch):
@@ -156,9 +163,7 @@ def test_real_sdk_retries_overloaded_and_sends_request(monkeypatch):
 
     assert len(requests) == 2
     assert requests[-1].url.path == "/v1/messages"
-    assert ai_client.FALLBACK_BETA in requests[-1].headers["anthropic-beta"]
     body = json.loads(requests[-1].content)
-    assert body["fallbacks"] == "default"
     assert body["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert "$schema" not in body["output_config"]["format"]["schema"]
     assert result.output == SUMMARY["output"]
