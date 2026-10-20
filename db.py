@@ -2012,3 +2012,215 @@ def list_batch_export_rows(db_path, batch_id):
             "storage_path": r["storage_path"], "attrs": json.loads(raw) if raw else {},
         })
     return dict(batch), result
+
+
+# --- AI results and provenance (#169) ---------------------------------------------------------
+
+AI_FUNCTIONS = ("edit-findings", "summary")
+# updated_by of a field the AI wrote last (the accepting user is on the audit event).
+AI_ACTOR = "system:ai"
+# Provenance states of an AI-writable report field.
+FIELD_STATES = ("ai", "ai-edited-by-human", "stale", "human")
+
+
+def _ai_result_view(row):
+    result = dict(row)
+    result["output"] = json.loads(result.pop("output_json"))
+    result["flags"] = json.loads(result.pop("flags_json"))
+    return result
+
+
+def _fetch_ai_result(conn, result_id):
+    row = conn.execute("SELECT * FROM ai_results WHERE id = ?", (result_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"no AI result with id {result_id}")
+    return row
+
+
+def save_ai_result(db_path, report_id, function, result, input_hash, actor=None):
+    """Store an ai_client.AIResult as soon as it completes; returns the new result id.
+
+    The result is pending_review until accepted or rejected. Its flags are the output's
+    `flags` (the edit function's; the summary has none).
+    """
+    if function not in AI_FUNCTIONS:
+        raise ValueError(f"unknown AI function {function!r}")
+    with _write_txn(db_path) as conn:
+        report = _get_report_row(conn, report_id)
+        result_id = conn.execute(
+            "INSERT INTO ai_results (report_id, function, prompt_version, model, input_hash, "
+            "output_json, user_message, input_tokens, output_tokens, cache_read_tokens, "
+            "cache_write_tokens, flags_json, created_by, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                report_id, function, result.prompt_version, result.model, input_hash,
+                json.dumps(result.output), result.user_message, result.input_tokens,
+                result.output_tokens, result.cache_read_tokens, result.cache_write_tokens,
+                json.dumps(result.output.get("flags") or []), actor, _now(),
+            ),
+        ).lastrowid
+        _audit(conn, "ai.run", "ai_result", result_id, report_id=report_id,
+               batch_id=report["batch_id"], actor=actor, details={
+                   "function": function, "prompt_version": result.prompt_version,
+                   "model": result.model, "input_hash": input_hash,
+                   "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
+                   "cache_read_tokens": result.cache_read_tokens,
+                   "cache_write_tokens": result.cache_write_tokens,
+               })
+    return result_id
+
+
+def get_ai_result(db_path, result_id):
+    """The result as a dict with `output` and `flags` decoded. Raises NotFoundError."""
+    conn = get_connection(db_path)
+    try:
+        return _ai_result_view(_fetch_ai_result(conn, result_id))
+    finally:
+        conn.close()
+
+
+def latest_ai_result(db_path, report_id, function, prompt_version, model):
+    """The newest result for the key (report_id, function, prompt_version, model), or None."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT * FROM ai_results WHERE report_id = ? AND function = ? "
+            "AND prompt_version = ? AND model = ? ORDER BY id DESC LIMIT 1",
+            (report_id, function, prompt_version, model),
+        ).fetchone()
+    finally:
+        conn.close()
+    return _ai_result_view(row) if row else None
+
+
+def is_current(db_path, report_id, function, prompt_version, model, input_hash):
+    """True when a result exists for the key and was generated from input_hash."""
+    latest = latest_ai_result(db_path, report_id, function, prompt_version, model)
+    return latest is not None and latest["input_hash"] == input_hash
+
+
+def needs_ai_run(db_path, report_id, function, prompt_version, model, input_hash, force=False):
+    """Whether to call the API: always with force, else only without a current result."""
+    return force or not is_current(db_path, report_id, function, prompt_version, model,
+                                   input_hash)
+
+
+def accept_ai_result(db_path, result_id, fields, actor=None):
+    """Accept a result and write the AI text of `fields` to the report.
+
+    fields: {field: (original_text, ai_text)}, field names such as "item:<id>:finding",
+    "note:<id>" or "summary:conclusion"; original_text is None for text the assessor never
+    wrote. A field already written by an earlier result is replaced. Fields left out keep
+    their current text, so edits can be accepted one at a time.
+    """
+    with _write_txn(db_path) as conn:
+        result = _fetch_ai_result(conn, result_id)
+        if result["status"] == "rejected":
+            raise ConflictError(f"AI result {result_id} was rejected.")
+        report = _get_report_row(conn, result["report_id"])
+        now = _now()
+        for field, (original, ai_text) in sorted(fields.items()):
+            conn.execute(
+                """
+                INSERT INTO ai_fields (report_id, field, result_id, original_text, ai_text,
+                                       text, updated_by, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(report_id, field) DO UPDATE SET
+                    result_id = excluded.result_id, original_text = excluded.original_text,
+                    ai_text = excluded.ai_text, text = excluded.text,
+                    updated_by = excluded.updated_by, updated_at = excluded.updated_at
+                """,
+                (report["id"], field, result_id, original, ai_text, ai_text, AI_ACTOR, now),
+            )
+        conn.execute("UPDATE ai_results SET status = 'accepted' WHERE id = ?", (result_id,))
+        _audit(conn, "ai.accepted", "ai_result", result_id, report_id=report["id"],
+               batch_id=report["batch_id"], actor=actor,
+               details={"function": result["function"], "fields": sorted(fields)})
+
+
+def reject_ai_result(db_path, result_id, actor=None):
+    """Reject a pending result; the report keeps its current text."""
+    with _write_txn(db_path) as conn:
+        result = _fetch_ai_result(conn, result_id)
+        if result["status"] != "pending_review":
+            raise ConflictError(f"AI result {result_id} is {result['status']}.")
+        report = _get_report_row(conn, result["report_id"])
+        conn.execute("UPDATE ai_results SET status = 'rejected' WHERE id = ?", (result_id,))
+        _audit(conn, "ai.rejected", "ai_result", result_id, report_id=report["id"],
+               batch_id=report["batch_id"], actor=actor,
+               details={"function": result["function"]})
+
+
+def _fetch_ai_field(conn, report_id, field):
+    row = conn.execute(
+        "SELECT * FROM ai_fields WHERE report_id = ? AND field = ?", (report_id, field)
+    ).fetchone()
+    if row is None:
+        raise NotFoundError(f"report {report_id} has no AI field {field!r}")
+    return row
+
+
+def _set_ai_field_text(conn, report_id, row, text, action, actor):
+    report = _get_report_row(conn, report_id)
+    conn.execute(
+        "UPDATE ai_fields SET text = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+        (text, actor, _now(), row["id"]),
+    )
+    _audit(conn, action, "ai_field", row["id"], report_id=report_id,
+           batch_id=report["batch_id"], actor=actor,
+           details={"field": row["field"], "before": row["text"], "after": text})
+
+
+def edit_ai_field(db_path, report_id, field, text, actor=None):
+    """A person changes an AI field's text, which makes it ai-edited-by-human."""
+    with _write_txn(db_path) as conn:
+        row = _fetch_ai_field(conn, report_id, field)
+        if text != row["text"]:
+            _set_ai_field_text(conn, report_id, row, text, "ai.field_edited", actor)
+
+
+def revert_ai_field(db_path, report_id, field, actor=None):
+    """Put the assessor's original text back, which makes the field human again."""
+    with _write_txn(db_path) as conn:
+        row = _fetch_ai_field(conn, report_id, field)
+        if row["original_text"] is None:
+            raise ConflictError(f"AI field {field!r} has no original text to revert to.")
+        _set_ai_field_text(conn, report_id, row, row["original_text"], "ai.reverted", actor)
+
+
+def field_state(field, current_hash=None):
+    """The provenance state of an ai_fields row joined with its result's input_hash.
+
+    human: no AI text (field is None) or the original text was put back. stale: the AI
+    result was generated from inputs other than current_hash; it is only displayed and never
+    triggers an API call. ai-edited-by-human: a person changed the AI text. ai: unchanged.
+    """
+    if field is None:
+        return "human"
+    if field["text"] != field["ai_text"] and field["text"] == field["original_text"]:
+        return "human"
+    if current_hash is not None and field["input_hash"] != current_hash:
+        return "stale"
+    return "ai" if field["text"] == field["ai_text"] else "ai-edited-by-human"
+
+
+def list_ai_fields(db_path, report_id, current_hashes=None):
+    """The report's AI fields by name, each with its function and provenance `state`.
+
+    current_hashes: {function: input hash of the report's current input}; a function left
+    out is never stale. Fields the AI never wrote are absent (their state is human).
+    """
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT f.*, r.function AS function, r.input_hash AS input_hash FROM ai_fields f "
+            "JOIN ai_results r ON r.id = f.result_id WHERE f.report_id = ? ORDER BY f.field",
+            (report_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    current_hashes = current_hashes or {}
+    return {
+        row["field"]: {**dict(row), "state": field_state(row, current_hashes.get(row["function"]))}
+        for row in rows
+    }
