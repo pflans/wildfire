@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edit-findings.input",
+  "title": "Edit findings: input",
+  "description": "Assessor-entered content for one report, plus scores as read-only context.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scores",
+    "items"
+  ],
+  "properties": {
+    "scores": {
+      "type": "object",
+      "description": "Read-only context. Never echoed back and never modified.",
+      "additionalProperties": false,
+      "required": [
+        "site_access",
+        "structural",
+        "zone_1",
+        "zone_2",
+        "zone_3"
+      ],
+      "properties": {
+        "site_access": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "structural": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "null when the structure could not be evaluated"
+        },
+        "zone_1": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "zone_2": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "zone_3": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "band": {
+          "enum": [
+            "Low",
+            "Moderate",
+            "High",
+            "Not Determinable",
+            null
+          ]
+        }
+      }
+    },
+    "slope": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Assessor's slope bucket, for example '<10°', '10-20°', '20-30°', '>30°'. Context only; its points are already inside the site_access score."
+    },
+    "checklist": {
+      "type": "array",
+      "description": "Optional read-only context: the assessor's checklist answers (typically only those marked present).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "section",
+          "item",
+          "present",
+          "points"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "site_access",
+              "structural",
+              "zone_1",
+              "zone_2",
+              "zone_3"
+            ]
+          },
+          "item": {
+            "type": "string"
+          },
+          "present": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "Low",
+              "Moderate",
+              "High",
+              null
+            ]
+          },
+          "points": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "description": "Polygon and marker findings, in report order. May be empty when no polygons or markers were identified.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "number",
+          "finding",
+          "recommendation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable app identifier, echoed back unchanged."
+          },
+          "type": {
+            "enum": [
+              "polygon",
+              "marker"
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "finding": {
+            "type": "string",
+            "description": "Assessor's text; may be empty."
+          },
+          "recommendation": {
+            "type": "string",
+            "description": "Assessor's text; may be empty."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional assessor note attached to this item."
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "description": "Optional report-level assessor notes.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

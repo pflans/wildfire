@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "summary.input",
+  "title": "Summary: input",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rating",
+    "scores",
+    "items"
+  ],
+  "properties": {
+    "rating": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "band"
+      ],
+      "properties": {
+        "band": {
+          "enum": [
+            "Low",
+            "Moderate",
+            "High",
+            "Not Determinable"
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "null when band is Not Determinable"
+        },
+        "observed_vegetation_site_access_band": {
+          "enum": [
+            "Low",
+            "Moderate",
+            "High",
+            null
+          ],
+          "description": "Only used when band is Not Determinable."
+        },
+        "limitation": {
+          "type": "string",
+          "description": "Why the rating could not be determined, for example 'home under remodel'. Required when band is Not Determinable."
+        }
+      }
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "site_access",
+        "structural",
+        "zone_1",
+        "zone_2",
+        "zone_3"
+      ],
+      "properties": {
+        "site_access": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "structural": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "zone_1": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "zone_2": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "zone_3": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "slope": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Assessor's slope bucket, for example '<10°', '10-20°', '20-30°', '>30°'. Context only; its points are already inside the site_access score."
+    },
+    "checklist": {
+      "type": "array",
+      "description": "Checklist answers that were marked present, with severity and points.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "section",
+          "item",
+          "points"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "site_access",
+              "structural",
+              "zone_1",
+              "zone_2",
+              "zone_3"
+            ]
+          },
+          "item": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "Low",
+              "Moderate",
+              "High",
+              null
+            ]
+          },
+          "points": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "description": "Polygon and marker findings, ideally the polished versions from the edit step. May be empty.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "number",
+          "finding",
+          "recommendation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "polygon",
+              "marker"
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "finding": {
+            "type": "string"
+          },
+          "recommendation": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "description": "Polished assessor notes. This is the only source for positive observations such as siding material, ski run, or maintained landscaping.",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "_source": "Report PHASE1__DC_10230_N_SummitView_Dr.txt. Output is the published AI-owned text (template sentences removed).",
+  "input": {
+    "rating": {
+      "band": "Moderate",
+      "total": 16
+    },
+    "scores": {
+      "site_access": 1,
+      "structural": 1,
+      "zone_1": 6,
+      "zone_2": 5,
+      "zone_3": 3
+    },
+    "slope": "10-20°",
+    "checklist": [
+      {
+        "section": "structural",
+        "item": "Vents lack 1/8\" inch metal screening",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Bark mulch or other combustible ground cover present",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_1",
+        "item": "Shrubs or tall grass located beneath eaves or windows",
+        "severity": "High",
+        "points": 3
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Significant ladder fuels present (shrubs beneath tree canopies)",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Standing dead or visibly declining trees present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Heavy dead or woody material present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Continuous vegetation without openings present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Standing dead or visibly declining trees present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "severity": "Low",
+        "points": 1
+      }
+    ],
+    "items": [
+      {
+        "id": "P1",
+        "type": "polygon",
+        "number": 1,
+        "finding": "A dense mix of hardwood vegetation is present in this area. Ladder fuels and limited spacing beneath the canopy create continuous vegetation both horizontally and vertically, increasing fuel continuity and reducing the effectiveness of defensible space.",
+        "recommendation": "Selectively thin the mixed hardwood vegetation to create openings and improve spacing between vegetation groups. Remove ladder fuels beneath the canopy, reduce dense understory growth, and maintain a more open, natural looking arrangement to limit horizontal and vertical fuel continuity."
+      },
+      {
+        "id": "M2",
+        "type": "marker",
+        "number": 2,
+        "finding": "Two conifers are located within 5 feet of the structure, placing combustible vegetation in close proximity to the home and increasing potential exposure to ember ignition and flame contact.",
+        "recommendation": "Trim conifer limbs to provide adequate clearance from the structure, and maintain at least 5 feet of separation from the home. If adequate clearance cannot be maintained, consider removing one or both conifers."
+      },
+      {
+        "id": "M3",
+        "type": "marker",
+        "number": 3,
+        "finding": "A heavily leaning aspen is present near the home, creating a potential structural hazard and increasing combustible vegetation near the defensible space area.",
+        "recommendation": "Remove the heavily leaning aspen to reduce potential hazard and improve defensible space conditions near the home."
+      }
+    ],
+    "notes": [
+      "Rock siding throughout.",
+      "Good defensible space in the backyard, supported by the adjacent ski run."
+    ]
+  },
+  "output": {
+    "rating_band": "Moderate",
+    "overall_risk": {
+      "strengths": "The property benefits from rock siding throughout and good defensible space in the backyard, supported by the adjacent ski run.",
+      "improvements": "Several items were identified that increase ignition vulnerability, including a structural ember resistance concern, dense hardwood vegetation, and trees located in close proximity to the home. Addressing these conditions would reduce ember intrusion potential, improve defensible space conditions, reduce fuel continuity, and further strengthen the home’s wildfire resilience."
+    },
+    "conclusion": "The residence evaluated in this assessment exhibits moderate wildfire ignition vulnerability based on observed site conditions, vegetation proximity, and structural features. The property benefits from rock siding throughout and good defensible space in the backyard, supported by the adjacent ski run; however, several vegetation and structural conditions still require mitigation. Implementation of the recommendations outlined in this report, particularly those addressing structural ember resistance, dense vegetation, and trees in close proximity to the home, can help reduce ignition potential, improve defensible space conditions, and further strengthen the home’s wildfire resilience."
+  }
+}

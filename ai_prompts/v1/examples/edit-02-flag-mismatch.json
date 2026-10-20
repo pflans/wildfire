@@ -1,0 +1,149 @@
+{
+  "_source": "Constructed example. Checklist and scores are from DC 9806 N SummitView Dr (Phase 2). M1 output is the published wording; M2 is invented to show the flag behavior. The text is polished, the fact is kept, and the mismatch is flagged.",
+  "input": {
+    "scores": {
+      "site_access": 2,
+      "structural": 3,
+      "zone_1": 6,
+      "zone_2": 6,
+      "zone_3": 1,
+      "total": 18,
+      "band": "Moderate"
+    },
+    "slope": "10-20°",
+    "checklist": [
+      {
+        "section": "site_access",
+        "item": "Driveway access width is compromised by vegetation encroachment.",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "structural",
+        "item": "Vents lack 1/8\" inch metal screening",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "structural",
+        "item": "Leaves/needles against home, under stairs, or beneath deck",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "structural",
+        "item": "Unsealed openings or gaps are present at the foundation or siding",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Bark mulch or other combustible ground cover present",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "present": true,
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible material adjacent to natural gas service meter",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Shrubs or tall grass located beneath eaves or windows",
+        "present": true,
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "present": true,
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_2",
+        "item": "Significant ladder fuels present (shrubs beneath tree canopies)",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "present": true,
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_2",
+        "item": "Standing dead or visibly declining trees present",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Continuous vegetation without openings present",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      }
+    ],
+    "items": [
+      {
+        "id": "M1",
+        "type": "marker",
+        "number": 1,
+        "finding": "Shrubs are growing near the gas meter and under the deck, so theres combustible vegetation next to the utility stuff and the deck.",
+        "recommendation": "Get rid of the shrubs by the gas meter and under the deck. Keep a clear noncombustible area around the meter and keep the area under the deck clean of weeds, leaves, needles and other debris."
+      },
+      {
+        "id": "M2",
+        "type": "marker",
+        "number": 2,
+        "finding": "Firewood is stacked right against the west wall of the house which could catch from embers and carry fire to the siding.",
+        "recommendation": "Move the firewood at least 30 feet from the house during summer."
+      }
+    ]
+  },
+  "output": {
+    "items": [
+      {
+        "id": "M1",
+        "type": "marker",
+        "number": 1,
+        "finding": "Shrubs are growing near the gas meter and beneath the deck area, placing combustible vegetation near utility infrastructure and structural components.",
+        "recommendation": "Remove shrubs and combustible vegetation from around the gas meter and beneath the deck area. Maintain a clear, noncombustible buffer around the gas meter and keep the area beneath the deck free of vegetation, weeds, leaves, needles, and other combustible debris."
+      },
+      {
+        "id": "M2",
+        "type": "marker",
+        "number": 2,
+        "finding": "Firewood is stored directly against the west wall of the home, placing combustible material adjacent to the structure and increasing exposure to ember ignition.",
+        "recommendation": "Relocate the firewood at least 30 feet from the home during summer months."
+      }
+    ],
+    "notes": [],
+    "flags": [
+      {
+        "id": "M2",
+        "issue": "The finding describes firewood stored against the home, but no firewood storage item is marked present in the Zone 1 checklist."
+      }
+    ]
+  }
+}

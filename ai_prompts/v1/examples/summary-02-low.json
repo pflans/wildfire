@@ -1,0 +1,108 @@
+{
+  "_source": "Report PHASE3__DC_2847_W_DeerPointe_Dr.txt. Output is the published AI-owned text (template sentences removed).",
+  "input": {
+    "rating": {
+      "band": "Low",
+      "total": 12
+    },
+    "scores": {
+      "site_access": 1,
+      "structural": 1,
+      "zone_1": 3,
+      "zone_2": 5,
+      "zone_3": 2
+    },
+    "slope": "10-20°",
+    "checklist": [
+      {
+        "section": "structural",
+        "item": "Leaves/needles against home, under stairs, or beneath deck",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Bark mulch or other combustible ground cover present",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Shrubs or tall grass located beneath eaves or windows",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_2",
+        "item": "Significant ladder fuels present (shrubs beneath tree canopies)",
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_3",
+        "item": "Continuous vegetation without openings present",
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "severity": "Low",
+        "points": 1
+      }
+    ],
+    "items": [
+      {
+        "id": "P1",
+        "type": "polygon",
+        "number": 1,
+        "finding": "Dense Gambel oak and brush are located within 100 feet of the home, increasing fuel continuity and compromising defensible space.",
+        "recommendation": "Selectively thin the Gambel oak and brush to create openings, improve spacing, and reduce fuel continuity."
+      },
+      {
+        "id": "P2",
+        "type": "polygon",
+        "number": 2,
+        "finding": "A second area of dense Gambel oak and brush is located within 100 feet of the home, increasing fuel continuity.",
+        "recommendation": "Selectively thin the Gambel oak and brush to create openings, improve spacing, and reduce fuel continuity."
+      },
+      {
+        "id": "M3",
+        "type": "marker",
+        "number": 3,
+        "finding": "A large conifer near the home has branches extending to the ground, increasing vertical fuel continuity.",
+        "recommendation": "Limb the conifer to provide approximately 6 feet of clearance from the ground, remove vegetation beneath the tree, and replace with gravel, rock, or another noncombustible material."
+      }
+    ],
+    "notes": [
+      "Rock siding.",
+      "Ski run opening surrounds much of the home."
+    ]
+  },
+  "output": {
+    "rating_band": "Low",
+    "overall_risk": {
+      "strengths": "The property benefits from rock siding and the ski run opening surrounding much of the home.",
+      "improvements": "Areas for improvement include dense Gambel oak and brush within 100 feet of the home, low conifer branches, combustible vegetation and bark mulch within the 0–5 foot zone, and accumulated leaves and needles near the structure."
+    },
+    "conclusion": "The residence evaluated in this assessment exhibits low wildfire ignition vulnerability based on observed site conditions, vegetation proximity, and structural features. While several positive attributes are present, such as rock siding and the surrounding ski run opening, dense Gambel oak and brush, low conifer branches, combustible landscaping near the structure, and accumulated leaves and needles should be addressed. Implementation of the recommendations outlined in this report, particularly those addressing vegetation thinning, conifer limbing, maintenance of the 0–5 foot noncombustible zone, and combustible debris removal, can help maintain the property’s low wildfire ignition vulnerability."
+  }
+}
