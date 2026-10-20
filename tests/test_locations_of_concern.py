@@ -59,6 +59,7 @@ def test_numbers_polygons_before_markers_in_objectid_order(tmp_path):
 
     assert notes == []
     assert [loc["label"] for loc in locations] == ["Polygon 1", "Marker 2", "Marker 3"]
+    assert [loc["id"] for loc in locations] == ["polygon-8", "marker-2", "marker-5"]
     assert locations[0]["findings"] == "Fuel type: Conifer. Standing dead"
     assert locations[0]["recommendations"] is None
     assert locations[1]["findings"] == "Woodpile"
