@@ -302,6 +302,6 @@ def test_inverted_item_adds_points_when_it_flips_to_zero():
 
 def test_every_item_knows_its_section_score():
     for profile, specs in report_fields.ITEM_FIELDS.items():
-        groups = {label: total for label, _h, total, _n in report_fields._ITEM_SOURCES[profile][0]}
+        groups = {label: total for label, _h, total, _n in report_fields.ITEM_SOURCES[profile][0]}
         for spec in specs.values():
             assert spec.component == groups[spec.group]

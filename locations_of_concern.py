@@ -74,6 +74,12 @@ def _download_photos(token, layer_url, object_id, number, image_dir, arcgis_clie
     return filenames
 
 
+def location_id(location):
+    """A location's stable id. Versions saved before ids were added get one derived from the
+    kind and the map number, e.g. "polygon-n1"."""
+    return location.get("id") or f"{location['kind']}-n{location['number']}"
+
+
 def remove_old_photos(image_dir):
     for path in glob.glob(os.path.join(image_dir, f"{PHOTO_FILENAME_PREFIX}*.jpg")):
         os.remove(path)
@@ -85,7 +91,8 @@ def fetch_locations_of_concern(
     markers_layer_url=config.CONCERN_MARKERS_LAYER_URL,
     arcgis_client=arcgis_client,
 ):
-    """Return (locations, notes). Each location is a dict with kind ("polygon"/"marker"),
+    """Return (locations, notes). Each location is a dict with id (stable across
+    regenerations, e.g. "marker-12" from the OBJECTID), kind ("polygon"/"marker"),
     number, label (e.g. "Polygon 1"), findings, recommendations, photos (filenames saved
     into image_dir) and geometry (GeoJSON). Only features that intersect the parcel are
     included. A photo download failure is reported in notes rather than raised, so one
@@ -113,6 +120,7 @@ def fetch_locations_of_concern(
             except Exception as exc:
                 notes.append(f"{label} photos failed: {exc}")
             locations.append({
+                "id": f"{kind}-{properties['OBJECTID']}",
                 "kind": kind,
                 "number": number,
                 "label": label,

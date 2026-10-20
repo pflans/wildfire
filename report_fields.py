@@ -123,7 +123,7 @@ FIELDS = {
 
 # Each profile's assessment items, the per-item scores the PDF shows under each section:
 # (groups, labels, severity-scale fields, inverted fields), as report_render.PROFILES uses them.
-_ITEM_SOURCES = {
+ITEM_SOURCES = {
     "default": (
         report_builder.ASSESSMENT_GROUPS, ATTRIBUTE_LABELS,
         report_builder.SEVERITY_SCALE_FIELDS, frozenset(),
@@ -139,7 +139,7 @@ _INVERTED_LABELS = {"st_roof_intact": "Roof coverings intact"}
 
 
 def _item_specs(profile):
-    groups, labels, severity_fields, inverted_fields = _ITEM_SOURCES[profile]
+    groups, labels, severity_fields, inverted_fields = ITEM_SOURCES[profile]
     specs = {}
     for group, _header, component, names in groups:
         for name in names:
@@ -152,7 +152,7 @@ def _item_specs(profile):
     return specs
 
 
-ITEM_FIELDS = {profile: _item_specs(profile) for profile in _ITEM_SOURCES}
+ITEM_FIELDS = {profile: _item_specs(profile) for profile in ITEM_SOURCES}
 
 # Every profile's items by name, for apply(): a report's overrides only hold its own items.
 _ANY_ITEM = {name: spec for specs in ITEM_FIELDS.values() for name, spec in specs.items()}
