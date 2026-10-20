@@ -256,7 +256,8 @@ def regenerate_report(job, ctx):
 def ai_edit_report(job, ctx):
     """Handler for 'ai_edit' jobs: polish the current version's findings and notes and save
     the result for review. Without force, a result for the same input is kept (no API call).
-    A response that fails its checks fails the job and saves nothing."""
+    A response that fails its checks (schema, items and notes sent, blank fields, numbers)
+    fails the job and saves nothing."""
     force = bool(json.loads(job["payload_json"] or "{}").get("force"))
     ctx.progress("input", 0, 2)
     payload = ai_edit.current_input(ctx.db_path, job["report_id"])
@@ -272,6 +273,7 @@ def ai_edit_report(job, ctx):
     try:
         result = ai_client.run(ai_edit.FUNCTION, payload, version=version)
         ai_edit.check_round_trip(payload, result.output)
+        ai_edit.check_facts(payload, result.output)
     except (ai_client.AIDisabledError, ai_client.AIInputError, ai_client.AIResponseError) as exc:
         raise GenerationError(str(exc)) from exc
     except anthropic.APIConnectionError as exc:

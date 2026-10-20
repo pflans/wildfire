@@ -5,6 +5,7 @@ import json
 import pytest
 
 import ai_client
+import ai_edit
 import config
 import db
 import generation
@@ -108,13 +109,15 @@ def test_run_saves_a_result_for_review(client, path, root, rid, ai):
     lambda out: out["items"].append(dict(out["items"][0], id="p-9")),
     lambda out: out["items"].reverse(),
     lambda out: out["notes"].pop(),
-], ids=["changed", "missing", "extra", "reordered", "missing-note"])
+    lambda out: out["items"][1].update(recommendation="Move it at least 10 feet away."),
+    lambda out: out["items"][0].update(recommendation="Create a fuel break."),
+], ids=["changed", "missing", "extra", "reordered", "missing-note", "number", "blank"])
 def test_round_trip_mismatch_fails_the_job_and_saves_nothing(client, path, root, rid, ai,
                                                             mutate):
     ai["mutate"] = mutate
     job = run_edit(client, path, root, rid)
 
-    assert job["status"] == "failed" and "differ" in job["error"]
+    assert job["status"] == "failed" and "response" in job["error"]
     assert sql(path, "SELECT COUNT(*) FROM ai_results")[0][0] == 0
     assert client.get(EDIT.format(rid)).get_json()["result"] is None
 
@@ -211,6 +214,17 @@ def test_first_generation_queues_nothing_without_ai(path, root, monkeypatch):
 
     jobs = sql(path, "SELECT type FROM jobs WHERE report_id = ?", (report_id,))
     assert [j["type"] for j in jobs] == ["regenerate_report"]
+
+
+def test_check_facts_keeps_numbers_in_other_words():
+    payload = {"items": [{"id": "m-1", "type": "marker", "number": 1,
+                          "finding": "2 dead trees w/in 30ft", "recommendation": ""}],
+               "notes": [{"id": "comments", "text": "about 1,000 sq ft of brush"}]}
+    output = {"items": [{"id": "m-1", "type": "marker", "number": 1,
+                         "finding": "Two dead trees within 30 feet; 2 in total.",
+                         "recommendation": ""}],
+              "notes": [{"id": "comments", "text": "About 1000 square feet of brush."}]}
+    ai_edit.check_facts(payload, output)
 
 
 def test_render_falls_back_when_the_assessor_text_changed():

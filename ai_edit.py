@@ -7,6 +7,7 @@ Field names follow db.accept_ai_result: "item:<id>:finding", "item:<id>:recommen
 "note:<id>".
 """
 import json
+import re
 
 import ai_client
 import ai_inputs
@@ -14,6 +15,8 @@ import db
 import report_render
 
 FUNCTION = "edit-findings"
+# Numbers in a text, e.g. 30, 2.5 or 1,000 (thousands separators dropped).
+_NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 
 
 def current_input(db_path, report_id):
@@ -36,6 +39,28 @@ def check_round_trip(payload, output):
             "response items differ from the items sent (id, type, number and order must match)")
     if [n["id"] for n in output["notes"]] != [n["id"] for n in payload["notes"]]:
         raise ai_client.AIResponseError("response notes differ from the notes sent")
+
+
+def _numbers(text):
+    return {n.replace(",", "") for n in _NUMBER.findall(text or "")}
+
+
+def check_facts(payload, output):
+    """Reject an output that writes text into a blank field or changes the numbers (counts,
+    distances) of a text. Call after check_round_trip."""
+    pairs = [
+        (f"item {before['id']} {key}", before[key], after[key])
+        for before, after in zip(payload["items"], output["items"])
+        for key in report_render.AI_ITEM_KEYS
+    ] + [
+        (f"note {before['id']}", before["text"], after["text"])
+        for before, after in zip(payload["notes"], output["notes"])
+    ]
+    for where, original, polished in pairs:
+        if not original.strip() and polished.strip():
+            raise ai_client.AIResponseError(f"response adds text to the blank {where}")
+        if _numbers(original) != _numbers(polished):
+            raise ai_client.AIResponseError(f"response changes the numbers in {where}")
 
 
 def result_fields(result):
