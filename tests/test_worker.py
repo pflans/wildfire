@@ -226,11 +226,12 @@ def test_unknown_job_type_fails_permanently(path, root, rid):
     sql(path, "INSERT INTO jobs (type, report_id, status, created_at) VALUES "
               "('mystery', ?, 'queued', '2026-01-01T00:00:00+00:00')", (rid,))
     jid = sql(path, "SELECT id FROM jobs")[0][0]
+    before = report_status(path, rid)
     assert run(path, root) == jid
     j = db.get_job(path, jid)
     assert j["status"] == "failed" and j["attempts"] == 1
     assert "unknown job type" in j["error"] and "mystery" in j["error"]
-    assert report_status(path, rid) == "failed"
+    assert report_status(path, rid) == before  # only a regeneration changes the status
 
 
 def test_lease_lost_mid_job_writes_nothing(path, root, rid, fakes, monkeypatch):

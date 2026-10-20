@@ -1,0 +1,88 @@
+"""The AI edit of a report's findings and notes (#170): the job handler's input and checks,
+and the review of a result (original vs polished text per field).
+
+The edit polishes text only. Scores, severities and Y/N values go to the AI as read-only
+context and are never read back from its output; accepting a result writes text fields only.
+Field names follow db.accept_ai_result: "item:<id>:finding", "item:<id>:recommendation" and
+"note:<id>".
+"""
+import json
+
+import ai_client
+import ai_inputs
+import db
+import report_render
+
+FUNCTION = "edit-findings"
+
+
+def current_input(db_path, report_id):
+    """The edit payload of the report's current version, as the report shows it."""
+    summary = db.get_report_summary(db_path, report_id)
+    if summary is None:
+        raise db.NotFoundError(f"no report with id {report_id}")
+    if summary["current_version"] is None:
+        raise db.ConflictError(f"Report {report_id} has no version yet; generate it first.")
+    row = db.get_version(db_path, report_id, summary["current_version"])
+    _summary, attrs, report, _lat = report_render.version_values(db_path, report_id, row)
+    return ai_inputs.build_edit_input(attrs, report, db.get_effective_profile(db_path, report_id))
+
+
+def check_round_trip(payload, output):
+    """Reject an output whose items or notes are not the ones sent, in the same order."""
+    key = lambda item: (item["id"], item["type"], item["number"])
+    if [key(i) for i in output["items"]] != [key(i) for i in payload["items"]]:
+        raise ai_client.AIResponseError(
+            "response items differ from the items sent (id, type, number and order must match)")
+    if [n["id"] for n in output["notes"]] != [n["id"] for n in payload["notes"]]:
+        raise ai_client.AIResponseError("response notes differ from the notes sent")
+
+
+def result_fields(result):
+    """{field: (original, polished)} of an edit result, the originals from its stored user
+    message (the exact payload sent)."""
+    sent = json.loads(result["user_message"])
+    output = result["output"]
+    fields = {}
+    for before, after in zip(sent["items"], output["items"]):
+        for key in report_render.AI_ITEM_KEYS:
+            fields[f"item:{before['id']}:{key}"] = (before[key], after[key])
+    for before, after in zip(sent["notes"], output["notes"]):
+        fields[f"note:{before['id']}"] = (before["text"], after["text"])
+    return fields
+
+
+def _field_view(name, original, polished, rows, result_id):
+    row = rows.get(name)
+    return {
+        "field": name,
+        "original": original,
+        "polished": polished,
+        "text": row["text"] if row else original,
+        "state": row["state"] if row else "human",
+        "accepted": row is not None and row["result_id"] == result_id,
+    }
+
+
+def review(result, rows, current_hash):
+    """The GET view of an edit result. rows: db.list_ai_fields of the report."""
+    sent = json.loads(result["user_message"])
+    fields = result_fields(result)
+    view = lambda name: _field_view(name, *fields[name], rows, result["id"])
+    return {
+        "result_id": result["id"],
+        "status": result["status"],
+        "prompt_version": result["prompt_version"],
+        "model": result["model"],
+        "created_at": result["created_at"],
+        "stale": result["input_hash"] != current_hash,
+        "flags": result["flags"],
+        "items": [
+            {
+                "id": item["id"], "type": item["type"], "number": item["number"],
+                **{key: view(f"item:{item['id']}:{key}") for key in report_render.AI_ITEM_KEYS},
+            }
+            for item in sent["items"]
+        ],
+        "notes": [{"id": note["id"], **view(f"note:{note['id']}")} for note in sent["notes"]],
+    }

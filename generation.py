@@ -9,6 +9,9 @@ the map, and the version records them (#133).
 sync_batch_source imports the batch's source layer, an Eagle Cove-schema layer, into the batch
 (features stored under negative objectids, see db.layer_objectid); batch_summary lives in
 summary_sheet.
+
+ai_edit runs the AI edit of a report's findings and notes (#170); it is queued on a report's
+first version and afterwards only on request.
 """
 import json
 import os
@@ -16,6 +19,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable
 
+import anthropic
+
+import ai_client
+import ai_edit
+import ai_inputs
+import ai_prompts
 import arcgis_client
 import arcgis_public
 import config
@@ -240,8 +249,40 @@ def regenerate_report(job, ctx):
         ),
         notes=notes, actor=ctx.actor,
         stage_cover=lambda upload: storage.stage_cover(ctx.storage_root, ctx.staging, upload),
-        map_settings=map_settings,
+        map_settings=map_settings, queue_ai_edit=config.AI_ENABLED,
     )
+
+
+def ai_edit_report(job, ctx):
+    """Handler for 'ai_edit' jobs: polish the current version's findings and notes and save
+    the result for review. Without force, a result for the same input is kept (no API call).
+    A response that fails its checks fails the job and saves nothing."""
+    force = bool(json.loads(job["payload_json"] or "{}").get("force"))
+    ctx.progress("input", 0, 2)
+    payload = ai_edit.current_input(ctx.db_path, job["report_id"])
+    input_hash = ai_inputs.input_hash(payload)
+    version = ai_prompts.latest_version()
+    latest = db.latest_ai_result(ctx.db_path, job["report_id"], ai_edit.FUNCTION, version,
+                                 config.AI_MODEL)
+    if not force and latest is not None and latest["input_hash"] == input_hash:
+        return db.complete_ai_job(ctx.db_path, job["id"], job["worker_id"], ai_edit.FUNCTION,
+                                  latest["id"], input_hash)
+
+    ctx.progress("edit", 1, 2)
+    try:
+        result = ai_client.run(ai_edit.FUNCTION, payload, version=version)
+        ai_edit.check_round_trip(payload, result.output)
+    except (ai_client.AIDisabledError, ai_client.AIInputError, ai_client.AIResponseError) as exc:
+        raise GenerationError(str(exc)) from exc
+    except anthropic.APIConnectionError as exc:
+        raise TransientError(str(exc)) from exc
+    except anthropic.APIStatusError as exc:
+        # The SDK has already retried 429, 5xx and overloaded; the worker retries them later.
+        if exc.status_code == 429 or exc.status_code >= 500:
+            raise TransientError(str(exc)) from exc
+        raise GenerationError(str(exc)) from exc
+    return db.complete_ai_job(ctx.db_path, job["id"], job["worker_id"], ai_edit.FUNCTION,
+                              result, input_hash)
 
 
 def sync_batch_source(job, ctx):
@@ -273,4 +314,5 @@ HANDLERS = {
     "regenerate_report": regenerate_report,
     "sync_batch_source": sync_batch_source,
     "batch_summary": summary_sheet.batch_summary,
+    "ai_edit": ai_edit_report,
 }

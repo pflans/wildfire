@@ -1937,6 +1937,193 @@
         "operationId": "listArcgisLayers",
         "description": "Every feature layer of the feature services in the ArcGIS org, marked compatible when it can be a batch source. Not paginated. Cached for 300 seconds."
       }
+    },
+    "/api/v1/reports/{report_id}/ai/edit": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunAIEdit"
+              }
+            }
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "runAIEdit",
+        "description": "Queue an AI edit of the current version's findings, recommendations and notes. Poll the job with getJob, then review with getAIEdit. A report's first generation queues one automatically; afterwards it runs only on request. Without force, a result made from the same input is kept and no tokens are spent."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ],
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIEdit"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "getAIEdit",
+        "description": "The latest AI edit: original and polished text, the text the report shows and the state of every field, the flags, and the latest job."
+      }
+    },
+    "/api/v1/reports/{report_id}/ai/edit/accept": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIEdit"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptAIEdit"
+              }
+            }
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "acceptAIEdit",
+        "description": "Show the result's polished text in the report, for all fields or the given ones. The original text is kept for revert. Flags never block acceptance."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/ai/edit/revert": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIEdit"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevertAIEdit"
+              }
+            }
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "revertAIEdit",
+        "description": "Put the assessor's original text back in the given fields."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
     }
   },
   "info": {
@@ -1971,6 +2158,10 @@
     {
       "name": "arcgis",
       "description": "Feature layers in the ArcGIS org, for importing into a batch"
+    },
+    {
+      "name": "ai",
+      "description": "AI edits of a report's findings, recommendations and notes. The AI polishes text only; scores, severities and Y/N values are never read from its output."
     }
   ],
   "openapi": "3.0.3",
@@ -3047,12 +3238,12 @@
             }
           },
           "skipped": {
-            "type": "array",
-            "description": "Features not imported, with reason and building_id (sync_batch_source)",
-            "items": {
-              "type": "object",
-              "additionalProperties": {}
-            }
+            "type": "boolean",
+            "description": "The latest result was made from the same input, so the AI was not called (ai_edit)"
+          },
+          "result_id": {
+            "type": "integer",
+            "description": "The AI result the job saved or kept (ai_edit)"
           },
           "duplicate_building_ids": {
             "type": "array",
@@ -3546,6 +3737,271 @@
         },
         "required": [
           "data"
+        ],
+        "additionalProperties": false
+      },
+      "RunAIEdit": {
+        "type": "object",
+        "properties": {
+          "force": {
+            "type": "boolean",
+            "default": false,
+            "description": "Call the AI even when the latest result was made from the same input"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AIFlag": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Item or note id"
+          },
+          "issue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "issue"
+        ],
+        "additionalProperties": false
+      },
+      "AIField": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string",
+            "description": "The assessor's text as sent"
+          },
+          "polished": {
+            "type": "string",
+            "description": "The AI's text"
+          },
+          "text": {
+            "type": "string",
+            "description": "What the report shows"
+          },
+          "state": {
+            "type": "string",
+            "description": "ai, ai-edited-by-human, stale or human"
+          },
+          "accepted": {
+            "type": "boolean",
+            "description": "The report shows this result's text for the field"
+          }
+        },
+        "required": [
+          "accepted",
+          "field",
+          "original",
+          "polished",
+          "state",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "AIEditItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "polygon or marker"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "finding": {
+            "$ref": "#/components/schemas/AIField"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/AIField"
+          }
+        },
+        "required": [
+          "finding",
+          "id",
+          "number",
+          "recommendation",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "AIEditNote": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string",
+            "description": "The assessor's text as sent"
+          },
+          "polished": {
+            "type": "string",
+            "description": "The AI's text"
+          },
+          "text": {
+            "type": "string",
+            "description": "What the report shows"
+          },
+          "state": {
+            "type": "string",
+            "description": "ai, ai-edited-by-human, stale or human"
+          },
+          "accepted": {
+            "type": "boolean",
+            "description": "The report shows this result's text for the field"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "field",
+          "id",
+          "original",
+          "polished",
+          "state",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "AIEditResult": {
+        "type": "object",
+        "properties": {
+          "result_id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "description": "pending_review, accepted or rejected"
+          },
+          "prompt_version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "The report's findings or notes changed since this result was made"
+          },
+          "flags": {
+            "type": "array",
+            "description": "Possible text/score mismatches to review; they never block acceptance",
+            "items": {
+              "$ref": "#/components/schemas/AIFlag"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AIEditItem"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AIEditNote"
+            }
+          }
+        },
+        "required": [
+          "created_at",
+          "flags",
+          "items",
+          "model",
+          "notes",
+          "prompt_version",
+          "result_id",
+          "stale",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "AIEdit": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "AI is configured"
+          },
+          "job": {
+            "description": "Latest ai_edit job",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "object",
+                "nullable": true
+              }
+            ]
+          },
+          "result": {
+            "description": "Latest result for the current prompt version and model",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIEditResult"
+              },
+              {
+                "type": "object",
+                "nullable": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "AcceptAIEdit": {
+        "type": "object",
+        "properties": {
+          "result_id": {
+            "type": "integer",
+            "description": "The reviewed result (result.result_id of getAIEdit)"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Fields to accept, e.g. item:<id>:finding or note:<id>; all when absent",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "result_id"
+        ],
+        "additionalProperties": false
+      },
+      "RevertAIEdit": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "fields"
         ],
         "additionalProperties": false
       }
