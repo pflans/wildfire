@@ -568,6 +568,9 @@ button.chip {
   top: calc(100% + var(--s1));
   left: 0;
   z-index: 10;
+  width: max-content;
+  max-width: 280px;
+  white-space: normal;
   font-weight: 400;
   color: var(--ink);
 }
