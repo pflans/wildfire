@@ -995,7 +995,7 @@ export interface components {
         };
         SkippedReport: {
             report_id: number;
-            /** @description current, not_found, archived, not_home, no_version or not_determinable */
+            /** @description current, not_found, archived, not_home, no_version, not_determinable or invalid_input */
             reason: string;
         };
         FailedReport: {
@@ -1007,7 +1007,7 @@ export interface components {
             processed: number;
             /** @description Reports not sent */
             skipped: number;
-            /** @description Requests that errored or whose response failed the checks */
+            /** @description Reports whose request errored, whose result is missing, or whose response failed the checks */
             failed: number;
             input_tokens: number;
             output_tokens: number;

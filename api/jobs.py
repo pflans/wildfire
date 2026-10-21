@@ -28,14 +28,15 @@ class FailedReportSchema(ma.Schema):
 class SkippedReportSchema(ma.Schema):
     report_id = ma.fields.Integer(required=True)
     reason = ma.fields.String(required=True, metadata={"description": (
-        "current, not_found, archived, not_home, no_version or not_determinable")})
+        "current, not_found, archived, not_home, no_version, not_determinable or invalid_input")})
 
 
 class RunReportSchema(ma.Schema):
     processed = ma.fields.Integer(required=True, metadata={"description": "Summaries stored"})
     skipped = ma.fields.Integer(required=True, metadata={"description": "Reports not sent"})
     failed = ma.fields.Integer(required=True, metadata={
-        "description": "Requests that errored or whose response failed the checks"})
+        "description": "Reports whose request errored, whose result is missing, or whose "
+                       "response failed the checks"})
     input_tokens = ma.fields.Integer(required=True)
     output_tokens = ma.fields.Integer(required=True)
     cache_read_tokens = ma.fields.Integer(required=True)

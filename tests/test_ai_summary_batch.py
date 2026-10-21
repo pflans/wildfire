@@ -63,10 +63,15 @@ class FakeBatches:
             rid = ai_batch.report_id(request["custom_id"])
             payload = json.loads(request["params"]["messages"][0]["content"])
             output = self.outputs.get(rid, summarize(payload))
+            if output == "missing":
+                continue
             if output == "errored":
                 result = SimpleNamespace(type="errored")
             else:
                 result = SimpleNamespace(type="succeeded", message=message(output))
+                if output == "truncated":
+                    result.message = message(summarize(payload))
+                    result.message.stop_reason = "max_tokens"
             yield SimpleNamespace(custom_id=request["custom_id"], result=result)
 
 
@@ -200,3 +205,32 @@ def test_errored_request_and_report_changed_while_running(client, path, root, ri
     assert [f["error"] for f in report["failures"]] == [
         "request errored", "the report changed while the batch ran"]
     assert report["input_tokens"] == 900
+
+
+def test_number_check_truncation_and_missing_results_fail(client, path, root, rids, fake):
+    add_version(path, root, 10, attrs=FIXTURE_ATTRS)
+    rid4 = rids[-1] + 1
+    resp = client.post(BATCH, json={"report_ids": [*rids, rid4], "force": True,
+                                    "confirmed": True})
+    job_id = resp.get_json()["id"]
+    numbers = summarize(ai_summary.current_input(path, rids[0]))
+    numbers["conclusion"] += " The score is 87."
+    fake.batches.outputs = {rids[0]: numbers, rids[1]: "truncated", rids[2]: "missing"}
+    run(path, root)
+    run(path, root)
+
+    report = job_result(path, job_id)["run_report"]
+    assert (report["processed"], report["failed"]) == (1, 3)
+    errors = {f["report_id"]: f["error"] for f in report["failures"]}
+    assert "87" in errors[rids[0]] and "max_tokens" in errors[rids[1]]
+    assert errors[rids[2]] == "no result returned"
+    assert db.max_ai_result_id(path) == 3
+
+
+def test_input_failing_the_schema_is_never_sent(client, path, root, rids, fake):
+    add_version(path, root, 9, attrs={**FIXTURE_ATTRS, "score_z3": -5})
+    body = client.post(ESTIMATE, json={"report_ids": [rids[2]]}).get_json()
+    assert body["report_count"] == 0
+    assert body["skipped"] == [{"report_id": rids[2], "reason": "invalid_input"}]
+    assert client.post(BATCH, json={"report_ids": [rids[2]],
+                                    "confirmed": True}).status_code == 409

@@ -38,6 +38,10 @@ def _skip_reason(db_path, rid):
     payload = ai_summary.current_input(db_path, rid)
     if payload["rating"]["band"] == "Not Determinable":
         return "not_determinable", None
+    try:
+        ai_client.check_input(payload, ai_summary.FUNCTION)
+    except ai_client.AIInputError:
+        return "invalid_input", None
     return None, payload
 
 

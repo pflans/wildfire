@@ -3385,7 +3385,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "current, not_found, archived, not_home, no_version or not_determinable"
+            "description": "current, not_found, archived, not_home, no_version, not_determinable or invalid_input"
           }
         },
         "required": [
@@ -3423,7 +3423,7 @@
           },
           "failed": {
             "type": "integer",
-            "description": "Requests that errored or whose response failed the checks"
+            "description": "Reports whose request errored, whose result is missing, or whose response failed the checks"
           },
           "input_tokens": {
             "type": "integer"

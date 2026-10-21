@@ -360,20 +360,26 @@ def ai_summary_batch(job, ctx):
         done = counts.succeeded + counts.errored + counts.canceled + counts.expired
         return _poll_later(job, ctx, payload, {"stage": "batch", "completed": done,
                                                "total": total})
-    usages, failures = [], []
+    usages, failures, processed = [], [], 0
     with _ai_errors():
         results = list(client.messages.batches.results(payload["message_batch_id"]))
+    returned = set()
     for i, item in enumerate(results):
         rid = ai_batch.report_id(item.custom_id)
+        returned.add(str(rid))
         if item.result.type == "succeeded":
             usages.append(item.result.message.usage)
         try:
             _store_batch_summary(ctx.db_path, payload, rid, item.result)
-        except (ai_client.AIResponseError, db.NotFoundError, db.ConflictError) as exc:
+            processed += 1
+        except (ai_client.AIInputError, ai_client.AIResponseError, db.NotFoundError,
+                db.ConflictError) as exc:
             failures.append({"report_id": rid, "error": str(exc)})
         ctx.progress("store", i + 1, total)
+    failures += [{"report_id": int(rid), "error": "no result returned"}
+                 for rid in payload["input_hashes"] if rid not in returned]
     return db.complete_batch_job(ctx.db_path, job["id"], job["worker_id"], {
-        "run_report": _run_report(payload, usages, failures)})
+        "run_report": _run_report(payload, usages, failures, processed)})
 
 
 def _store_batch_summary(db_path, state, rid, result):
@@ -387,12 +393,13 @@ def _store_batch_summary(db_path, state, rid, result):
     payload = ai_summary.current_input(db_path, rid)
     if ai_inputs.input_hash(payload) != input_hash:
         raise ai_client.AIResponseError("the report changed while the batch ran")
+    ai_client.check_input(payload, ai_summary.FUNCTION, version)
     stored = ai_client.result_from(result.message, ai_summary.FUNCTION, version, payload)
     ai_summary.check_output(payload, stored.output)
     db.store_ai_summary(db_path, rid, stored, input_hash, ai_summary.output_fields(stored.output))
 
 
-def _run_report(state, usages, failures):
+def _run_report(state, usages, failures, processed=0):
     """The end-of-run report of an ai_summary_batch job."""
     tokens = {
         "input_tokens": sum(u.input_tokens for u in usages),
@@ -402,7 +409,7 @@ def _run_report(state, usages, failures):
     }
     prompt = tokens["input_tokens"] + tokens["cache_read_tokens"] + tokens["cache_write_tokens"]
     return {
-        "processed": len(state["input_hashes"]) - len(failures),
+        "processed": processed,
         "skipped": len(state["skipped"]),
         "failed": len(failures),
         **tokens,
