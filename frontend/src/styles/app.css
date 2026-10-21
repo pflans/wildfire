@@ -584,3 +584,57 @@ button.chip {
 .field-row .lbl + .ai-badge {
   margin-left: var(--s2);
 }
+
+/* AI edit review panel in the editor (#172). */
+.ai-flags {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+}
+.ai-flags ul {
+  margin: var(--s2) 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-flags li + li {
+  margin-top: var(--s1);
+}
+.ai-flags .i {
+  margin-right: var(--s1);
+  color: var(--warn);
+  vertical-align: -2px;
+}
+.ai-target {
+  border-top: 1px solid var(--line-soft);
+  padding-top: var(--s3);
+}
+.ai-target h3 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+.ai-field + .ai-field {
+  margin-top: var(--s3);
+}
+.ai-field-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+}
+.ai-field-head .ai-badge {
+  margin-left: 0;
+}
+.ai-diff {
+  margin: var(--s1) 0 0;
+  white-space: pre-wrap;
+}
+.ai-diff del {
+  margin-right: 2px;
+  color: var(--ink-soft);
+  text-decoration-color: var(--bad);
+}
+.ai-diff ins {
+  background: var(--ok-bg);
+  text-decoration: none;
+}
