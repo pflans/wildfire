@@ -1,9 +1,11 @@
-"""AI edit of a report's findings and notes (#170): run, review, accept and revert."""
+"""AI edit of a report's findings and notes (#170): run, review, accept and revert. AI summary
+(#171): run, view, and the prompt that produced it."""
 import marshmallow as ma
 
 import ai_edit
 import ai_inputs
 import ai_prompts
+import ai_summary
 import config
 import db
 from api.blueprint import Blueprint
@@ -13,8 +15,9 @@ from api.jobs import JobSchema, job_body
 
 blp = Blueprint(
     "ai", __name__, url_prefix="/api/v1/reports",
-    description="AI edits of a report's findings, recommendations and notes. The AI polishes "
-                "text only; scores, severities and Y/N values are never read from its output.",
+    description="AI edits of a report's findings, recommendations and notes, and the AI summary "
+                "(Overall Risk and Conclusion text). The AI writes text only; scores, severities "
+                "and Y/N values are never read from its output.",
 )
 
 
@@ -78,6 +81,47 @@ class AIEditResultSchema(ma.Schema):
     notes = ma.fields.List(ma.fields.Nested(AIEditNoteSchema), required=True)
 
 
+class AISummaryFieldSchema(ma.Schema):
+    field = ma.fields.String(required=True, metadata={"description": "e.g. summary:conclusion"})
+    text = ma.fields.String(required=True, metadata={"description": "What the report shows"})
+    ai_text = ma.fields.String(required=True, metadata={"description": "The AI's text"})
+    state = ma.fields.String(required=True, metadata={
+        "description": "ai, ai-edited-by-human or stale"})
+
+
+class AISummaryResultSchema(ma.Schema):
+    result_id = ma.fields.Integer(required=True)
+    prompt_version = ma.fields.String(required=True)
+    model = ma.fields.String(required=True)
+    created_at = ma.fields.String(required=True)
+    rating_band = ma.fields.String(required=True)
+    stale = ma.fields.Boolean(required=True, metadata={
+        "description": "The report's scores, findings or notes changed since this summary was "
+                       "made; it is only regenerated on request"})
+    strengths = ma.fields.Nested(AISummaryFieldSchema, required=True)
+    improvements = ma.fields.Nested(AISummaryFieldSchema, required=True)
+    conclusion = ma.fields.Nested(AISummaryFieldSchema, required=True)
+
+
+class AISummarySchema(ma.Schema):
+    enabled = ma.fields.Boolean(required=True, metadata={"description": "AI is configured"})
+    job = ma.fields.Nested(JobSchema, allow_none=True, metadata={
+        "description": "Latest ai_summary job"})
+    result = ma.fields.Nested(AISummaryResultSchema, allow_none=True, metadata={
+        "description": "Latest summary for the current prompt version and model"})
+
+
+class AISummaryPromptSchema(ma.Schema):
+    result_id = ma.fields.Integer(required=True)
+    prompt_version = ma.fields.String(required=True)
+    model = ma.fields.String(required=True)
+    system_prompt = ma.fields.String(required=True, metadata={
+        "description": "The system prompt of that (frozen) prompt version"})
+    user_message = ma.fields.String(required=True, metadata={
+        "description": "The exact user message that was sent"})
+    payload = ma.fields.Dict(required=True, metadata={"description": "user_message, parsed"})
+
+
 class AIEditSchema(ma.Schema):
     enabled = ma.fields.Boolean(required=True, metadata={"description": "AI is configured"})
     job = ma.fields.Nested(JobSchema, allow_none=True, metadata={"description": "Latest ai_edit job"})
@@ -89,7 +133,7 @@ def _edit_view(report_id):
     path = database()
     if db.get_report_summary(path, report_id) is None:
         not_found("Report", report_id)
-    job = db.latest_ai_edit_job(path, report_id)
+    job = db.latest_ai_job(path, report_id, "ai_edit")
     body = {"enabled": config.AI_ENABLED, "job": job_body(job) if job else None, "result": None}
     result = db.latest_ai_result(path, report_id, ai_edit.FUNCTION, ai_prompts.latest_version(),
                                  config.AI_MODEL)
@@ -134,9 +178,13 @@ def _unknown(fields, known):
 def run_ai_edit(body, report_id):
     if not config.AI_ENABLED:
         abort(503, "AI is not configured (ANTHROPIC_API_KEY).")
+    return _enqueue(report_id, "ai_edit", body)
+
+
+def _enqueue(report_id, job_type, body):
     try:
-        job = db.enqueue_ai_edit(database(), report_id, force=(body or {}).get("force", False),
-                                 actor=request_actor())
+        job = db.enqueue_ai_job(database(), report_id, job_type,
+                                force=(body or {}).get("force", False), actor=request_actor())
     except db.NotFoundError:
         not_found("Report", report_id)
     except db.ActiveJobError as exc:
@@ -174,6 +222,9 @@ def accept_ai_edit(body, report_id):
                             actor=request_actor())
     except db.ConflictError as exc:
         abort(409, str(exc))
+    # The first accepted edit queues the report's first summary; later ones only make it stale.
+    if config.AI_ENABLED and db.get_report_summary(database(), report_id)["template"] == "home":
+        db.queue_first_ai_summary(database(), report_id, actor=request_actor())
     return _edit_view(report_id)
 
 
@@ -192,3 +243,68 @@ def revert_ai_edit(body, report_id):
     for name in body["fields"]:
         db.revert_ai_field(path, report_id, name, actor=request_actor())
     return _edit_view(report_id)
+
+
+def _latest_summary(path, report_id):
+    if db.get_report_summary(path, report_id) is None:
+        not_found("Report", report_id)
+    return db.latest_ai_result(path, report_id, ai_summary.FUNCTION, ai_prompts.latest_version(),
+                               config.AI_MODEL)
+
+
+@blp.route("/<int:report_id>/ai/summary", methods=["POST"])
+@blp.doc(operationId="runAISummary", description=(
+    "Queue a new AI summary from the current version's scores and the text the report shows "
+    "(accepted AI edits included). The summary is shown in the report as soon as the job "
+    "succeeds. The first accepted AI edit queues one automatically; afterwards it runs only "
+    "on request. Without force, a summary made from the same input is kept."))
+@blp.arguments(RunAIEditSchema, location="json", required=False)
+@blp.response(202, JobSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description=(
+    "The report is archived, has no version yet, is not a home report, or has an active job "
+    "(details.job_id)"))
+@blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="AI is not configured")
+def run_ai_summary(body, report_id):
+    if not config.AI_ENABLED:
+        abort(503, "AI is not configured (ANTHROPIC_API_KEY).")
+    summary = db.get_report_summary(database(), report_id)
+    if summary is None:
+        not_found("Report", report_id)
+    if summary["template"] != "home":
+        abort(409, "Only home reports have a summary.")
+    return _enqueue(report_id, "ai_summary", body)
+
+
+@blp.route("/<int:report_id>/ai/summary", methods=["GET"])
+@blp.doc(operationId="getAISummary", description=(
+    "The latest AI summary: the text the report shows, the AI's text and the state of each "
+    "field, whether it is stale, and the latest job. Reading it never calls the AI."))
+@blp.response(200, AISummarySchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def get_ai_summary(report_id):
+    path = database()
+    result = _latest_summary(path, report_id)
+    job = db.latest_ai_job(path, report_id, "ai_summary")
+    body = {"enabled": config.AI_ENABLED, "job": job_body(job) if job else None, "result": None}
+    if result is not None:
+        try:
+            current_hash = ai_inputs.input_hash(ai_summary.current_input(path, report_id))
+        except db.ConflictError:
+            current_hash = None
+        rows = db.list_ai_fields(path, report_id, {ai_summary.FUNCTION: current_hash})
+        body["result"] = ai_summary.review(result, rows, current_hash)
+    return body, 200, {"Cache-Control": "no-store"}
+
+
+@blp.route("/<int:report_id>/ai/summary/prompt", methods=["GET"])
+@blp.doc(operationId="getAISummaryPrompt", description=(
+    "What produced the latest summary: its prompt version, that version's system prompt and "
+    "the exact user payload, as stored with the result (not rebuilt from current data)."))
+@blp.response(200, AISummaryPromptSchema)
+@blp.alt_response(404, response="NOT_FOUND", description="No report, or no summary yet")
+def get_ai_summary_prompt(report_id):
+    result = _latest_summary(database(), report_id)
+    if result is None:
+        abort(404, f"Report {report_id} has no AI summary.")
+    return ai_summary.prompt(result)

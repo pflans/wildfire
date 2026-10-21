@@ -963,7 +963,10 @@
           <h2 class="page-header">Assessment Results</h2>
           <p class="label-heading">Overall Risk</p>
           <p class="body-text">The home appears to be at <strong>{{ risk_rate }} risk</strong> of ignition in the event of a wildfire with an <strong>overall ignition vulnerability rating of {{ total_score if total_score is not none else "—" }}.</strong></p>
-          <p class="body-text justified">The property benefits from a well-maintained roof and favorable conditions within the site access and extended zone areas. Areas for improvement are concentrated within the immediate and intermediate ignition zones: combustible bark mulch and landscaping vegetation within five feet of the structure, along with dense vegetation, tree crowns lacking adequate spacing, and standing dead or declining trees between five and thirty feet of the home.</p>
+          {% if ai_summary %}
+            <p class="body-text justified">{{ ai_summary.strengths }}</p>
+            <p class="body-text justified">{{ ai_summary.improvements }}</p>
+          {% endif %}
 
           <table class="score-table">
             <thead>
@@ -1130,6 +1133,9 @@
         <p class="label-heading">Conclusion</p>
         {% if risk_rate %}
           <p class="body-text justified">The residence evaluated in this assessment exhibits {{ risk_rate|lower }} wildfire ignition vulnerability based on observed site conditions, vegetation proximity, and structural features.</p>
+        {% endif %}
+        {% if ai_summary and ai_summary.conclusion %}
+          <p class="body-text justified">{{ ai_summary.conclusion }}</p>
         {% endif %}
         <p class="body-text justified">Wildfire risk cannot be fully eliminated in wildland-urban interface environments{% if header.city %} such as {{ header.city }}{% endif %}. However, proactive mitigation, regular maintenance, and attention to defensible space principles can significantly improve a structure&#8217;s ability to withstand wildfire exposure.</p>
         <p class="body-text justified">Continued monitoring and periodic reassessment of conditions around the home are recommended to ensure that defensible space and structural resilience are maintained over time.</p>

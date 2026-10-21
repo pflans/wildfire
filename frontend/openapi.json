@@ -2124,6 +2124,126 @@
           }
         }
       ]
+    },
+    "/api/v1/reports/{report_id}/ai/summary": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "503": {
+            "$ref": "#/components/responses/SERVICE_UNAVAILABLE"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunAIEdit"
+              }
+            }
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "runAISummary",
+        "description": "Queue a new AI summary from the current version's scores and the text the report shows (accepted AI edits included). The summary is shown in the report as soon as the job succeeds. The first accepted AI edit queues one automatically; afterwards it runs only on request. Without force, a summary made from the same input is kept."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ],
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "getAISummary",
+        "description": "The latest AI summary: the text the report shows, the AI's text and the state of each field, whether it is stale, and the latest job. Reading it never calls the AI."
+      }
+    },
+    "/api/v1/reports/{report_id}/ai/summary/prompt": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISummaryPrompt"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "getAISummaryPrompt",
+        "description": "What produced the latest summary: its prompt version, that version's system prompt and the exact user payload, as stored with the result (not rebuilt from current data)."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
     }
   },
   "info": {
@@ -2161,7 +2281,7 @@
     },
     {
       "name": "ai",
-      "description": "AI edits of a report's findings, recommendations and notes. The AI polishes text only; scores, severities and Y/N values are never read from its output."
+      "description": "AI edits of a report's findings, recommendations and notes, and the AI summary (Overall Risk and Conclusion text). The AI writes text only; scores, severities and Y/N values are never read from its output."
     }
   ],
   "openapi": "3.0.3",
@@ -2884,7 +3004,7 @@
         "properties": {
           "overrides": {
             "type": "object",
-            "description": "Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, plus the item scores of the report's profile (see the detail's fields)",
+            "description": "Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, summary_strengths, summary_improvements, summary_conclusion, plus the item scores of the report's profile (see the detail's fields). The summary_* fields edit the AI summary's text; null puts the AI text back",
             "additionalProperties": {
               "nullable": true
             }
@@ -3239,11 +3359,11 @@
           },
           "skipped": {
             "type": "boolean",
-            "description": "The latest result was made from the same input, so the AI was not called (ai_edit)"
+            "description": "The latest result was made from the same input, so the AI was not called (ai_edit, ai_summary)"
           },
           "result_id": {
             "type": "integer",
-            "description": "The AI result the job saved or kept (ai_edit)"
+            "description": "The AI result the job saved or kept (ai_edit, ai_summary)"
           },
           "duplicate_building_ids": {
             "type": "array",
@@ -4002,6 +4122,152 @@
         },
         "required": [
           "fields"
+        ],
+        "additionalProperties": false
+      },
+      "AISummaryField": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "e.g. summary:conclusion"
+          },
+          "text": {
+            "type": "string",
+            "description": "What the report shows"
+          },
+          "ai_text": {
+            "type": "string",
+            "description": "The AI's text"
+          },
+          "state": {
+            "type": "string",
+            "description": "ai, ai-edited-by-human or stale"
+          }
+        },
+        "required": [
+          "ai_text",
+          "field",
+          "state",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "AISummaryResult": {
+        "type": "object",
+        "properties": {
+          "result_id": {
+            "type": "integer"
+          },
+          "prompt_version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "rating_band": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "The report's scores, findings or notes changed since this summary was made; it is only regenerated on request"
+          },
+          "strengths": {
+            "$ref": "#/components/schemas/AISummaryField"
+          },
+          "improvements": {
+            "$ref": "#/components/schemas/AISummaryField"
+          },
+          "conclusion": {
+            "$ref": "#/components/schemas/AISummaryField"
+          }
+        },
+        "required": [
+          "conclusion",
+          "created_at",
+          "improvements",
+          "model",
+          "prompt_version",
+          "rating_band",
+          "result_id",
+          "stale",
+          "strengths"
+        ],
+        "additionalProperties": false
+      },
+      "AISummary": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "AI is configured"
+          },
+          "job": {
+            "description": "Latest ai_summary job",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "object",
+                "nullable": true
+              }
+            ]
+          },
+          "result": {
+            "description": "Latest summary for the current prompt version and model",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AISummaryResult"
+              },
+              {
+                "type": "object",
+                "nullable": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "AISummaryPrompt": {
+        "type": "object",
+        "properties": {
+          "result_id": {
+            "type": "integer"
+          },
+          "prompt_version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "system_prompt": {
+            "type": "string",
+            "description": "The system prompt of that (frozen) prompt version"
+          },
+          "user_message": {
+            "type": "string",
+            "description": "The exact user message that was sent"
+          },
+          "payload": {
+            "type": "object",
+            "description": "user_message, parsed",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "model",
+          "payload",
+          "prompt_version",
+          "result_id",
+          "system_prompt",
+          "user_message"
         ],
         "additionalProperties": false
       }

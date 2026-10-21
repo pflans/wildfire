@@ -127,7 +127,8 @@ def version_report_view(version_row):
     }
 
 
-def build_context(attrs, report, profile="default", lat=None, pdf_link=None, prepared_for=None):
+def build_context(attrs, report, profile="default", lat=None, pdf_link=None, prepared_for=None,
+                  ai_summary=None):
     """Template context for a standalone report page.
 
     attrs: the property's source attributes ({} or None renders the "no record" page).
@@ -135,6 +136,8 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None, pre
     pdf_link: href of a PDF shipped next to index.html; None leaves out the Download PDF
     button.
     prepared_for: the batch's Prepared for (vacant land cover), or None.
+    ai_summary: {strengths, improvements, conclusion} of the AI summary (home template), or
+    None to leave its paragraphs out.
     """
     settings = PROFILES[profile]
     header = None
@@ -182,6 +185,7 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None, pre
         "assessor_notes": assessor_notes,
         "lot": _lot_view(report),
         "prepared_for": prepared_for,
+        "ai_summary": ai_summary,
         # The template shows the scale bar only on the map, so it needs both.
         "map_scale": (
             mapping.scale_bar(lat) if lat is not None and report and report["map_image_url"]
@@ -196,6 +200,34 @@ def render_html(context, template="home"):
 
 # Location keys of the AI-editable item texts (ai_fields "item:<id>:<key>", #170).
 AI_ITEM_KEYS = {"finding": "findings", "recommendation": "recommendations"}
+# The AI summary texts (ai_fields "summary:<key>", #171).
+SUMMARY_KEYS = ("strengths", "improvements", "conclusion")
+
+
+CONCLUSION_OPENING = ("The residence evaluated in this assessment exhibits {band} wildfire "
+                      "ignition vulnerability based on observed site conditions, vegetation "
+                      "proximity, and structural features.")
+
+
+def conclusion_opening(band):
+    """The standard first sentence of the Conclusion for a rating band."""
+    return CONCLUSION_OPENING.format(band=band.lower())
+
+
+def summary_texts(ai_fields, result_band, risk_rate):
+    """{key: text} of the report's AI summary, or None when it has none or the rendered
+    version's risk_rate is not the rating band it was written for (an "Extreme" or "Medium"
+    report never shows a summary written for High or Moderate). The template writes the
+    Conclusion's opening sentence itself, so the AI's is dropped."""
+    band = str(risk_rate or "").strip().lower()
+    if not result_band or band != result_band.lower() \
+            or not all(f"summary:{k}" in ai_fields for k in SUMMARY_KEYS):
+        return None
+    texts = {key: ai_fields[f"summary:{key}"]["text"] for key in SUMMARY_KEYS}
+    opening = conclusion_opening(band)
+    if texts["conclusion"].startswith(opening):
+        texts["conclusion"] = texts["conclusion"][len(opening):].lstrip()
+    return texts
 
 
 def apply_ai_fields(ai_fields, attrs, report):
@@ -246,7 +278,7 @@ def version_values(db_path, report_id, row):
 
 
 def version_bundle(db_path, storage_root, report_id, version):
-    """The standalone bundle for one report version, with the accepted AI text. Raises
+    """The standalone bundle for one report version, with the accepted AI text and summary. Raises
     NotFound or NoFiles."""
     row = db.get_version(db_path, report_id, version)
     if row is None:
@@ -257,9 +289,14 @@ def version_bundle(db_path, storage_root, report_id, version):
             "the retired single-property page); regenerate the report to export it."
         )
     summary, attrs, report, lat = version_values(db_path, report_id, row)
-    attrs, report = apply_ai_fields(db.list_ai_fields(db_path, report_id), attrs, report)
+    ai_fields = db.list_ai_fields(db_path, report_id)
+    attrs, report = apply_ai_fields(ai_fields, attrs, report)
+    conclusion = ai_fields.get("summary:conclusion")
+    result_band = (db.get_ai_result(db_path, conclusion["result_id"])["output"]["rating_band"]
+                   if conclusion else None)
+    ai_summary = summary_texts(ai_fields, result_band, (attrs or {}).get("risk_rate"))
     context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat,
-                            prepared_for=summary["prepared_for"])
+                            prepared_for=summary["prepared_for"], ai_summary=ai_summary)
     return Bundle(html=render_html(context, summary["template"]),
                   files=version_files(storage_root, row))
 

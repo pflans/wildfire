@@ -28,6 +28,8 @@ EXPECTED_ORIGINS = {
     "lot_conditions": "report",
     "lot_recommendations": "report",
 }
+SUMMARY_ORIGINS = {"summary_strengths": "ai", "summary_improvements": "ai",
+                   "summary_conclusion": "ai"}
 LOT_FIELDS = ["property_owner", "lot_conditions", "lot_recommendations"]
 
 VALID = {
@@ -54,9 +56,11 @@ VALID = {
 
 
 def test_registry_has_exactly_the_documented_fields_and_origins():
-    assert {n: s.origin for n, s in report_fields.FIELDS.items()} == EXPECTED_ORIGINS
-    assert len(report_fields.FIELDS) == 19
-    assert list(report_fields.for_template("home")) == list(EXPECTED_ORIGINS)[:16]
+    assert {n: s.origin for n, s in report_fields.FIELDS.items()} == (
+        EXPECTED_ORIGINS | SUMMARY_ORIGINS)
+    assert len(report_fields.FIELDS) == 22
+    assert list(report_fields.for_template("home")) == [*list(EXPECTED_ORIGINS)[:16],
+                                                        *SUMMARY_ORIGINS]
     assert list(report_fields.for_template("vacant_land")) == list(EXPECTED_ORIGINS)
 
 

@@ -254,7 +254,9 @@ class UpdateReportSchema(ma.Schema):
         keys=ma.fields.String(), values=ma.fields.Raw(allow_none=True), required=True,
         metadata={"description": "Field name to new value; null clears that override. "
                                  f"Fields: {', '.join(report_fields.FIELDS)}, plus the item "
-                                 "scores of the report's profile (see the detail's fields)"},
+                                 "scores of the report's profile (see the detail's fields). "
+                                 "The summary_* fields edit the AI summary's text; null puts "
+                                 "the AI text back"},
     )
 
 
@@ -357,6 +359,7 @@ def _detail(report_id):
     feature = features[0] if features else None
     source_attrs = _source_attrs(feature, version_row)
     overrides = {r["field"]: r for r in db.list_overrides(path, report_id)}
+    ai_fields = db.list_ai_fields(path, report_id)
 
     effective_attrs = dict(source_attrs)
     # Section scores without their own override follow their edited item scores.
@@ -369,6 +372,12 @@ def _detail(report_id):
         row = overrides.get(name)
         override = json.loads(row["value_json"]) if row else None
         value = override if row else derived.get(name, source)
+        if spec.origin == "ai":
+            # The AI summary's text: source is what the AI wrote, override a person's edit.
+            ai = ai_fields.get(report_fields.SUMMARY_FIELDS[name])
+            source = ai["ai_text"] if ai else None
+            row = ai if ai and ai["text"] != ai["ai_text"] else None
+            override, value = (ai["text"] if row else None), (ai["text"] if ai else None)
         if row and spec.origin == "attributes":
             effective_attrs[name] = override
         fields[name] = {
@@ -480,10 +489,20 @@ def update_report(body, report_id):
                 else report_fields.validate(name, value, summary["profile"], summary["template"])
         except ma.ValidationError as exc:
             errors[name] = exc.messages
+    ai_changes = {name: changes.pop(name) for name in list(changes)
+                  if known[name].origin == "ai"}
+    ai_fields = db.list_ai_fields(database(), report_id) if ai_changes else {}
+    for name in ai_changes:
+        if report_fields.SUMMARY_FIELDS[name] not in ai_fields:
+            errors[name] = ["The report has no AI summary yet."]
     if errors:
         abort(422, details={"json": {"overrides": errors}})
     try:
         db.apply_overrides(database(), report_id, changes, actor=request_actor())
+        for name, value in ai_changes.items():
+            field = report_fields.SUMMARY_FIELDS[name]
+            text = ai_fields[field]["ai_text"] if value is None else value
+            db.edit_ai_field(database(), report_id, field, text, actor=request_actor())
     except db.NotFoundError:
         not_found("Report", report_id)
     except db.ConflictError as exc:
