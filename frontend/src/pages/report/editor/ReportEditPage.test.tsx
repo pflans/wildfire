@@ -147,6 +147,9 @@ function mockApi(report = makeReport(), patch?: (body: unknown) => Response | un
     if (path === `/api/v1/reports/${current.id}/regenerate`) {
       return jsonResponse({ id: 9, type: "regenerate_report", status: "queued" }, 202);
     }
+    if (path === `/api/v1/reports/${current.id}/ai/edit`) {
+      return jsonResponse({ enabled: false, job: null, result: null });
+    }
     if (path === `/api/v1/reports/${current.id}/ai/summary`)
       return jsonResponse(summaryOf(current));
     if (path === `/api/v1/reports/${current.id}/versions`) {
