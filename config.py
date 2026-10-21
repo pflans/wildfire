@@ -61,6 +61,10 @@ WORLD_IMAGERY_LAYER_URL = os.environ.get(
 )
 WILDWOODRISK_CLIENT_ID = os.environ.get("WILDWOODRISK_CLIENT_ID")
 WILDWOODRISK_CLIENT_SECRET = os.environ.get("WILDWOODRISK_CLIENT_SECRET")
+# An API key credential for the same org, used instead of the client id/secret when set. The
+# client credentials token of an ArcGIS Online org app only sees public content, so it cannot
+# list the org's layers or read private ones; an API key with item access can.
+WILDWOODRISK_API_KEY = os.environ.get("WILDWOODRISK_API_KEY")
 EAGLE_COVE_HA_LAYER_URL = os.environ.get(
     "EAGLE_COVE_HA_LAYER_URL",
     "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA2/FeatureServer/3",

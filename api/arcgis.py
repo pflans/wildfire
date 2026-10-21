@@ -40,9 +40,12 @@ class ArcgisLayerListSchema(ma.Schema):
 
 
 def org_token():
-    """A token for the WILDWOODRISK org credentials; abort 503 when there is none."""
+    """A token for the WILDWOODRISK org credentials (the API key when set); abort 503 when
+    there is none."""
+    if config.WILDWOODRISK_API_KEY:
+        return config.WILDWOODRISK_API_KEY
     if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
-        abort(503, "WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+        abort(503, "WILDWOODRISK_API_KEY or WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
     try:
         return arcgis_client.get_access_token(
             config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
