@@ -630,6 +630,7 @@ button.chip {
   white-space: pre-wrap;
 }
 .ai-diff del {
+  margin-right: 2px;
   color: var(--ink-soft);
   text-decoration-color: var(--bad);
 }
