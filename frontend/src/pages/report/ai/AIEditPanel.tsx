@@ -253,25 +253,23 @@ export function AIEditPanel({
             </div>
           </div>
         )}
-        <div role="status" aria-live="polite">
-          {job && activeJobId !== null && (
-            <div className="banner info">
-              <span className="i i-sync" aria-hidden="true"></span>
-              <div className="body">
-                <b>{job.status === "queued" ? "AI edit queued" : "AI edit running"}</b>. The edits
-                below are from the last run.
-              </div>
+        {job && activeJobId !== null && (
+          <div className="banner info" role="status">
+            <span className="i i-sync" aria-hidden="true"></span>
+            <div className="body">
+              <b>{job.status === "queued" ? "AI edit queued" : "AI edit running"}</b>. The edits
+              below are from the last run.
             </div>
-          )}
-          {job?.status === "failed" && (
-            <div className="banner bad">
-              <span className="i i-error" aria-hidden="true"></span>
-              <div className="body">
-                <b>The last AI edit failed.</b> {job.error}
-              </div>
+          </div>
+        )}
+        {job?.status === "failed" && (
+          <div className="banner bad">
+            <span className="i i-error" aria-hidden="true"></span>
+            <div className="body">
+              <b>The last AI edit failed.</b> {job.error}
             </div>
-          )}
-        </div>
+          </div>
+        )}
         {notice && (
           <div className="banner bad" role="alert">
             <span className="i i-error" aria-hidden="true"></span>
