@@ -4,7 +4,8 @@ Top level (no Flask import) so the renderer and the summary sheet can use it too
 source value comes from: a `report_versions` column ("version"), the ArcGIS attribute
 snapshot ("attributes"), nowhere ("annotation", internal notes with no source value), or
 the report's own text ("report": shown in the report, with a source value only when `default`
-builds one from the version). `templates` limits a field to reports with those batch templates.
+builds one from the version), or the AI summary ("ai": text the AI wrote, stored in ai_fields
+rather than as overrides, see SUMMARY_FIELDS). `templates` limits a field to reports with those batch templates.
 Override field names are the bare registry names; version columns and attribute names
 never collide.
 """
@@ -22,7 +23,7 @@ from report_builder import ATTRIBUTE_LABELS
 class FieldSpec:
     name: str
     label: str
-    origin: str  # "version" | "attributes" | "annotation" | "report"
+    origin: str  # "version" | "attributes" | "annotation" | "report" | "ai"
     field: ma.fields.Field  # validates the override value
     kind: str  # "number" | "integer" | "boolean" | "string" | "text"
     group: str | None = None  # an item score's assessment section, e.g. "Zone 1"
@@ -91,6 +92,13 @@ def _version_recommendations(version_row):
 
 
 _LOT = ("vacant_land",)
+_HOME = ("home",)
+# AI summary field -> its ai_fields name (#171). Only the home template shows the summary.
+SUMMARY_FIELDS = {
+    "summary_strengths": "summary:strengths",
+    "summary_improvements": "summary:improvements",
+    "summary_conclusion": "summary:conclusion",
+}
 
 
 FIELDS = {
@@ -117,6 +125,11 @@ FIELDS = {
               templates=_LOT),
         _spec("lot_recommendations", "Recommendations", "report", _text(), "text",
               templates=_LOT, default=_version_recommendations),
+        _spec("summary_strengths", "Overall risk: strengths", "ai", _short(10000), "text",
+              templates=_HOME),
+        _spec("summary_improvements", "Overall risk: areas for improvement", "ai", _short(10000),
+              "text", templates=_HOME),
+        _spec("summary_conclusion", "Conclusion", "ai", _short(10000), "text", templates=_HOME),
     )
 }
 

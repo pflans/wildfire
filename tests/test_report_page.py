@@ -259,7 +259,9 @@ def test_index_shows_risk_summary_above_field_assessment_data(page):
 
     text = page.html()
 
-    assert "combustible bark mulch and landscaping vegetation" in text
+    # Without an AI summary only the template's opening sentence shows (#171).
+    assert "combustible bark mulch and landscaping vegetation" not in text
+    assert "The home appears to be at" in text
     assert "Assessment Results" in text
     assert text.index("Assessment Results") < text.index("Findings and Scores")
 

@@ -614,6 +614,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/ai/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        /** @description The latest AI summary: the text the report shows, the AI's text and the state of each field, whether it is stale, and the latest job. Reading it never calls the AI. */
+        get: operations["getAISummary"];
+        put?: never;
+        /** @description Queue a new AI summary from the current version's scores and the text the report shows (accepted AI edits included). The summary is shown in the report as soon as the job succeeds. The first accepted AI edit queues one automatically; afterwards it runs only on request. Without force, a summary made from the same input is kept. */
+        post: operations["runAISummary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/ai/summary/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        /** @description What produced the latest summary: its prompt version, that version's system prompt and the exact user payload, as stored with the result (not rebuilt from current data). */
+        get: operations["getAISummaryPrompt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -832,7 +871,7 @@ export interface components {
             map: components["schemas"]["MapSettings"];
         };
         UpdateReport: {
-            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, plus the item scores of the report's profile (see the detail's fields) */
+            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, summary_strengths, summary_improvements, summary_conclusion, plus the item scores of the report's profile (see the detail's fields). The summary_* fields edit the AI summary's text; null puts the AI text back */
             overrides: {
                 [key: string]: unknown;
             };
@@ -947,9 +986,9 @@ export interface components {
             conflicts?: number[];
             /** @description Objectids of batch reports no longer in the layer (sync_batch_source) */
             missing?: number[];
-            /** @description The latest result was made from the same input, so the AI was not called (ai_edit) */
+            /** @description The latest result was made from the same input, so the AI was not called (ai_edit, ai_summary) */
             skipped?: boolean;
-            /** @description The AI result the job saved or kept (ai_edit) */
+            /** @description The AI result the job saved or kept (ai_edit, ai_summary) */
             result_id?: number;
             /** @description BuildingIDs that occur on more than one feature (sync_batch_source) */
             duplicate_building_ids?: string[];
@@ -1180,6 +1219,49 @@ export interface components {
         };
         RevertAIEdit: {
             fields: string[];
+        };
+        AISummaryField: {
+            /** @description e.g. summary:conclusion */
+            field: string;
+            /** @description What the report shows */
+            text: string;
+            /** @description The AI's text */
+            ai_text: string;
+            /** @description ai, ai-edited-by-human or stale */
+            state: string;
+        };
+        AISummaryResult: {
+            result_id: number;
+            prompt_version: string;
+            model: string;
+            created_at: string;
+            rating_band: string;
+            /** @description The report's scores, findings or notes changed since this summary was made; it is only regenerated on request */
+            stale: boolean;
+            strengths: components["schemas"]["AISummaryField"];
+            improvements: components["schemas"]["AISummaryField"];
+            conclusion: components["schemas"]["AISummaryField"];
+        };
+        AISummary: {
+            /** @description AI is configured */
+            enabled: boolean;
+            /** @description Latest ai_summary job */
+            job?: components["schemas"]["Job"] | (Record<string, never> | null);
+            /** @description Latest summary for the current prompt version and model */
+            result?: components["schemas"]["AISummaryResult"] | (Record<string, never> | null);
+        };
+        AISummaryPrompt: {
+            result_id: number;
+            prompt_version: string;
+            model: string;
+            /** @description The system prompt of that (frozen) prompt version */
+            system_prompt: string;
+            /** @description The exact user message that was sent */
+            user_message: string;
+            /** @description user_message, parsed */
+            payload: {
+                [key: string]: unknown;
+            };
         };
     };
     responses: {
@@ -2384,6 +2466,85 @@ export interface operations {
             };
             404: components["responses"]["NOT_FOUND"];
             422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAISummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISummary"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    runAISummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunAIEdit"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            503: components["responses"]["SERVICE_UNAVAILABLE"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAISummaryPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISummaryPrompt"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

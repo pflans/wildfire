@@ -32,7 +32,9 @@ PROFILES = ("default", "eagle_cove")
 # Report templates a batch can render with; reports without a batch use "home".
 TEMPLATES = ("home", "vacant_land")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
-JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary", "ai_edit")
+JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary", "ai_edit", "ai_summary")
+# AI job type -> the AI function it runs.
+AI_JOB_FUNCTIONS = {"ai_edit": "edit-findings", "ai_summary": "summary"}
 BATCH_JOB_TYPES = ("sync_batch_source", "batch_summary")
 
 # Q1(b), #108: features of a source layer (an ArcGIS layer with the Eagle Cove HA schema, see
@@ -1460,7 +1462,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
             (json.dumps(progress), _now(), _now(), job_id),
         )
         if queue_ai_edit and version == 1:
-            _insert_ai_edit_job(conn, report_id, job["batch_id"], False, actor)
+            _insert_ai_job(conn, "ai_edit", report_id, job["batch_id"], False, actor)
         return version
 
 
@@ -2129,25 +2131,29 @@ def accept_ai_result(db_path, result_id, fields, actor=None):
         result = _fetch_ai_result(conn, result_id)
         if result["status"] == "rejected":
             raise ConflictError(f"AI result {result_id} was rejected.")
-        report = _get_report_row(conn, result["report_id"])
-        now = _now()
-        for field, (original, ai_text) in sorted(fields.items()):
-            conn.execute(
-                """
-                INSERT INTO ai_fields (report_id, field, result_id, original_text, ai_text,
-                                       text, updated_by, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(report_id, field) DO UPDATE SET
-                    result_id = excluded.result_id, original_text = excluded.original_text,
-                    ai_text = excluded.ai_text, text = excluded.text,
-                    updated_by = excluded.updated_by, updated_at = excluded.updated_at
-                """,
-                (report["id"], field, result_id, original, ai_text, ai_text, AI_ACTOR, now),
-            )
-        conn.execute("UPDATE ai_results SET status = 'accepted' WHERE id = ?", (result_id,))
-        _audit(conn, "ai.accepted", "ai_result", result_id, report_id=report["id"],
-               batch_id=report["batch_id"], actor=actor,
-               details={"function": result["function"], "fields": sorted(fields)})
+        _accept_ai_fields(conn, result, fields, actor)
+
+
+def _accept_ai_fields(conn, result, fields, actor):
+    report = _get_report_row(conn, result["report_id"])
+    now = _now()
+    for field, (original, ai_text) in sorted(fields.items()):
+        conn.execute(
+            """
+            INSERT INTO ai_fields (report_id, field, result_id, original_text, ai_text,
+                                   text, updated_by, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(report_id, field) DO UPDATE SET
+                result_id = excluded.result_id, original_text = excluded.original_text,
+                ai_text = excluded.ai_text, text = excluded.text,
+                updated_by = excluded.updated_by, updated_at = excluded.updated_at
+            """,
+            (report["id"], field, result["id"], original, ai_text, ai_text, AI_ACTOR, now),
+        )
+    conn.execute("UPDATE ai_results SET status = 'accepted' WHERE id = ?", (result["id"],))
+    _audit(conn, "ai.accepted", "ai_result", result["id"], report_id=report["id"],
+           batch_id=report["batch_id"], actor=actor,
+           details={"function": result["function"], "fields": sorted(fields)})
 
 
 def reject_ai_result(db_path, result_id, actor=None):
@@ -2238,16 +2244,16 @@ def list_ai_fields(db_path, report_id, current_hashes=None):
     }
 
 
-# --- AI edit jobs (#170) ------------------------------------------------------------------------
+# --- AI jobs: edit (#170) and summary (#171) ----------------------------------------------------
 
-def _insert_ai_edit_job(conn, report_id, batch_id, force, actor):
-    """Queue an ai_edit job inside an open write transaction. ActiveJobError when the report
-    already has a queued or running job."""
+def _insert_ai_job(conn, job_type, report_id, batch_id, force, actor):
+    """Queue an ai_edit or ai_summary job inside an open write transaction. ActiveJobError
+    when the report already has a queued or running job."""
     try:
         job_id = conn.execute(
             "INSERT INTO jobs (type, report_id, batch_id, payload_json, status, created_at) "
-            "VALUES ('ai_edit', ?, ?, ?, 'queued', ?)",
-            (report_id, batch_id, json.dumps({"force": bool(force)}), _now()),
+            "VALUES (?, ?, ?, ?, 'queued', ?)",
+            (job_type, report_id, batch_id, json.dumps({"force": bool(force)}), _now()),
         ).lastrowid
     except sqlite3.IntegrityError:
         active = conn.execute(
@@ -2257,12 +2263,13 @@ def _insert_ai_edit_job(conn, report_id, batch_id, force, actor):
         raise ActiveJobError(f"Report {report_id} already has an active job ({active['id']}).",
                              active)
     _audit(conn, "job.enqueued", "job", job_id, report_id=report_id, batch_id=batch_id,
-           details={"job_id": job_id, "type": "ai_edit", "force": bool(force)}, actor=actor)
+           details={"job_id": job_id, "type": job_type, "force": bool(force)}, actor=actor)
     return _fetch_job(conn, job_id)
 
 
-def enqueue_ai_edit(db_path, report_id, force=False, actor=None):
-    """Queue an AI edit of the report's current version. Returns the job row.
+def enqueue_ai_job(db_path, report_id, job_type, force=False, actor=None):
+    """Queue an AI job (ai_edit or ai_summary) on the report's current version. Returns the
+    job row.
 
     Raises NotFoundError, ConflictError (archived, or no version yet) or ActiveJobError.
     """
@@ -2273,25 +2280,44 @@ def enqueue_ai_edit(db_path, report_id, force=False, actor=None):
         if conn.execute("SELECT 1 FROM report_versions WHERE report_id = ?",
                         (report_id,)).fetchone() is None:
             raise ConflictError(f"Report {report_id} has no version yet; generate it first.")
-        return _insert_ai_edit_job(conn, report_id, report["batch_id"], force, actor)
+        return _insert_ai_job(conn, job_type, report_id, report["batch_id"], force, actor)
 
 
-def latest_ai_edit_job(db_path, report_id):
-    """The report's newest ai_edit job row, or None."""
+def queue_first_ai_summary(db_path, report_id, actor=None):
+    """Queue the report's first ai_summary job, once (#171). Returns the job row, or None
+    when the report already had a summary job or result, or has an active job."""
+    with _write_txn(db_path) as conn:
+        report = _get_report_row(conn, report_id)
+        done = conn.execute(
+            "SELECT 1 FROM jobs WHERE report_id = ? AND type = 'ai_summary' UNION ALL "
+            "SELECT 1 FROM ai_results WHERE report_id = ? AND function = 'summary'",
+            (report_id, report_id),
+        ).fetchone()
+        if done is not None or report["status"] == "archived":
+            return None
+        try:
+            return _insert_ai_job(conn, "ai_summary", report_id, report["batch_id"], False, actor)
+        except ActiveJobError:
+            return None
+
+
+def latest_ai_job(db_path, report_id, job_type):
+    """The report's newest job row of this type, or None."""
     conn = get_connection(db_path)
     try:
         return conn.execute(
-            "SELECT * FROM jobs WHERE report_id = ? AND type = 'ai_edit' ORDER BY id DESC LIMIT 1",
-            (report_id,),
+            "SELECT * FROM jobs WHERE report_id = ? AND type = ? ORDER BY id DESC LIMIT 1",
+            (report_id, job_type),
         ).fetchone()
     finally:
         conn.close()
 
 
-def complete_ai_job(db_path, job_id, worker_id, function, result, input_hash):
+def complete_ai_job(db_path, job_id, worker_id, function, result, input_hash, accept=None):
     """Mark a leased AI job succeeded. `result` is the ai_client.AIResult to save (in the same
     transaction), or the id of the current result that was kept without an API call.
-    Returns the job result: {result_id, skipped}."""
+    `accept(output) -> {field: (original, ai_text)}` accepts a saved result's fields at once
+    (the summary has no review step). Returns the job result: {result_id, skipped}."""
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
         if isinstance(result, int):
@@ -2299,6 +2325,9 @@ def complete_ai_job(db_path, job_id, worker_id, function, result, input_hash):
         else:
             result_id = _insert_ai_result(conn, job["report_id"], function, result, input_hash,
                                           WORKER_ACTOR)
+            if accept is not None:
+                _accept_ai_fields(conn, _fetch_ai_result(conn, result_id), accept(result.output),
+                                  WORKER_ACTOR)
             outcome = {"result_id": result_id, "skipped": False}
         now = _now()
         conn.execute(
