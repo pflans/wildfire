@@ -41,7 +41,8 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
     succeeded = []
     failed = []
 
-    token = arcgis_client.get_access_token(config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
+    token = config.WILDWOODRISK_API_KEY or arcgis_client.get_access_token(
+        config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
     result = arcgis_client.fetch_all_features(token, config.EAGLE_COVE_HA_LAYER_URL, where="1=1")
     features = result["features"]
 

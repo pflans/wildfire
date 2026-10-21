@@ -319,9 +319,11 @@ def sync_batch_source(job, ctx):
         raise GenerationError(f"Batch {job['batch_id']} has no source layer.")
 
     ctx.progress("fetch", 0, 2)
-    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
-        raise GenerationError("WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
-    token = arcgis_client.get_access_token(
+    if not (config.WILDWOODRISK_API_KEY
+            or (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET)):
+        raise GenerationError(
+            "WILDWOODRISK_API_KEY or WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+    token = config.WILDWOODRISK_API_KEY or arcgis_client.get_access_token(
         config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
     )
     result = arcgis_client.fetch_all_features(

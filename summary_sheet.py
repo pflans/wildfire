@@ -197,7 +197,7 @@ def render(rows, related_counts, title="Eagle Cove"):
 def layer_summary(progress=None):
     """The summary sheet for the whole live Eagle Cove HA layer, as (html, rows). Used by
     scripts/generate_eagle_cove_summary.py; the batch job reads its rows from the database."""
-    token = arcgis_client.get_access_token(
+    token = config.WILDWOODRISK_API_KEY or arcgis_client.get_access_token(
         config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
     )
     features = arcgis_client.fetch_all_features(
@@ -224,9 +224,11 @@ def batch_summary(job, ctx):
     layer = db.get_batch_source_layer(ctx.db_path, batch_id)
     title, related_counts = db.get_batch(ctx.db_path, batch_id)["name"], {}
     if layer is None or layer[0] == db.EAGLE_COVE_LAYER_KEY:
-        if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
-            raise _generation_error("WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
-        token = arcgis_client.get_access_token(
+        if not (config.WILDWOODRISK_API_KEY
+                or (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET)):
+            raise _generation_error(
+                "WILDWOODRISK_API_KEY or WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+        token = config.WILDWOODRISK_API_KEY or arcgis_client.get_access_token(
             config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
         )
         title, related_counts = "Eagle Cove", _fetch_related_counts(token)
