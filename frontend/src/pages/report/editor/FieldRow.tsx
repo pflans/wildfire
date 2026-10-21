@@ -1,4 +1,5 @@
 import { itemScale } from "../../../lib/format";
+import { AIBadge } from "../AIBadge";
 import { display, limitsText, originText, toInput, type Field } from "./fields";
 
 /** One editable field: label, where its value comes from, the input, and its message. */
@@ -8,6 +9,7 @@ export function FieldRow({
   unsaved,
   error,
   editedBy,
+  aiState,
   disabled,
   onChange,
   onBlur,
@@ -20,6 +22,8 @@ export function FieldRow({
   error: string | undefined;
   /** "edited by P. Murray on Oct 10, 9:03 AM" for an overridden field. */
   editedBy: string | undefined;
+  /** The provenance state of an AI-written field; its badge replaces the "Edited" tag. */
+  aiState?: string;
   disabled: boolean;
   onChange: (input: string) => void;
   onBlur: () => void;
@@ -88,9 +92,11 @@ export function FieldRow({
       <div>
         <label className="lbl" htmlFor={id}>
           {field.label}
-          {field.overridden && <span className="tag override">Edited</span>}
+          {field.overridden && !aiState && <span className="tag override">Edited</span>}
           {unsaved && <span className="tag warn">Unsaved</span>}
         </label>
+        {/* Outside the label, so the tooltip is not part of the input's name. */}
+        <AIBadge state={aiState} />
         {field.overridden ? (
           <>
             <div className="source">

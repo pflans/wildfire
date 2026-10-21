@@ -556,3 +556,28 @@ button.chip {
   margin: 2px 0 0;
   accent-color: var(--primary);
 }
+/* AI indicator (#172): a tag whose tooltip shows on hover and keyboard focus. */
+.ai-badge {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  border-radius: var(--radius-sm);
+}
+.ai-badge .tooltip {
+  display: none;
+  top: calc(100% + var(--s1));
+  left: 0;
+  z-index: 10;
+  font-weight: 400;
+  color: var(--ink);
+}
+.ai-badge:hover .tooltip,
+.ai-badge:focus-visible .tooltip {
+  display: block;
+}
+.field-row label.lbl {
+  display: inline;
+}
+.field-row .lbl + .ai-badge {
+  margin-left: var(--s2);
+}
