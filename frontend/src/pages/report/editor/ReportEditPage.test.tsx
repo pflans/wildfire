@@ -80,6 +80,34 @@ function makeReport(overrides: Partial<Report> = {}): Report {
   };
 }
 
+/** The AI summary of a report with AI summary fields: their state follows their hand edits. */
+function summaryOf(report: Report): Schemas["AISummary"] {
+  const part = (name: string) => {
+    const field = report.fields[`summary_${name}`];
+    const text = String(field?.value ?? "");
+    const state = field?.overridden ? "ai-edited-by-human" : "ai";
+    return { field: `summary:${name}`, text, ai_text: String(field?.source ?? ""), state };
+  };
+  if (report.fields.summary_conclusion?.value == null) {
+    return { enabled: true, job: null, result: null };
+  }
+  return {
+    enabled: true,
+    job: null,
+    result: {
+      result_id: 1,
+      prompt_version: "v1",
+      model: "claude-sonnet-5-5",
+      created_at: "2026-10-11T09:00:00+00:00",
+      rating_band: "Moderate",
+      stale: false,
+      strengths: part("strengths"),
+      improvements: part("improvements"),
+      conclusion: part("conclusion"),
+    },
+  };
+}
+
 /** Fake the API: GET and PATCH the report (PATCH applies the overrides), regenerate, versions. */
 function mockApi(report = makeReport(), patch?: (body: unknown) => Response | undefined) {
   const requests: { method: string; path: string; body?: unknown }[] = [];
@@ -119,6 +147,8 @@ function mockApi(report = makeReport(), patch?: (body: unknown) => Response | un
     if (path === `/api/v1/reports/${current.id}/regenerate`) {
       return jsonResponse({ id: 9, type: "regenerate_report", status: "queued" }, 202);
     }
+    if (path === `/api/v1/reports/${current.id}/ai/summary`)
+      return jsonResponse(summaryOf(current));
     if (path === `/api/v1/reports/${current.id}/versions`) {
       return jsonResponse({ data: [], meta: { page: 1, per_page: 100, total: 0, total_pages: 0 } });
     }
@@ -415,5 +445,43 @@ describe("edited internal notes", () => {
     const source = screen.getByText(/^Internal notes/).closest("label")!.parentElement!;
     expect(source.querySelector(".source")).toHaveTextContent("Not shown in the report");
     expect(source.querySelector(".source s")).toBeNull();
+  });
+});
+
+describe("AI summary fields", () => {
+  const conclusion = fieldValue("Conclusion", "ai", "text", "The home has low risk.", {
+    max_length: 10000,
+  });
+
+  it("show the AI badge instead of the Edited tag, and a hand edit updates it", async () => {
+    const report = makeReport();
+    report.fields = { ...report.fields, summary_conclusion: conclusion };
+    const { patches } = await openEditor(report);
+
+    const input = screen.getByLabelText("Conclusion");
+    const row = input.closest(".field-row") as HTMLElement;
+    expect(await within(row).findByText("AI")).toBeInTheDocument();
+    expect(within(row).getByRole("tooltip")).toHaveTextContent("No one has changed it");
+
+    await userEvent.type(input, " Keep the gutters clear.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(patches()).toEqual([
+      { overrides: { summary_conclusion: "The home has low risk. Keep the gutters clear." } },
+    ]);
+    expect(await within(row).findByText("AI, edited")).toBeInTheDocument();
+    expect(within(row).queryByText("AI")).not.toBeInTheDocument();
+    expect(within(row).queryByText("Edited")).not.toBeInTheDocument();
+  });
+
+  it("show no badge when the report has no AI summary", async () => {
+    const report = makeReport();
+    report.fields = { ...report.fields, summary_conclusion: { ...conclusion, value: null } };
+    const { requests } = await openEditor(report);
+
+    await waitFor(() =>
+      expect(requests.map((r) => r.path)).toContain("/api/v1/reports/4/ai/summary"),
+    );
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

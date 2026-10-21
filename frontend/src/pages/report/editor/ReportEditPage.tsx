@@ -40,6 +40,26 @@ function serverErrors(error: unknown): Record<string, string> | null {
   );
 }
 
+/** The AI state of each summary field (report_fields.SUMMARY_FIELDS), from the latest summary.
+ * Empty when there is no summary or it could not be loaded; those fields then show no badge. */
+async function summaryStates(id: number): Promise<Record<string, string>> {
+  try {
+    const { result } = unwrap(
+      await api.GET("/api/v1/reports/{report_id}/ai/summary", {
+        params: { path: { report_id: id } },
+      }),
+    );
+    if (!result || !("strengths" in result)) return {};
+    return {
+      summary_strengths: result.strengths.state,
+      summary_improvements: result.improvements.state,
+      summary_conclusion: result.conclusion.state,
+    };
+  } catch {
+    return {};
+  }
+}
+
 /** Report editor (wireframe 03): the editable fields, saved as overrides through the API. */
 export function ReportEditPage() {
   const id = Number(useParams().id);
@@ -51,6 +71,7 @@ export function ReportEditPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [snack, setSnack] = useState<Snack | null>(null);
+  const [aiStates, setAIStates] = useState<Record<string, string>>({});
   // Set before this page navigates on purpose, so the unsaved-changes guard lets it through.
   const leaving = useRef(false);
 
@@ -70,6 +91,7 @@ export function ReportEditPage() {
           }
         },
       );
+    void summaryStates(id).then((states) => !cancelled && setAIStates(states));
     return () => {
       cancelled = true;
     };
@@ -128,6 +150,10 @@ export function ReportEditPage() {
         }),
       );
       setLoad({ kind: "ok", report: updated });
+      // A hand edit of an AI field changes its badge.
+      if (Object.keys(overrides).some((name) => fieldsByName[name]?.origin === "ai")) {
+        void summaryStates(id).then(setAIStates);
+      }
       return updated;
     } catch (error) {
       const byField = serverErrors(error);
@@ -280,6 +306,7 @@ export function ReportEditPage() {
                       override &&
                       `${override.created_by ? `edited by ${override.created_by} ` : "edited "}on ${formatDateTime(override.updated_at)}`
                     }
+                    aiState={field.origin === "ai" ? aiStates[field.name] : undefined}
                     disabled={archived || busy}
                     onChange={(input) => edit(field.name, input)}
                     onBlur={() => check(field.name)}
