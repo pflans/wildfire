@@ -55,7 +55,7 @@ def _total(attrs):
     return _int(report_builder._total_score(attrs))
 
 
-def _band(attrs):
+def rating_band(attrs):
     """The report's rating band: risk_rate, else the band of the total score. A report with
     neither has no rating, which is Not Determinable."""
     band = BANDS.get(str(attrs.get("risk_rate") or "").strip().lower())
@@ -121,7 +121,7 @@ def build_edit_input(attrs, report, profile="default", overrides=None):
     notes. Scores are read-only context for the AI."""
     attrs, report = _applied(attrs, report, overrides)
     return {
-        "scores": {**_scores(attrs), "total": _total(attrs), "band": _band(attrs)},
+        "scores": {**_scores(attrs), "total": _total(attrs), "band": rating_band(attrs)},
         "slope": _slope(attrs),
         "checklist": [{**entry, "present": True} for entry in _checklist(attrs, profile)],
         "items": _items(report),
@@ -139,7 +139,7 @@ def build_summary_input(attrs, report, accepted_items, profile="default", overri
     band the observed vegetation and site access point to. Ignored for other bands.
     """
     attrs, report = _applied(attrs, report, overrides)
-    band = _band(attrs)
+    band = rating_band(attrs)
     rating = {"band": band, "total": None if band == "Not Determinable" else _total(attrs)}
     if band == "Not Determinable":
         rating["observed_vegetation_site_access_band"] = observed_band

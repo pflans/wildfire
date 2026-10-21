@@ -7,6 +7,7 @@ they have no original text. People edit them through the report's summary_* fiel
 (report_fields.SUMMARY_FIELDS).
 """
 import json
+import re
 
 import ai_client
 import ai_inputs
@@ -15,9 +16,11 @@ import db
 import report_render
 
 FUNCTION = "summary"
-CONCLUSION_OPENING = ("The residence evaluated in this assessment exhibits {band} wildfire "
-                      "ignition vulnerability based on observed site conditions, vegetation "
-                      "proximity, and structural features.")
+# Numbers in a text, e.g. 30, 2.5 or 1,000 (thousands separators dropped), as ai_edit.
+_NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
+# The ignition zone boundaries in feet ("0-5 foot zone", "5 to 30 feet"); the prompt names
+# zones this way, so they may appear without being in the input.
+ZONE_FEET = {"0", "5", "30", "100"}
 
 
 def current_input(db_path, report_id):
@@ -37,19 +40,32 @@ def current_input(db_path, report_id):
     return ai_inputs.build_summary_input(attrs, report, items, profile)
 
 
+def _numbers(text):
+    return {n.replace(",", "") for n in _NUMBER.findall(text or "")}
+
+
 def check_output(payload, output):
-    """Reject an output whose rating_band is not the band that was sent, or whose conclusion
-    does not open with the standard sentence for that band (the template leaves its own
-    opening sentence out when the report has a summary). A Not Determinable conclusion opens
-    with the limitation instead."""
+    """Reject an output whose rating_band is not the band that was sent, whose conclusion does
+    not open with the standard sentence for that band, or that states a number found neither
+    in the input's findings, recommendations, notes and checklist nor among the zone
+    boundaries (so it cannot state a score or invent a distance)."""
     band = payload["rating"]["band"]
     if output["rating_band"] != band:
         raise ai_client.AIResponseError(
             f"response rating_band {output['rating_band']!r} differs from the input band {band!r}")
-    opening = CONCLUSION_OPENING.format(band=band.lower())
-    if band != "Not Determinable" and not output["conclusion"].startswith(opening):
+    if not output["conclusion"].startswith(report_render.conclusion_opening(band)):
         raise ai_client.AIResponseError("response conclusion does not open with the "
                                         f"standard sentence for the {band} band")
+    allowed = set(ZONE_FEET)
+    for text in [*payload["notes"], *(c["item"] for c in payload["checklist"]),
+                 *(i[k] for i in payload["items"] for k in ("finding", "recommendation"))]:
+        allowed |= _numbers(text)
+    texts = [output["overall_risk"]["strengths"], output["overall_risk"]["improvements"],
+             output["conclusion"]]
+    extra = sorted(set().union(*map(_numbers, texts)) - allowed)
+    if extra:
+        raise ai_client.AIResponseError(
+            f"response states numbers that are not in the input: {', '.join(extra)}")
 
 
 def output_fields(output):

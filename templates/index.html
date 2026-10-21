@@ -1131,11 +1131,11 @@
       <section class="page conclusion-section">
         <h2 class="page-header">Conclusion and Disclaimer</h2>
         <p class="label-heading">Conclusion</p>
-        {# The AI conclusion opens with this sentence itself (ai_summary.check_output). #}
-        {% if ai_summary %}
-          <p class="body-text justified">{{ ai_summary.conclusion }}</p>
-        {% elif risk_rate %}
+        {% if risk_rate %}
           <p class="body-text justified">The residence evaluated in this assessment exhibits {{ risk_rate|lower }} wildfire ignition vulnerability based on observed site conditions, vegetation proximity, and structural features.</p>
+        {% endif %}
+        {% if ai_summary and ai_summary.conclusion %}
+          <p class="body-text justified">{{ ai_summary.conclusion }}</p>
         {% endif %}
         <p class="body-text justified">Wildfire risk cannot be fully eliminated in wildland-urban interface environments{% if header.city %} such as {{ header.city }}{% endif %}. However, proactive mitigation, regular maintenance, and attention to defensible space principles can significantly improve a structure&#8217;s ability to withstand wildfire exposure.</p>
         <p class="body-text justified">Continued monitoring and periodic reassessment of conditions around the home are recommended to ensure that defensible space and structural resilience are maintained over time.</p>

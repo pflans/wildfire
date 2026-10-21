@@ -301,9 +301,12 @@ def ai_edit_report(job, ctx):
 def ai_summary_report(job, ctx):
     """Handler for 'ai_summary' jobs: write the Overall Risk and Conclusion text from the
     accepted findings and notes, and show it in the report at once. Checks: schema, the
-    rating band echo and the conclusion's opening sentence."""
+    rating band echo, the conclusion's opening sentence and numbers."""
     ctx.progress("input", 0, 2)
     payload = ai_summary.current_input(ctx.db_path, job["report_id"])
+    if payload["rating"]["band"] == "Not Determinable":
+        # The report data has no limitation or observed band for the prompt to use.
+        raise GenerationError("A Not Determinable report has no AI summary.")
     return _run_ai(job, ctx, ai_summary.FUNCTION, payload, ai_summary.check_output,
                    accept=ai_summary.output_fields)
 

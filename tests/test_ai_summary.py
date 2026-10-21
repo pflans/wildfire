@@ -9,6 +9,7 @@ import ai_summary
 import config
 import db
 import generation
+import report_render
 from batches_support import (  # noqa: F401  (fixtures)
     api_app, client, err, job_result, job_row, path, root, storage_dir,
 )
@@ -29,7 +30,7 @@ def summarize(payload):
     return {
         "rating_band": band,
         "overall_risk": {"strengths": STRENGTHS, "improvements": IMPROVEMENTS},
-        "conclusion": ai_summary.CONCLUSION_OPENING.format(band=band.lower()) + " " + CLOSING,
+        "conclusion": report_render.conclusion_opening(band) + " " + CLOSING,
     }
 
 
@@ -122,7 +123,9 @@ def test_summary_is_shown_at_once_and_template_text_appears_once(client, path, r
     lambda out: out.update(rating_band="High"),
     lambda out: out.update(conclusion="The residence evaluated in this assessment exhibits "
                                       "high wildfire ignition vulnerability."),
-], ids=["band", "opening"])
+    lambda out: out["overall_risk"].update(improvements="The total score of 19 is moderate."),
+    lambda out: out.update(conclusion=out["conclusion"] + " Keep trees 15 feet apart."),
+], ids=["band", "opening", "score", "distance"])
 def test_band_mismatch_fails_the_job_and_saves_nothing(client, path, root, rid, ai, mutate):
     ai["mutate"] = mutate
     job = post_job(client, path, root, SUMMARY.format(rid))
@@ -190,3 +193,35 @@ def test_prompt_and_run_errors(client, path, root, rid, ai, monkeypatch):
     err(client.post(SUMMARY.format(rid)), 409)  # only home reports have a summary
     monkeypatch.setattr(config, "AI_ENABLED", False)
     err(client.post(SUMMARY.format(rid)), 503)
+
+
+def test_zone_distances_and_input_numbers_are_allowed():
+    payload = {"rating": {"band": "Low"}, "notes": ["Rock siding."], "items": [
+        {"finding": "firewood 3 ft from the house", "recommendation": ""}],
+        "checklist": [{"item": "Vents lack 1/8\" inch metal screening"}]}
+    output = summarize(payload)
+    output["overall_risk"]["improvements"] = (
+        "Firewood 3 ft from the house and vents without 1/8 inch screening in the 0-5 foot zone.")
+    ai_summary.check_output(payload, output)
+
+
+def test_summary_is_hidden_when_the_band_changes(client, path, root, rid, ai):
+    post_job(client, path, root, SUMMARY.format(rid))
+    add_version(path, root, 7, attrs={**FIXTURE_ATTRS, "risk_rate": "High"},
+                locations_of_concern_json=json.dumps(LOCATIONS))
+
+    html = client.get(f"/api/v1/reports/{rid}/versions/2/preview/").get_data(as_text=True)
+
+    assert STRENGTHS not in html and CLOSING not in html
+    assert "exhibits high wildfire ignition vulnerability" in html
+    assert STRENGTHS in preview(client, rid)  # version 1 still has the summary's band
+
+
+def test_not_determinable_report_gets_no_summary(client, path, root, ai):
+    report_id, _ = add_version(path, root, 8,
+                               attrs={**FIXTURE_ATTRS, "risk_rate": "Not Determinable"},
+                               locations_of_concern_json=json.dumps(LOCATIONS))
+    job = post_job(client, path, root, SUMMARY.format(report_id))
+
+    assert job["status"] == "failed" and "Not Determinable" in job["error"]
+    assert summary_calls(ai) == []

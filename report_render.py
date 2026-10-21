@@ -204,11 +204,27 @@ AI_ITEM_KEYS = {"finding": "findings", "recommendation": "recommendations"}
 SUMMARY_KEYS = ("strengths", "improvements", "conclusion")
 
 
-def summary_texts(ai_fields):
-    """{key: text} of the report's AI summary, or None when it has none."""
-    if not all(f"summary:{key}" in ai_fields for key in SUMMARY_KEYS):
+CONCLUSION_OPENING = ("The residence evaluated in this assessment exhibits {band} wildfire "
+                      "ignition vulnerability based on observed site conditions, vegetation "
+                      "proximity, and structural features.")
+
+
+def conclusion_opening(band):
+    """The standard first sentence of the Conclusion for a rating band."""
+    return CONCLUSION_OPENING.format(band=band.lower())
+
+
+def summary_texts(ai_fields, result_band, band):
+    """{key: text} of the report's AI summary, or None when it has none or it was written for
+    a rating band (result_band) other than the rendered version's (band). The template
+    writes the Conclusion's opening sentence itself, so the AI's is dropped."""
+    if result_band != band or not all(f"summary:{k}" in ai_fields for k in SUMMARY_KEYS):
         return None
-    return {key: ai_fields[f"summary:{key}"]["text"] for key in SUMMARY_KEYS}
+    texts = {key: ai_fields[f"summary:{key}"]["text"] for key in SUMMARY_KEYS}
+    opening = conclusion_opening(band)
+    if texts["conclusion"].startswith(opening):
+        texts["conclusion"] = texts["conclusion"][len(opening):].lstrip()
+    return texts
 
 
 def apply_ai_fields(ai_fields, attrs, report):
@@ -272,9 +288,12 @@ def version_bundle(db_path, storage_root, report_id, version):
     summary, attrs, report, lat = version_values(db_path, report_id, row)
     ai_fields = db.list_ai_fields(db_path, report_id)
     attrs, report = apply_ai_fields(ai_fields, attrs, report)
+    conclusion = ai_fields.get("summary:conclusion")
+    result_band = (db.get_ai_result(db_path, conclusion["result_id"])["output"]["rating_band"]
+                   if conclusion else None)
+    ai_summary = summary_texts(ai_fields, result_band, ai_inputs.rating_band(attrs))
     context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat,
-                            prepared_for=summary["prepared_for"],
-                            ai_summary=summary_texts(ai_fields))
+                            prepared_for=summary["prepared_for"], ai_summary=ai_summary)
     return Bundle(html=render_html(context, summary["template"]),
                   files=version_files(storage_root, row))
 
