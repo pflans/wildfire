@@ -4,6 +4,7 @@ import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
 import { SummaryPanel } from "../SummaryPanel";
 import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
+import { AIEditPanel } from "../ai/AIEditPanel";
 import { CoverPanel } from "./CoverPanel";
 import { FieldRow } from "./FieldRow";
 import { groupFields, isChange, parseField, type Field } from "./fields";
@@ -281,37 +282,47 @@ export function ReportEditPage() {
       <ReportTabs id={id} edits={load.report.override_count} />
 
       <div className="editor">
-        <section className="card" aria-labelledby="fields-title">
-          <div className="card-head">
-            <h2 id="fields-title">Report fields</h2>
-          </div>
-          {groupFields(load.report.fields).map((group) => (
-            <div key={group.title} role="group" aria-label={group.title}>
-              <div className="group-head">{group.title}</div>
-              {group.fields.map((field) => {
-                const override = editedBy[field.name];
-                return (
-                  <FieldRow
-                    key={field.name}
-                    field={field}
-                    input={drafts[field.name]}
-                    unsaved={changed.includes(field.name)}
-                    error={errors[field.name]}
-                    editedBy={
-                      override &&
-                      `${override.created_by ? `edited by ${override.created_by} ` : "edited "}on ${formatDateTime(override.updated_at)}`
-                    }
-                    aiState={field.origin === "ai" ? aiStates[field.name] : undefined}
-                    disabled={archived || busy}
-                    onChange={(input) => edit(field.name, input)}
-                    onBlur={() => check(field.name)}
-                    onReset={() => reset(field.name)}
-                  />
-                );
-              })}
+        <div className="stack">
+          <AIEditPanel
+            reportId={id}
+            disabled={archived || busy}
+            onChanged={(text) => {
+              setNotice(null);
+              setSnack({ text, regenerate: true });
+            }}
+          />
+          <section className="card" aria-labelledby="fields-title">
+            <div className="card-head">
+              <h2 id="fields-title">Report fields</h2>
             </div>
-          ))}
-        </section>
+            {groupFields(load.report.fields).map((group) => (
+              <div key={group.title} role="group" aria-label={group.title}>
+                <div className="group-head">{group.title}</div>
+                {group.fields.map((field) => {
+                  const override = editedBy[field.name];
+                  return (
+                    <FieldRow
+                      key={field.name}
+                      field={field}
+                      input={drafts[field.name]}
+                      unsaved={changed.includes(field.name)}
+                      error={errors[field.name]}
+                      editedBy={
+                        override &&
+                        `${override.created_by ? `edited by ${override.created_by} ` : "edited "}on ${formatDateTime(override.updated_at)}`
+                      }
+                      aiState={field.origin === "ai" ? aiStates[field.name] : undefined}
+                      disabled={archived || busy}
+                      onChange={(input) => edit(field.name, input)}
+                      onBlur={() => check(field.name)}
+                      onReset={() => reset(field.name)}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </section>
+        </div>
 
         <aside className="stack">
           {archived && (
