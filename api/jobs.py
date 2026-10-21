@@ -20,6 +20,33 @@ class JobProgressSchema(ma.Schema):
     total = ma.fields.Integer(required=True)
 
 
+class FailedReportSchema(ma.Schema):
+    report_id = ma.fields.Integer(required=True)
+    error = ma.fields.String(required=True)
+
+
+class SkippedReportSchema(ma.Schema):
+    report_id = ma.fields.Integer(required=True)
+    reason = ma.fields.String(required=True, metadata={"description": (
+        "current, not_found, archived, not_home, no_version or not_determinable")})
+
+
+class RunReportSchema(ma.Schema):
+    processed = ma.fields.Integer(required=True, metadata={"description": "Summaries stored"})
+    skipped = ma.fields.Integer(required=True, metadata={"description": "Reports not sent"})
+    failed = ma.fields.Integer(required=True, metadata={
+        "description": "Requests that errored or whose response failed the checks"})
+    input_tokens = ma.fields.Integer(required=True)
+    output_tokens = ma.fields.Integer(required=True)
+    cache_read_tokens = ma.fields.Integer(required=True)
+    cache_write_tokens = ma.fields.Integer(required=True)
+    total_tokens = ma.fields.Integer(required=True)
+    cache_hit_rate = ma.fields.Float(allow_none=True, metadata={
+        "description": "Share of input tokens read from the cache; null when nothing was sent"})
+    skipped_reports = ma.fields.List(ma.fields.Nested(SkippedReportSchema), required=True)
+    failures = ma.fields.List(ma.fields.Nested(FailedReportSchema), required=True)
+
+
 class JobResultSchema(ma.Schema):
     """Fields by job type; absent keys are omitted.
 
@@ -27,6 +54,7 @@ class JobResultSchema(ma.Schema):
     sync_batch_source: created, updated, conflicts, missing, skipped, duplicate_building_ids.
     batch_summary: storage_path, file, url, rows, pending, thumbnails_missing.
     ai_edit, ai_summary: result_id, skipped.
+    ai_summary_batch: run_report.
     """
     version = ma.fields.Integer(metadata={"description": "The version the job created"})
     storage_path = ma.fields.String(metadata={"description": "Directory of the job's output under STORAGE_DIR"})
@@ -52,6 +80,8 @@ class JobResultSchema(ma.Schema):
     result_id = ma.fields.Integer(metadata={"description": "The AI result the job saved or kept (ai_edit, ai_summary)"})
     skipped = ma.fields.Boolean(metadata={
         "description": "The latest result was made from the same input, so the AI was not called (ai_edit, ai_summary)"})
+    run_report = ma.fields.Nested(RunReportSchema, metadata={
+        "description": "End-of-run report (ai_summary_batch)"})
     duplicate_building_ids = ma.fields.List(ma.fields.String(), metadata={
         "description": "BuildingIDs that occur on more than one feature (sync_batch_source)"})
 

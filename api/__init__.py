@@ -7,7 +7,7 @@ from api import ai, arcgis, batches, errors, health, info, jobs, properties, rep
 API_PREFIX = "/api/v1"
 API_PATH_PREFIX = "/api/"
 BLUEPRINTS = (health.blp, info.blp, properties.blp, reports.blp, jobs.blp, batches.blp, arcgis.blp,
-              ai.blp)
+              ai.blp, ai.batch_blp)
 
 DEFAULT_CONFIG = {
     "API_TITLE": "Wildfire Report Management API",

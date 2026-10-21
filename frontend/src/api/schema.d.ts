@@ -653,6 +653,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/summary/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description How many reports a batch summary run would send, which it would skip and why, their input tokens and a rough cost. Counting tokens is free; nothing is generated. */
+        post: operations["estimateAISummaryBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/summary/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Queue an ai_summary_batch job that sends the selected reports through the Message Batches API and shows each summary in its report as it is stored. Without force, reports whose summary is current are skipped. Poll the job with getJob; its result.run_report has the counts and token use. */
+        post: operations["runAISummaryBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -959,6 +993,32 @@ export interface components {
             completed: number;
             total: number;
         };
+        SkippedReport: {
+            report_id: number;
+            /** @description current, not_found, archived, not_home, no_version or not_determinable */
+            reason: string;
+        };
+        FailedReport: {
+            report_id: number;
+            error: string;
+        };
+        RunReport: {
+            /** @description Summaries stored */
+            processed: number;
+            /** @description Reports not sent */
+            skipped: number;
+            /** @description Requests that errored or whose response failed the checks */
+            failed: number;
+            input_tokens: number;
+            output_tokens: number;
+            cache_read_tokens: number;
+            cache_write_tokens: number;
+            total_tokens: number;
+            /** @description Share of input tokens read from the cache; null when nothing was sent */
+            cache_hit_rate?: number | null;
+            skipped_reports: components["schemas"]["SkippedReport"][];
+            failures: components["schemas"]["FailedReport"][];
+        };
         JobResult: {
             /** @description The version the job created */
             version?: number;
@@ -990,6 +1050,8 @@ export interface components {
             skipped?: boolean;
             /** @description The AI result the job saved or kept (ai_edit, ai_summary) */
             result_id?: number;
+            /** @description End-of-run report (ai_summary_batch) */
+            run_report?: components["schemas"]["RunReport"];
             /** @description BuildingIDs that occur on more than one feature (sync_batch_source) */
             duplicate_building_ids?: string[];
         };
@@ -1262,6 +1324,54 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+        };
+        SummarySelection: {
+            /** @description Reports to summarize */
+            report_ids?: number[];
+            /**
+             * @description Every report whose summary is stale (instead of report_ids)
+             * @default false
+             */
+            all_stale: boolean;
+            /**
+             * @description Also send the given reports whose summary is current
+             * @default false
+             */
+            force: boolean;
+        };
+        CostRange: {
+            low: number;
+            high: number;
+        };
+        SummaryEstimate: {
+            /** @description Reports to send */
+            report_count: number;
+            skipped: components["schemas"]["SkippedReport"][];
+            /** @description Input tokens of all requests, from the token-counting endpoint */
+            input_tokens: number;
+            model: string;
+            /** @description Rough batch cost; null when the model's prices are unknown */
+            cost_usd?: components["schemas"]["CostRange"] | (Record<string, never> | null);
+            note: string;
+        };
+        RunSummaryBatch: {
+            /** @description Reports to summarize */
+            report_ids?: number[];
+            /**
+             * @description Every report whose summary is stale (instead of report_ids)
+             * @default false
+             */
+            all_stale: boolean;
+            /**
+             * @description Also send the given reports whose summary is current
+             * @default false
+             */
+            force: boolean;
+            /**
+             * @description Must be true: the user has seen the estimate
+             * @enum {boolean}
+             */
+            confirmed: true;
         };
     };
     responses: {
@@ -2545,6 +2655,61 @@ export interface operations {
                 };
             };
             404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    estimateAISummaryBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SummarySelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryEstimate"];
+                };
+            };
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            503: components["responses"]["SERVICE_UNAVAILABLE"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    runAISummaryBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunSummaryBatch"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            503: components["responses"]["SERVICE_UNAVAILABLE"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

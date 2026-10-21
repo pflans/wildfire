@@ -104,3 +104,5 @@ AI_ENABLED = bool(ANTHROPIC_API_KEY) and os.environ.get("AI_ENABLED", "1").lower
 AI_MODEL = os.environ.get("AI_MODEL", "claude-sonnet-5-5")
 AI_MAX_TOKENS = int(os.environ.get("AI_MAX_TOKENS", "16000"))
 AI_MAX_RETRIES = int(os.environ.get("AI_MAX_RETRIES", "4"))
+# Seconds between checks of a submitted Message Batch (ai_summary_batch jobs, #174).
+AI_BATCH_POLL_S = float(os.environ.get("AI_BATCH_POLL_S", "60"))

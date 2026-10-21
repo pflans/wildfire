@@ -32,7 +32,8 @@ PROFILES = ("default", "eagle_cove")
 # Report templates a batch can render with; reports without a batch use "home".
 TEMPLATES = ("home", "vacant_land")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
-JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary", "ai_edit", "ai_summary")
+JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary", "ai_edit", "ai_summary",
+             "ai_summary_batch")
 # AI job type -> the AI function it runs.
 AI_JOB_FUNCTIONS = {"ai_edit": "edit-findings", "ai_summary": "summary"}
 BATCH_JOB_TYPES = ("sync_batch_source", "batch_summary")
@@ -2337,3 +2338,67 @@ def complete_ai_job(db_path, job_id, worker_id, function, result, input_hash, ac
              now, now, job_id),
         )
         return outcome
+
+
+# --- Batch AI summaries (#174) ---------------------------------------------------------------
+
+def ai_summary_report_ids(db_path):
+    """Ids of the reports that are not archived and have at least one AI summary result."""
+    conn = get_connection(db_path)
+    try:
+        return [r[0] for r in conn.execute(
+            "SELECT DISTINCT r.id FROM reports r JOIN ai_results a ON a.report_id = r.id "
+            "WHERE a.function = 'summary' AND r.status != 'archived' ORDER BY r.id")]
+    finally:
+        conn.close()
+
+
+def enqueue_ai_summary_batch(db_path, payload, actor=None):
+    """Queue an ai_summary_batch job (no report or batch). ActiveJobError when one is already
+    queued or running."""
+    with _write_txn(db_path) as conn:
+        active = conn.execute(
+            "SELECT * FROM jobs WHERE type = 'ai_summary_batch' AND status IN ('queued','running')"
+        ).fetchone()
+        if active is not None:
+            raise ActiveJobError(f"A batch summary job is already active ({active['id']}).",
+                                 active)
+        job_id = conn.execute(
+            "INSERT INTO jobs (type, payload_json, status, created_at) "
+            "VALUES ('ai_summary_batch', ?, 'queued', ?)",
+            (json.dumps(payload), _now()),
+        ).lastrowid
+        _audit(conn, "job.enqueued", "job", job_id, actor=actor, details={
+            "job_id": job_id, "type": "ai_summary_batch", "reports": len(payload["report_ids"]),
+            "force": payload["force"]})
+        return _fetch_job(conn, job_id)
+
+
+def defer_job(db_path, job_id, worker_id, run_after, payload, progress):
+    """Put a leased job back in the queue until run_after without using up an attempt (a job
+    waiting on outside work, such as a Message Batch). Its payload and progress are replaced."""
+    with _write_txn(db_path) as conn:
+        _leased_job(conn, job_id, worker_id)
+        conn.execute(
+            "UPDATE jobs SET status = 'queued', attempts = attempts - 1, worker_id = NULL, "
+            "run_after = ?, payload_json = ?, progress_json = ?, heartbeat_at = ? WHERE id = ?",
+            (run_after, json.dumps(payload), json.dumps(progress), _now(), job_id),
+        )
+
+
+def max_ai_result_id(db_path):
+    conn = get_connection(db_path)
+    try:
+        return conn.execute("SELECT COALESCE(MAX(id), 0) FROM ai_results").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def store_ai_summary(db_path, report_id, result, input_hash, fields):
+    """Save a batch summary result and show its fields in the report at once (as
+    complete_ai_job does for a single run). Returns the result id."""
+    with _write_txn(db_path) as conn:
+        result_id = _insert_ai_result(conn, report_id, "summary", result, input_hash,
+                                      WORKER_ACTOR)
+        _accept_ai_fields(conn, _fetch_ai_result(conn, result_id), fields, WORKER_ACTOR)
+        return result_id
