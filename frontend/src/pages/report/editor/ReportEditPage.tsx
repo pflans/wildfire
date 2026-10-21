@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { ReportTabs } from "../ReportTabs";
+import { SummaryPanel } from "../SummaryPanel";
 import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
 import { CoverPanel } from "./CoverPanel";
 import { FieldRow } from "./FieldRow";
@@ -41,23 +42,14 @@ function serverErrors(error: unknown): Record<string, string> | null {
 }
 
 /** The AI state of each summary field (report_fields.SUMMARY_FIELDS), from the latest summary.
- * Empty when there is no summary or it could not be loaded; those fields then show no badge. */
-async function summaryStates(id: number): Promise<Record<string, string>> {
-  try {
-    const { result } = unwrap(
-      await api.GET("/api/v1/reports/{report_id}/ai/summary", {
-        params: { path: { report_id: id } },
-      }),
-    );
-    if (!result || !("strengths" in result)) return {};
-    return {
-      summary_strengths: result.strengths.state,
-      summary_improvements: result.improvements.state,
-      summary_conclusion: result.conclusion.state,
-    };
-  } catch {
-    return {};
-  }
+ * Empty when there is no summary; those fields then show no badge. */
+function summaryStates({ result }: Schemas["AISummary"]): Record<string, string> {
+  if (!result || !("strengths" in result)) return {};
+  return {
+    summary_strengths: result.strengths.state,
+    summary_improvements: result.improvements.state,
+    summary_conclusion: result.conclusion.state,
+  };
 }
 
 /** Report editor (wireframe 03): the editable fields, saved as overrides through the API. */
@@ -72,6 +64,10 @@ export function ReportEditPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [snack, setSnack] = useState<Snack | null>(null);
   const [aiStates, setAIStates] = useState<Record<string, string>>({});
+  // Bumped to load the summary panel again, which also refreshes aiStates.
+  const [summaryKey, setSummaryKey] = useState(0);
+  // The summary result the fields were loaded with; a new one changes their text.
+  const summaryResult = useRef<number | null | undefined>(undefined);
   // Set before this page navigates on purpose, so the unsaved-changes guard lets it through.
   const leaving = useRef(false);
 
@@ -91,7 +87,6 @@ export function ReportEditPage() {
           }
         },
       );
-    void summaryStates(id).then((states) => !cancelled && setAIStates(states));
     return () => {
       cancelled = true;
     };
@@ -152,7 +147,7 @@ export function ReportEditPage() {
       setLoad({ kind: "ok", report: updated });
       // A hand edit of an AI field changes its badge.
       if (Object.keys(overrides).some((name) => fieldsByName[name]?.origin === "ai")) {
-        void summaryStates(id).then(setAIStates);
+        setSummaryKey((n) => n + 1);
       }
       return updated;
     } catch (error) {
@@ -340,6 +335,23 @@ export function ReportEditPage() {
               and export show them after you regenerate the report.
             </div>
           </div>
+          {load.report.template === "home" && (
+            <SummaryPanel
+              key={id}
+              reportId={id}
+              disabled={archived}
+              reloadKey={summaryKey}
+              onLoad={(summary) => {
+                setAIStates(summaryStates(summary));
+                const resultId =
+                  summary.result && "result_id" in summary.result ? summary.result.result_id : null;
+                if (summaryResult.current !== undefined && summaryResult.current !== resultId) {
+                  setAttempt((n) => n + 1);
+                }
+                summaryResult.current = resultId;
+              }}
+            />
+          )}
           <CoverPanel
             report={load.report}
             disabled={archived || busy}
