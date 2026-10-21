@@ -29,13 +29,15 @@ def fetch_layer_info(token, layer_url):
 
 
 def fetch_org_id(token):
-    """The id of the org the token signs in to."""
+    """The id of the org the token signs in to. An app (client credentials) token gets the
+    public portal, with the app's org under appInfo instead of a top-level id."""
     response = requests.get(f"{config.ARCGIS_SHARING_URL}/portals/self",
                             params={"f": "json", "token": token})
     data = response.json()
-    if "id" not in data:
-        raise RuntimeError(f"Org lookup failed: {data}")
-    return data["id"]
+    org_id = data.get("id") or (data.get("appInfo") or {}).get("orgId")
+    if not org_id:
+        raise RuntimeError(f"Org lookup failed: {data.get('error') or 'no org id in portals/self'}")
+    return org_id
 
 
 def search_items(token, query, page_size=100):

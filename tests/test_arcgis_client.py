@@ -214,6 +214,17 @@ def test_search_items_follows_next_start(mock_get):
 
 
 @patch("arcgis_client.requests.get")
+def test_fetch_org_id_reads_user_and_app_tokens(mock_get):
+    mock_get.return_value = _mock_response({"id": "userOrg"})
+    assert arcgis_client.fetch_org_id("token123") == "userOrg"
+
+    # An app token gets the public portal (no id) with the app's org under appInfo.
+    mock_get.return_value = _mock_response({"customBaseUrl": "maps.arcgis.com",
+                                            "appInfo": {"orgId": "appOrg"}})
+    assert arcgis_client.fetch_org_id("token123") == "appOrg"
+
+
+@patch("arcgis_client.requests.get")
 def test_org_and_service_lookups_raise_on_error_response(mock_get):
     mock_get.return_value = _mock_response({"error": {"message": "Token required"}})
 
