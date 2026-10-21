@@ -71,6 +71,9 @@ function mockApi(
     }
     const path = new URL(request.url).pathname;
     if (path === `/api/v1/reports/${report.id}`) return jsonResponse(report);
+    if (path === `/api/v1/reports/${report.id}/ai/summary`) {
+      return jsonResponse({ enabled: false, job: null, result: null });
+    }
     if (path === `/api/v1/reports/${report.id}/versions`) {
       return jsonResponse({
         data: versions,

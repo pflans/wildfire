@@ -5,6 +5,7 @@ import { Menu } from "./Menu";
 import { CollapsibleCard } from "./CollapsibleCard";
 import { ReportTabs } from "./ReportTabs";
 import { ScoreSummary } from "./ScoreSummary";
+import { SummaryPanel } from "./SummaryPanel";
 import { addressOf, errorMessage, formatDateTime, statusLabel } from "../../lib/format";
 import { exportUrl, previewUrl, viewPdfUrl } from "./urls";
 
@@ -412,6 +413,9 @@ export function ReportDetailPage() {
             </dl>
           </CollapsibleCard>
           <ScoreSummary key={report.id} report={report} />
+          {report.template === "home" && (
+            <SummaryPanel key={report.id} reportId={report.id} disabled={archived} />
+          )}
         </aside>
       </div>
 
