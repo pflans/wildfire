@@ -225,3 +225,10 @@ def test_not_determinable_report_gets_no_summary(client, path, root, ai):
 
     assert job["status"] == "failed" and "Not Determinable" in job["error"]
     assert summary_calls(ai) == []
+
+
+@pytest.mark.parametrize("risk_rate,shown", [
+    ("High", True), (" high ", True), ("Extreme", False), ("", False), (None, False)])
+def test_summary_shows_only_for_its_exact_band(risk_rate, shown):
+    fields = {f"summary:{key}": {"text": "x"} for key in report_render.SUMMARY_KEYS}
+    assert (report_render.summary_texts(fields, "High", risk_rate) is not None) is shown

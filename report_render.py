@@ -214,11 +214,14 @@ def conclusion_opening(band):
     return CONCLUSION_OPENING.format(band=band.lower())
 
 
-def summary_texts(ai_fields, result_band, band):
-    """{key: text} of the report's AI summary, or None when it has none or it was written for
-    a rating band (result_band) other than the rendered version's (band). The template
-    writes the Conclusion's opening sentence itself, so the AI's is dropped."""
-    if result_band != band or not all(f"summary:{k}" in ai_fields for k in SUMMARY_KEYS):
+def summary_texts(ai_fields, result_band, risk_rate):
+    """{key: text} of the report's AI summary, or None when it has none or the rendered
+    version's risk_rate is not the rating band it was written for (an "Extreme" or "Medium"
+    report never shows a summary written for High or Moderate). The template writes the
+    Conclusion's opening sentence itself, so the AI's is dropped."""
+    band = str(risk_rate or "").strip().lower()
+    if not result_band or band != result_band.lower() \
+            or not all(f"summary:{k}" in ai_fields for k in SUMMARY_KEYS):
         return None
     texts = {key: ai_fields[f"summary:{key}"]["text"] for key in SUMMARY_KEYS}
     opening = conclusion_opening(band)
@@ -291,7 +294,7 @@ def version_bundle(db_path, storage_root, report_id, version):
     conclusion = ai_fields.get("summary:conclusion")
     result_band = (db.get_ai_result(db_path, conclusion["result_id"])["output"]["rating_band"]
                    if conclusion else None)
-    ai_summary = summary_texts(ai_fields, result_band, ai_inputs.rating_band(attrs))
+    ai_summary = summary_texts(ai_fields, result_band, (attrs or {}).get("risk_rate"))
     context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat,
                             prepared_for=summary["prepared_for"], ai_summary=ai_summary)
     return Bundle(html=render_html(context, summary["template"]),
