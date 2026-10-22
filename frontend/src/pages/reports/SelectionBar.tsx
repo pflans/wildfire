@@ -10,6 +10,8 @@ interface Props {
   busy: boolean;
   onSelectAll: () => void;
   onRegenerate: (resync: boolean) => void;
+  /** Open the batch AI summary dialog for the selection. */
+  onAISummaries: () => void;
   onClear: () => void;
 }
 
@@ -20,6 +22,7 @@ export function SelectionBar({
   busy,
   onSelectAll,
   onRegenerate,
+  onAISummaries,
   onClear,
 }: Props) {
   const [confirming, setConfirming] = useState(false);
@@ -84,6 +87,11 @@ export function SelectionBar({
           }}
         >
           <span className="i i-sync sm" aria-hidden="true"></span>Regenerate
+        </button>
+      )}
+      {!confirming && (
+        <button type="button" className="btn sm" disabled={busy} onClick={onAISummaries}>
+          Regenerate AI summaries
         </button>
       )}
       <button type="button" className="iconbtn" aria-label="Clear selection" onClick={onClear}>
