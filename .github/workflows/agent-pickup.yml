@@ -13,9 +13,28 @@ jobs:
     runs-on: self-hosted
     steps:
       - name: Start Paseo session
+        env:
+          N: ${{ github.event.issue.number }}
         run: |
-          N=${{ github.event.issue.number }}
-          docker exec -u paseo -w /workspace/wildfire paseo bash -lc "
-            gh issue edit $N --remove-label agent-ready --add-label agent-in-progress &&
-            paseo run --provider claude --worktree issue-$N 'Work on issue #$N following the workflow in CLAUDE.md.'
-          "
+          docker exec -i -u paseo -w /workspace/wildfire -e N="$N" paseo bash -l <<'EOF'
+          set -euo pipefail
+          gh issue edit "$N" --remove-label agent-ready --add-label agent-in-progress
+          paseo run -d --provider claude --worktree "issue-$N" --label "issue=$N" \
+            "Work on issue #$N following the workflow in CLAUDE.md."
+
+          # Paseo 0.10.2 can replay agent.create after a WebSocket reconnect,
+          # which starts a second agent in an "issue-$N-1" worktree. Keep the
+          # agent in "issue-$N" (or the oldest one) and archive the rest.
+          sleep 60
+          dupes=$(paseo ls -g --label "issue=$N" --json | node -e '
+            const agents = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (agents.length < 2) process.exit(0);
+            const keep = agents.find((a) => a.cwd.endsWith(`/issue-${process.env.N}`))
+              ?? agents[agents.length - 1];
+            for (const a of agents) if (a.id !== keep.id) console.log(a.id);
+          ')
+          for id in $dupes; do
+            echo "Archiving duplicate agent $id for issue #$N"
+            paseo archive --force "$id"
+          done
+          EOF
