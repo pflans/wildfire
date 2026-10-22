@@ -10,6 +10,7 @@ interface Props {
   busy: boolean;
   onSelectAll: () => void;
   onRegenerate: (resync: boolean) => void;
+  onAISummaries: () => void;
   onClear: () => void;
 }
 
@@ -20,6 +21,7 @@ export function SelectionBar({
   busy,
   onSelectAll,
   onRegenerate,
+  onAISummaries,
   onClear,
 }: Props) {
   const [confirming, setConfirming] = useState(false);
@@ -74,17 +76,22 @@ export function SelectionBar({
           </button>
         </>
       ) : (
-        <button
-          type="button"
-          className="btn sm"
-          disabled={busy}
-          onClick={() => {
-            setResync(false);
-            setConfirming(true);
-          }}
-        >
-          <span className="i i-sync sm" aria-hidden="true"></span>Regenerate
-        </button>
+        <>
+          <button type="button" className="btn sm" disabled={busy} onClick={onAISummaries}>
+            Regenerate AI summaries
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={busy}
+            onClick={() => {
+              setResync(false);
+              setConfirming(true);
+            }}
+          >
+            <span className="i i-sync sm" aria-hidden="true"></span>Regenerate
+          </button>
+        </>
       )}
       <button type="button" className="iconbtn" aria-label="Clear selection" onClick={onClear}>
         <span className="i i-close" aria-hidden="true"></span>

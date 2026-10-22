@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { addressOf, errorMessage } from "../../lib/format";
+import { AISummaryBatchDialog } from "./AISummaryBatchDialog";
 import { FilterBar } from "./FilterBar";
 import {
   clearedFilters,
@@ -71,6 +72,8 @@ export function ReportsListPage() {
   const [busy, setBusy] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
   const [batchNames, setBatchNames] = useState<Record<number, string>>({});
+  // The AI summary batch dialog: the selected reports, null for all stale, undefined when closed.
+  const [aiBatch, setAIBatch] = useState<number[] | null | undefined>(undefined);
 
   const selection = useSelection(useMemo(() => filterKey(state), [state]));
   const requestKey = JSON.stringify([listQuery, countsQuery, reload]);
@@ -245,6 +248,10 @@ export function ReportsListPage() {
     <>
       <div className="page-header">
         <h1>Reports</h1>
+        <span className="spacer"></span>
+        <button type="button" className="btn" onClick={() => setAIBatch(null)}>
+          Regenerate all stale AI summaries
+        </button>
       </div>
 
       {noReports ? (
@@ -308,6 +315,7 @@ export function ReportsListPage() {
                 busy={busy}
                 onSelectAll={selectAllMatching}
                 onRegenerate={regenerateSelected}
+                onAISummaries={() => setAIBatch([...selection.ids])}
                 onClear={selection.clear}
               />
             )}
@@ -343,6 +351,10 @@ export function ReportsListPage() {
             )}
           </section>
         </>
+      )}
+
+      {aiBatch !== undefined && (
+        <AISummaryBatchDialog reportIds={aiBatch} onClose={() => setAIBatch(undefined)} />
       )}
 
       {snack && (
