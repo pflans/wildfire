@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { addressOf, errorMessage } from "../../lib/format";
+import { AISummaryBatchDialog } from "./AISummaryBatchDialog";
+import { AISummaryBatchStatus } from "./AISummaryBatchStatus";
 import { FilterBar } from "./FilterBar";
 import {
   clearedFilters,
@@ -28,6 +30,8 @@ type Meta = Schemas["PageMeta"];
 
 const POLL_MS = 5000;
 const ID_PAGE_SIZE = 100;
+/** The batch AI summary job shown on this page, kept across reloads. */
+const AI_JOB_KEY = "wildfire.aiSummaryBatchJob";
 
 interface Loaded {
   /** Key of the request that produced this data. */
@@ -71,6 +75,18 @@ export function ReportsListPage() {
   const [busy, setBusy] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
   const [batchNames, setBatchNames] = useState<Record<number, string>>({});
+  // The reports of the open AI summary dialog; "stale" for every stale summary.
+  const [aiDialog, setAiDialog] = useState<number[] | "stale" | null>(null);
+  const [aiJobId, setAiJobId] = useState<number | null>(() => {
+    const stored = Number(localStorage.getItem(AI_JOB_KEY));
+    return stored > 0 ? stored : null;
+  });
+
+  function showAiJob(jobId: number | null) {
+    if (jobId === null) localStorage.removeItem(AI_JOB_KEY);
+    else localStorage.setItem(AI_JOB_KEY, String(jobId));
+    setAiJobId(jobId);
+  }
 
   const selection = useSelection(useMemo(() => filterKey(state), [state]));
   const requestKey = JSON.stringify([listQuery, countsQuery, reload]);
@@ -245,7 +261,14 @@ export function ReportsListPage() {
     <>
       <div className="page-header">
         <h1>Reports</h1>
+        <button type="button" className="btn" onClick={() => setAiDialog("stale")}>
+          Regenerate stale AI summaries
+        </button>
       </div>
+
+      {aiJobId !== null && (
+        <AISummaryBatchStatus key={aiJobId} jobId={aiJobId} onDismiss={() => showAiJob(null)} />
+      )}
 
       {noReports ? (
         <section className="card">
@@ -308,6 +331,7 @@ export function ReportsListPage() {
                 busy={busy}
                 onSelectAll={selectAllMatching}
                 onRegenerate={regenerateSelected}
+                onAISummaries={() => setAiDialog([...selection.ids])}
                 onClear={selection.clear}
               />
             )}
@@ -343,6 +367,17 @@ export function ReportsListPage() {
             )}
           </section>
         </>
+      )}
+
+      {aiDialog && (
+        <AISummaryBatchDialog
+          reportIds={aiDialog === "stale" ? null : aiDialog}
+          onClose={() => setAiDialog(null)}
+          onStarted={(jobId) => {
+            setAiDialog(null);
+            showAiJob(jobId);
+          }}
+        />
       )}
 
       {snack && (
