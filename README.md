@@ -253,6 +253,25 @@ cd frontend && npm run gen:api
 
 Sign-in comes with #12. Until then the client already sends same-origin cookies, any `401` from the API sends the user to `/login?next=<page>`, and `useAuth()` returns `{ user: null }`.
 
+## AI prompt regression check
+
+Run `scripts/ai_regression.py` before releasing any new prompt version. It runs the edit function and then the summary (on the polished edit output) for about 10 held-out reports, with the output schema enforced. It writes `results.json` and `table.txt` to `export/ai-regression/<version>-<time>/`, prints a pass/fail table, and exits 1 if any check fails. This run makes real API calls.
+
+```bash
+ANTHROPIC_API_KEY=... python scripts/ai_regression.py --db wildfire.db --version v2
+python scripts/ai_regression.py --db wildfire.db --report 12 --report 40   # choose the reports
+```
+
+By default the script picks reports round-robin across phases (the `BuildingID` prefix) and rating bands. It skips Not Determinable reports and the reports the version's examples come from. It checks:
+
+- Both functions: the output matches the schema, and it uses none of the banned phrases ("Wild fire", "non-combustible", "you", "we", "our", "must", "Low Moderate").
+- Edit: the `id`, `type` and `number` of each item come back unchanged. Each edited text has the same numbers as its input text, and a blank field stays blank.
+- Summary: `rating_band` matches the input band. Every number is in the input's text or is a zone boundary, and no total or section score is stated. The conclusion opens with the standard sentence. Strengths and improvements together are 35-80 words, and the conclusion is 70-110 words.
+
+The checks do not judge tone, so read a sample of the outputs before you release the version.
+
+To add a prompt version, copy the latest `ai_prompts/vN/` directory to `ai_prompts/vN+1/` and edit the copy. Never edit a released version in place. The app uses the latest version by default. Run this check with `--version vN+1` and compare it with a run of the previous version.
+
 ## Tests
 
 ```bash
