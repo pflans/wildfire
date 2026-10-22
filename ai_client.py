@@ -107,31 +107,46 @@ def parse_output(response, function: str, version: str | None = None) -> dict:
     return output
 
 
-def run(function: str, payload: dict, *, version: str | None = None,
-        client: anthropic.Anthropic | None = None, model: str | None = None) -> AIResult:
-    """Send one report to an AI function and return its validated output with provenance."""
-    version = version or ai_prompts.latest_version()
-    check_input(payload, function, version)
-    system = ai_prompts.load_prompt(function, version)
-    schema = request_schema(function, version)
-    user_message = json.dumps(payload, indent=2, ensure_ascii=False)
-    client = client or make_client()
-    response = client.messages.create(
-        model=model or config.AI_MODEL,
-        max_tokens=config.AI_MAX_TOKENS,
-        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": user_message}],
-        output_config={"format": {"type": "json_schema", "schema": schema}},
-    )
+def request_params(function: str, payload: dict, version: str, model: str | None = None) -> dict:
+    """The Messages API parameters of one report: the frozen system prompt (cached across
+    reports), the report JSON as the user message, and the output schema."""
+    return {
+        "model": model or config.AI_MODEL,
+        "max_tokens": config.AI_MAX_TOKENS,
+        "system": [{"type": "text", "text": ai_prompts.load_prompt(function, version),
+                    "cache_control": {"type": "ephemeral"}}],
+        "messages": [{"role": "user", "content": user_message(payload)}],
+        "output_config": {"format": {"type": "json_schema",
+                                     "schema": request_schema(function, version)}},
+    }
+
+
+def user_message(payload: dict) -> str:
+    return json.dumps(payload, indent=2, ensure_ascii=False)
+
+
+def result_from(response, function: str, version: str, payload: dict) -> AIResult:
+    """The validated AIResult of a response (a Messages API response or a batch result's
+    message) to the request built from payload."""
     output = parse_output(response, function, version)
     usage = response.usage
     return AIResult(
         output=output,
         prompt_version=version,
         model=response.model,
-        user_message=user_message,
+        user_message=user_message(payload),
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
         cache_read_tokens=usage.cache_read_input_tokens or 0,
         cache_write_tokens=usage.cache_creation_input_tokens or 0,
     )
+
+
+def run(function: str, payload: dict, *, version: str | None = None,
+        client: anthropic.Anthropic | None = None, model: str | None = None) -> AIResult:
+    """Send one report to an AI function and return its validated output with provenance."""
+    version = version or ai_prompts.latest_version()
+    check_input(payload, function, version)
+    params = request_params(function, payload, version, model)
+    client = client or make_client()
+    return result_from(client.messages.create(**params), function, version, payload)

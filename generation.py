@@ -13,15 +13,19 @@ summary_sheet.
 ai_edit runs the AI edit of a report's findings and notes (#170); it is queued on a report's
 first version and afterwards only on request. ai_summary writes the report's summary text
 (#171); the first one is queued when an edit is first accepted, later ones only on request.
+ai_summary_batch sends many summaries through the Message Batches API (#174); it goes back in
+the queue while the batch runs.
 """
 import json
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 import anthropic
 
+import ai_batch
 import ai_client
 import ai_edit
 import ai_inputs
@@ -255,6 +259,22 @@ def regenerate_report(job, ctx):
     )
 
 
+@contextmanager
+def _ai_errors():
+    """Turn AI client and API errors into job errors: retry later on 429, 5xx, overloaded
+    and connection errors (the SDK has already retried them), else fail."""
+    try:
+        yield
+    except (ai_client.AIDisabledError, ai_client.AIInputError, ai_client.AIResponseError) as exc:
+        raise GenerationError(str(exc)) from exc
+    except anthropic.APIConnectionError as exc:
+        raise TransientError(str(exc)) from exc
+    except anthropic.APIStatusError as exc:
+        if exc.status_code == 429 or exc.status_code >= 500:
+            raise TransientError(str(exc)) from exc
+        raise GenerationError(str(exc)) from exc
+
+
 def _run_ai(job, ctx, function, payload, check, accept=None):
     """Run an AI function on payload and save the result. Without force, a result for the
     same input is kept (no API call). A response that fails `check(payload, output)` fails the
@@ -269,18 +289,9 @@ def _run_ai(job, ctx, function, payload, check, accept=None):
                                   latest["id"], input_hash)
 
     ctx.progress(function, 1, 2)
-    try:
+    with _ai_errors():
         result = ai_client.run(function, payload, version=version)
         check(payload, result.output)
-    except (ai_client.AIDisabledError, ai_client.AIInputError, ai_client.AIResponseError) as exc:
-        raise GenerationError(str(exc)) from exc
-    except anthropic.APIConnectionError as exc:
-        raise TransientError(str(exc)) from exc
-    except anthropic.APIStatusError as exc:
-        # The SDK has already retried 429, 5xx and overloaded; the worker retries them later.
-        if exc.status_code == 429 or exc.status_code >= 500:
-            raise TransientError(str(exc)) from exc
-        raise GenerationError(str(exc)) from exc
     return db.complete_ai_job(ctx.db_path, job["id"], job["worker_id"], function, result,
                               input_hash, accept=accept)
 
@@ -309,6 +320,104 @@ def ai_summary_report(job, ctx):
         raise GenerationError("A Not Determinable report has no AI summary.")
     return _run_ai(job, ctx, ai_summary.FUNCTION, payload, ai_summary.check_output,
                    accept=ai_summary.output_fields)
+
+
+def _poll_later(job, ctx, payload, progress):
+    run_after = datetime.now(timezone.utc) + timedelta(seconds=config.AI_BATCH_POLL_S)
+    db.defer_job(ctx.db_path, job["id"], job["worker_id"], run_after.isoformat(), payload,
+                 progress)
+
+
+def ai_summary_batch(job, ctx):
+    """Handler for 'ai_summary_batch' jobs (#174): send the selected reports' summaries
+    through the Message Batches API, then store each result as it is read, with the same
+    checks as a single run. The job is put back in the queue while the batch runs."""
+    payload = json.loads(job["payload_json"])
+    with _ai_errors():
+        client = ai_client.make_client()
+    if "message_batch_id" not in payload:
+        ctx.progress("select", 0, 1)
+        selected, skipped = ai_batch.select(ctx.db_path, payload["report_ids"], payload["force"])
+        state = {"skipped": skipped, "prompt_version": ai_prompts.latest_version(),
+                 "after_result_id": db.max_ai_result_id(ctx.db_path),
+                 "input_hashes": {str(rid): ai_inputs.input_hash(p) for rid, p in selected.items()}}
+        if not selected:
+            return db.complete_batch_job(ctx.db_path, job["id"], job["worker_id"],
+                                         {"run_report": _run_report(state, [], [])})
+        with _ai_errors():
+            batch = client.messages.batches.create(requests=[
+                {"custom_id": ai_batch.custom_id(rid),
+                 "params": ai_client.request_params(ai_summary.FUNCTION, p, state["prompt_version"])}
+                for rid, p in selected.items()])
+        return _poll_later(job, ctx, {**payload, **state, "message_batch_id": batch.id},
+                           {"stage": "batch", "completed": 0, "total": len(selected)})
+
+    total = len(payload["input_hashes"])
+    with _ai_errors():
+        batch = client.messages.batches.retrieve(payload["message_batch_id"])
+    if batch.processing_status != "ended":
+        counts = batch.request_counts
+        done = counts.succeeded + counts.errored + counts.canceled + counts.expired
+        return _poll_later(job, ctx, payload, {"stage": "batch", "completed": done,
+                                               "total": total})
+    usages, failures, processed = [], [], 0
+    with _ai_errors():
+        results = list(client.messages.batches.results(payload["message_batch_id"]))
+    returned = set()
+    for i, item in enumerate(results):
+        rid = ai_batch.report_id(item.custom_id)
+        returned.add(str(rid))
+        if item.result.type == "succeeded":
+            usages.append(item.result.message.usage)
+        try:
+            _store_batch_summary(ctx.db_path, payload, rid, item.result)
+            processed += 1
+        except (ai_client.AIInputError, ai_client.AIResponseError, db.NotFoundError,
+                db.ConflictError) as exc:
+            failures.append({"report_id": rid, "error": str(exc)})
+        ctx.progress("store", i + 1, total)
+    failures += [{"report_id": int(rid), "error": "no result returned"}
+                 for rid in payload["input_hashes"] if rid not in returned]
+    return db.complete_batch_job(ctx.db_path, job["id"], job["worker_id"], {
+        "run_report": _run_report(payload, usages, failures, processed)})
+
+
+def _store_batch_summary(db_path, state, rid, result):
+    """Check one batch result against the report's current input and store it."""
+    if result.type != "succeeded":
+        raise ai_client.AIResponseError(f"request {result.type}")
+    version, input_hash = state["prompt_version"], state["input_hashes"][str(rid)]
+    latest = db.latest_ai_result(db_path, rid, ai_summary.FUNCTION, version, config.AI_MODEL)
+    if latest and latest["id"] > state["after_result_id"] and latest["input_hash"] == input_hash:
+        return  # stored by an earlier attempt of this job
+    payload = ai_summary.current_input(db_path, rid)
+    if ai_inputs.input_hash(payload) != input_hash:
+        raise ai_client.AIResponseError("the report changed while the batch ran")
+    ai_client.check_input(payload, ai_summary.FUNCTION, version)
+    stored = ai_client.result_from(result.message, ai_summary.FUNCTION, version, payload)
+    ai_summary.check_output(payload, stored.output)
+    db.store_ai_summary(db_path, rid, stored, input_hash, ai_summary.output_fields(stored.output))
+
+
+def _run_report(state, usages, failures, processed=0):
+    """The end-of-run report of an ai_summary_batch job."""
+    tokens = {
+        "input_tokens": sum(u.input_tokens for u in usages),
+        "output_tokens": sum(u.output_tokens for u in usages),
+        "cache_read_tokens": sum(u.cache_read_input_tokens or 0 for u in usages),
+        "cache_write_tokens": sum(u.cache_creation_input_tokens or 0 for u in usages),
+    }
+    prompt = tokens["input_tokens"] + tokens["cache_read_tokens"] + tokens["cache_write_tokens"]
+    return {
+        "processed": processed,
+        "skipped": len(state["skipped"]),
+        "failed": len(failures),
+        **tokens,
+        "total_tokens": prompt + tokens["output_tokens"],
+        "cache_hit_rate": round(tokens["cache_read_tokens"] / prompt, 4) if prompt else None,
+        "skipped_reports": state["skipped"],
+        "failures": failures,
+    }
 
 
 def sync_batch_source(job, ctx):
@@ -344,4 +453,5 @@ HANDLERS = {
     "batch_summary": summary_sheet.batch_summary,
     "ai_edit": ai_edit_report,
     "ai_summary": ai_summary_report,
+    "ai_summary_batch": ai_summary_batch,
 }

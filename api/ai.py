@@ -1,7 +1,8 @@
 """AI edit of a report's findings and notes (#170): run, review, accept and revert. AI summary
-(#171): run, view, and the prompt that produced it."""
+(#171): run, view, and the prompt that produced it. Batch summaries (#174): estimate and run."""
 import marshmallow as ma
 
+import ai_batch
 import ai_edit
 import ai_inputs
 import ai_prompts
@@ -11,7 +12,7 @@ import db
 from api.blueprint import Blueprint
 from api.context import database, not_found, request_actor
 from api.errors import abort
-from api.jobs import JobSchema, job_body
+from api.jobs import JobSchema, SkippedReportSchema, job_body
 
 blp = Blueprint(
     "ai", __name__, url_prefix="/api/v1/reports",
@@ -19,6 +20,96 @@ blp = Blueprint(
                 "(Overall Risk and Conclusion text). The AI writes text only; scores, severities "
                 "and Y/N values are never read from its output.",
 )
+
+
+batch_blp = Blueprint(
+    "ai-batch", __name__, url_prefix="/api/v1/ai",
+    description="AI summaries of many reports at once, through the Message Batches API.",
+)
+
+
+class SummarySelectionSchema(ma.Schema):
+    report_ids = ma.fields.List(ma.fields.Integer(), validate=ma.validate.Length(min=1),
+                                metadata={"description": "Reports to summarize"})
+    all_stale = ma.fields.Boolean(load_default=False, metadata={
+        "description": "Every report whose summary is stale (instead of report_ids)"})
+    force = ma.fields.Boolean(load_default=False, metadata={
+        "description": "Also send the given reports whose summary is current"})
+
+    @ma.validates_schema
+    def one_selection(self, data, **kwargs):
+        if bool(data.get("report_ids")) == bool(data.get("all_stale")):
+            raise ma.ValidationError("Give report_ids or all_stale: true.", "report_ids")
+
+
+class RunSummaryBatchSchema(SummarySelectionSchema):
+    confirmed = ma.fields.Boolean(required=True, validate=ma.validate.Equal(True), metadata={
+        "description": "Must be true: the user has seen the estimate"})
+
+
+class CostRangeSchema(ma.Schema):
+    low = ma.fields.Float(required=True)
+    high = ma.fields.Float(required=True)
+
+
+class SummaryEstimateSchema(ma.Schema):
+    report_count = ma.fields.Integer(required=True, metadata={"description": "Reports to send"})
+    skipped = ma.fields.List(ma.fields.Nested(SkippedReportSchema), required=True)
+    input_tokens = ma.fields.Integer(required=True, metadata={
+        "description": "Input tokens of all requests, from the token-counting endpoint"})
+    model = ma.fields.String(required=True)
+    cost_usd = ma.fields.Nested(CostRangeSchema, allow_none=True, metadata={
+        "description": "Rough batch cost; null when the model's prices are unknown"})
+    note = ma.fields.String(required=True)
+
+
+ESTIMATE_NOTE = (
+    "The system prompt is cached and shared by every report; cache hits inside a batch are "
+    "best-effort, so the low cost assumes every report after the first reads it from the cache "
+    f"and the high cost assumes none do. Output is assumed to be {ai_batch.OUTPUT_TOKENS[0]} to "
+    f"{ai_batch.OUTPUT_TOKENS[1]} tokens per report. Batches cost half the standard price.")
+
+
+def _selection(body):
+    if not config.AI_ENABLED:
+        abort(503, "AI is not configured (ANTHROPIC_API_KEY).")
+    return ai_batch.select(database(), body.get("report_ids"), body["force"])
+
+
+@batch_blp.route("/summary/estimate", methods=["POST"])
+@batch_blp.doc(operationId="estimateAISummaryBatch", description=(
+    "How many reports a batch summary run would send, which it would skip and why, their "
+    "input tokens and a rough cost. Counting tokens is free; nothing is generated."))
+@batch_blp.arguments(SummarySelectionSchema, location="json")
+@batch_blp.response(200, SummaryEstimateSchema)
+@batch_blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="AI is not configured")
+def estimate_ai_summary_batch(body):
+    selected, skipped = _selection(body)
+    return {**ai_batch.estimate(selected), "skipped": skipped, "note": ESTIMATE_NOTE}
+
+
+@batch_blp.route("/summary/batch", methods=["POST"])
+@batch_blp.doc(operationId="runAISummaryBatch", description=(
+    "Queue an ai_summary_batch job that sends the selected reports through the Message "
+    "Batches API and shows each summary in its report as it is stored. Without force, reports "
+    "whose summary is current are skipped. Poll the job with getJob; its result.run_report "
+    "has the counts and token use."))
+@batch_blp.arguments(RunSummaryBatchSchema, location="json")
+@batch_blp.response(202, JobSchema)
+@batch_blp.alt_response(409, response="CONFLICT", description=(
+    "No report to send, or a batch summary job is already active (details.job_id)"))
+@batch_blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="AI is not configured")
+def run_ai_summary_batch(body):
+    selected, skipped = _selection(body)
+    if not selected:
+        abort(409, "No report needs a summary.", details={"skipped": skipped})
+    try:
+        job = db.enqueue_ai_summary_batch(
+            database(), {"report_ids": list(selected), "force": body["force"]},
+            actor=request_actor())
+    except db.ActiveJobError as exc:
+        abort(409, str(exc), details={"job_id": exc.job["id"], "status": exc.job["status"]})
+    return job_body(job), 202, {"Location": f"/api/v1/jobs/{job['id']}"}
 
 
 class RunAIEditSchema(ma.Schema):
