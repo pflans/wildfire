@@ -68,7 +68,11 @@ export function AISummaryBatchStatus({
   const pct = progress && progress.total > 0 ? (progress.completed / progress.total) * 100 : 0;
 
   return (
-    <section className="card stack ai-batch" aria-label="AI summary batch">
+    <section
+      className="card stack"
+      style={{ padding: "var(--s4) var(--s5)", marginBottom: "var(--s5)" }}
+      aria-label="AI summary batch"
+    >
       <div className="row">
         <b>AI summaries</b>
         {job && (
