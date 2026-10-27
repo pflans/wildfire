@@ -116,6 +116,9 @@ def version_report_view(version_row):
         "cover_is_upload": bool(cover_upload),
         "map_shows_parcels": drawn("map_show_parcels"),
         "map_shows_footprints": drawn("map_show_footprints"),
+        # The zoom the version's map used (#134); older versions used the default.
+        "map_zoom": (version_row["map_zoom"] if "map_zoom" in version_row.keys() else None)
+        or mapping.DEFAULT_ZOOM,
         "generated_at": version_row["generated_at"],
         "in_wui_zone": version_row["in_wui_zone"],
         "fire_station_distance_mi": version_row["fire_station_distance_mi"],
@@ -188,7 +191,8 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None, pre
         "ai_summary": ai_summary,
         # The template shows the scale bar only on the map, so it needs both.
         "map_scale": (
-            mapping.scale_bar(lat) if lat is not None and report and report["map_image_url"]
+            mapping.scale_bar(lat, report["map_zoom"])
+            if lat is not None and report and report["map_image_url"]
             else None
         ),
     }

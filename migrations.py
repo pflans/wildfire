@@ -411,6 +411,14 @@ def _version_lookup_failures(conn):
     conn.execute("ALTER TABLE report_versions ADD COLUMN lookup_failures_json TEXT NULL")
 
 
+def _map_zoom(conn):
+    # Zoom level of the reference map (#134). On reports, NULL means "use the default"
+    # (mapping.DEFAULT_ZOOM); on versions, the zoom that version's map used (NULL for versions
+    # from before this migration, which used the default).
+    for table in ("reports", "report_versions"):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN map_zoom INTEGER NULL")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -423,6 +431,7 @@ MIGRATIONS = [
     (9, "eagle_cove_ha2", _eagle_cove_ha2),
     (10, "ai_results", _ai_results),
     (11, "version_lookup_failures", _version_lookup_failures),
+    (12, "map_zoom", _map_zoom),
 ]
 
 

@@ -150,8 +150,9 @@ def _fixture_mapping(mapping):
 
     def fetch_static_map_image(parcel_geometry, building_geometry, api_key,
                                surrounding_parcel_geometries=(), locations_of_concern=(), point=None,
-                               show_parcels=True, show_footprints=True):
-        _, params = mapping.build_static_map_params(parcel_geometry, building_geometry, point)
+                               show_parcels=True, show_footprints=True, zoom=mapping.DEFAULT_ZOOM):
+        _, params = mapping.build_static_map_params(parcel_geometry, building_geometry, point,
+                                                    zoom=zoom)
         center_lon, center_lat = (float(v) for v in params["center"].split(","))
         size = mapping.DEFAULT_SIZE
         basemap = Image.open(io.BytesIO(_image_bytes((size, size), (74, 92, 58), 1, "PNG")))
@@ -305,8 +306,10 @@ def main():
                         help="Report template to render.")
     parser.add_argument("--hide-parcels", action="store_true", help="Leave the parcel outlines off the map.")
     parser.add_argument("--hide-footprints", action="store_true", help="Leave the building footprint off the map.")
+    parser.add_argument("--zoom", type=int, default=18, help="Zoom level of the map (default 18).")
     args = parser.parse_args()
-    map_settings = {"show_parcels": not args.hide_parcels, "show_footprints": not args.hide_footprints}
+    map_settings = {"show_parcels": not args.hide_parcels, "show_footprints": not args.hide_footprints,
+                    "zoom": args.zoom}
     generate(args.output_dir, pages=args.pages, no_parcel=args.no_parcel, template=args.template,
              map_settings=map_settings)
 

@@ -4,7 +4,7 @@ regenerate_report re-computes a report's data and images into a staging director
 publishes them as the next version. Saved overrides are keyed on the report and are never
 changed here; db.complete_regeneration snapshots them into the new version (#89), and copies
 an uploaded cover image into it (#114). The report's map settings pick the layers drawn on
-the map, and the version records them (#133).
+the map and its zoom, and the version records them (#133, #134).
 
 sync_batch_source imports the batch's source layer, an Eagle Cove-schema layer, into the batch
 (features stored under negative objectids, see db.layer_objectid); batch_summary lives in

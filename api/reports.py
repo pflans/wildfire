@@ -139,12 +139,16 @@ class MapLayersSchema(ma.Schema):
         "description": "Draw the subject and surrounding parcel outlines"})
     show_footprints = ma.fields.Boolean(required=True, metadata={
         "description": "Draw the building footprint outline"})
+    zoom = ma.fields.Integer(required=True, metadata={
+        "description": "Zoom level of the satellite map"})
 
 
 class MapSettingsSchema(ma.Schema):
     show_parcels = ma.fields.Boolean(required=True, allow_none=True, metadata={
         "description": "The report's override (null: use the default)"})
     show_footprints = ma.fields.Boolean(required=True, allow_none=True, metadata={
+        "description": "The report's override (null: use the default)"})
+    zoom = ma.fields.Integer(required=True, allow_none=True, metadata={
         "description": "The report's override (null: use the default)"})
     effective = ma.fields.Nested(MapLayersSchema, required=True, metadata={
         "description": "The values the next regeneration uses"})
@@ -292,6 +296,11 @@ class UpdateMapSettingsSchema(ma.Schema):
         "description": "Draw the parcel outlines; null clears the override"})
     show_footprints = StrictBoolean(allow_none=True, metadata={
         "description": "Draw the building footprint; null clears the override"})
+    zoom = ma.fields.Integer(
+        strict=True, allow_none=True, validate=ma.validate.Range(*db.MAP_ZOOM_RANGE),
+        metadata={"description": f"Zoom level of the satellite map, {db.MAP_ZOOM_RANGE[0]} "
+                                 f"(widest) to {db.MAP_ZOOM_RANGE[1]} (closest; default "
+                                 f"{db.MAP_DEFAULTS['zoom']}); null clears the override"})
 
     @ma.validates_schema
     def _check_not_empty(self, data, **kwargs):
@@ -608,9 +617,9 @@ def get_report_map_settings(report_id):
 @blp.route("/<int:report_id>/map", methods=["PUT"])
 @blp.doc(
     operationId="updateReportMapSettings",
-    description="Override which layers the reference map draws. Settings left out are not "
-                "changed; null clears the override, so the default (shown) applies. Like "
-                "saved edits, they show from the next regeneration on.",
+    description="Override which layers the reference map draws and its zoom. Settings left "
+                "out are not changed; null clears the override, so the default (layers shown, "
+                "zoom 18) applies. Like saved edits, they show from the next regeneration on.",
 )
 @blp.arguments(UpdateMapSettingsSchema, location="json")
 @blp.response(200, MapSettingsSchema)

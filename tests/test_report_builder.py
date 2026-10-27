@@ -172,6 +172,18 @@ def test_compute_report_with_parcels_hidden_skips_the_surrounding_parcels(tmp_pa
     assert result["map_image_path"] == "images/map.png"
 
 
+def test_compute_report_draws_the_map_and_scale_bar_at_the_zoom(tmp_path):
+    result, mock_mapping, _, parcel_geometry = _compute_report_with_locations(
+        tmp_path, lambda *a, **k: ([], []),
+        map_settings={"show_parcels": True, "show_footprints": True, "zoom": 16},
+    )
+
+    assert mock_mapping.static_map_bbox.call_args.args == (parcel_geometry, None, (-111.5, 40.68), 16)
+    assert mock_mapping.fetch_static_map_image.call_args.kwargs["zoom"] == 16
+    mock_mapping.scale_bar.assert_called_once_with(40.68, 16)
+    assert result["map_scale"] == mock_mapping.scale_bar.return_value
+
+
 def test_location_of_concern_rows_formats_rows_and_photo_urls():
     report = {"locations_of_concern": [
         {"kind": "polygon", "number": 1, "label": "Polygon 1", "findings": None, "recommendations": None, "photos": []},
@@ -288,7 +300,7 @@ def _compute_with_mocks(tmp_path, mapping):
 def test_compute_report_returns_scale_bar_for_the_reference_map(tmp_path):
     import mapping as real_mapping
     from unittest.mock import MagicMock
-    mapping = MagicMock()
+    mapping = MagicMock(DEFAULT_ZOOM=real_mapping.DEFAULT_ZOOM)
     mapping.fetch_static_map_image.return_value = b"png-bytes"
     mapping.scale_bar.side_effect = real_mapping.scale_bar
 

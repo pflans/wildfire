@@ -65,9 +65,9 @@ def compute_report(
     map and slope use the building footprint, and locations of concern are searched within
     geometry.NO_PARCEL_BUFFER_M of the point.
 
-    map_settings ({"show_parcels": bool, "show_footprints": bool}, default both shown) picks
-    the layers drawn on the reference map (#133). Hidden parcels also skip the surrounding
-    parcel lookup."""
+    map_settings ({"show_parcels": bool, "show_footprints": bool, "zoom": int}, default both
+    shown at mapping.DEFAULT_ZOOM) picks the layers drawn on the reference map (#133) and its
+    zoom (#134). Hidden parcels also skip the surrounding parcel lookup."""
     notes = []
     os.makedirs(image_dir, exist_ok=True)
     point = (lon, lat)
@@ -156,6 +156,7 @@ def compute_report(
     try:
         show_parcels = map_settings["show_parcels"] if map_settings else True
         show_footprints = map_settings["show_footprints"] if map_settings else True
+        zoom = (map_settings or {}).get("zoom", mapping.DEFAULT_ZOOM)
         surrounding_parcel_geometries = []
         try:
             if show_parcels:
@@ -163,7 +164,7 @@ def compute_report(
                     nearby["geometry"]
                     for nearby in geometry.features_within_bbox(
                         parcels_path,
-                        mapping.static_map_bbox(parcel_geometry, building_geometry, point),
+                        mapping.static_map_bbox(parcel_geometry, building_geometry, point, zoom),
                     )
                     if nearby["geometry"] != parcel_geometry
                 ]
@@ -174,12 +175,12 @@ def compute_report(
             parcel_geometry, building_geometry, config.AZURE_MAPS_KEY,
             surrounding_parcel_geometries=surrounding_parcel_geometries,
             locations_of_concern=concerns, point=point,
-            show_parcels=show_parcels, show_footprints=show_footprints,
+            show_parcels=show_parcels, show_footprints=show_footprints, zoom=zoom,
         )
         with open(os.path.join(image_dir, "map.png"), "wb") as f:
             f.write(image_bytes)
         map_image_path = "images/map.png"
-        map_scale = mapping.scale_bar(lat)
+        map_scale = mapping.scale_bar(lat, zoom)
     except Exception as exc:
         notes.append(f"map image failed: {exc}")
 

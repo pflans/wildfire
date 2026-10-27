@@ -50,10 +50,11 @@ def _center(geometries):
 
 
 def build_static_map_params(parcel_geometry, building_geometry=None, point=None,
-                            show_parcels=True, show_footprints=True):
+                            show_parcels=True, show_footprints=True, zoom=DEFAULT_ZOOM):
     """Static map request centered on the parcel and building. With neither (a property
     with no parcel or footprint, #139) it centers on point=(lon, lat). show_parcels and
-    show_footprints=False leave those outlines off the map without moving its center (#133)."""
+    show_footprints=False leave those outlines off the map without moving its center (#133).
+    zoom is the map's zoom level (#134)."""
     geometries = [g for g in (parcel_geometry, building_geometry) if g]
     center_lon, center_lat = _center(geometries) if geometries else point
 
@@ -66,7 +67,7 @@ def build_static_map_params(parcel_geometry, building_geometry=None, point=None,
     params = {
         "api-version": API_VERSION,
         "center": f"{center_lon},{center_lat}",
-        "zoom": DEFAULT_ZOOM,
+        "zoom": zoom,
         "width": DEFAULT_SIZE,
         "height": DEFAULT_SIZE,
         "path": paths,
@@ -114,9 +115,9 @@ def _frame_bounds(center_lon, center_lat, zoom, size=DEFAULT_SIZE):
     return left, bottom, right, top
 
 
-def static_map_bbox(parcel_geometry, building_geometry=None, point=None):
+def static_map_bbox(parcel_geometry, building_geometry=None, point=None, zoom=DEFAULT_ZOOM):
     """(left, right, bottom, top) in degrees covered by the image fetch_static_map_image returns."""
-    _, params = build_static_map_params(parcel_geometry, building_geometry, point)
+    _, params = build_static_map_params(parcel_geometry, building_geometry, point, zoom=zoom)
     center_lon, center_lat = (float(v) for v in params["center"].split(","))
     left, bottom, right, top = _frame_bounds(center_lon, center_lat, params["zoom"])
     return left, right, bottom, top
@@ -206,12 +207,12 @@ def scale_bar(center_lat, zoom=DEFAULT_ZOOM, size_px=DEFAULT_SIZE):
 def fetch_static_map_image(
     parcel_geometry, building_geometry, api_key,
     surrounding_parcel_geometries=(), locations_of_concern=(), point=None,
-    show_parcels=True, show_footprints=True,
+    show_parcels=True, show_footprints=True, zoom=DEFAULT_ZOOM,
 ):
-    """The reference map PNG. show_parcels=False leaves off the subject and surrounding parcel
-    outlines, show_footprints=False the building footprint (#133)."""
+    """The reference map PNG at zoom (#134). show_parcels=False leaves off the subject and
+    surrounding parcel outlines, show_footprints=False the building footprint (#133)."""
     url, params = build_static_map_params(
-        parcel_geometry, building_geometry, point, show_parcels, show_footprints)
+        parcel_geometry, building_geometry, point, show_parcels, show_footprints, zoom)
     response = requests.get(url, params=params, headers={"subscription-key": api_key})
     content_type = response.headers.get("Content-Type", "")
     if not content_type.startswith("image/"):

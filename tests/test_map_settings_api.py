@@ -1,5 +1,6 @@
-"""Report map settings (#133): show or hide the parcels and the building footprint on the
-reference map. Versions record the layers their map drew, and the legend lists only those."""
+"""Report map settings (#133, #134): show or hide the parcels and the building footprint on the
+reference map, and its zoom. Versions record the layers their map drew, and the legend lists
+only those; the scale bar follows the version's zoom."""
 import json
 import os
 
@@ -10,7 +11,8 @@ import db
 from jobs_support import actions, fake_services, run, seed_report, sql, versions
 
 REPORTS = "/api/v1/reports"
-DEFAULTS = {"show_parcels": True, "show_footprints": True}
+DEFAULTS = {"show_parcels": True, "show_footprints": True, "zoom": 18}
+NO_OVERRIDES = {"show_parcels": None, "show_footprints": None, "zoom": None}
 
 
 @pytest.fixture
@@ -64,7 +66,7 @@ def regenerate(client, path, root, rid):
 # --- DB ----------------------------------------------------------------------------------------
 
 def test_db_defaults_to_no_overrides(path, rid):
-    assert db.get_map_settings(path, rid) == {"show_parcels": None, "show_footprints": None}
+    assert db.get_map_settings(path, rid) == NO_OVERRIDES
     assert db.effective_map_settings(db.get_map_settings(path, rid)) == DEFAULTS
     assert db.get_map_settings(path, 999) is None
 
@@ -73,9 +75,9 @@ def test_db_set_changes_only_the_given_settings_and_audits_them(path, rid):
     assert db.set_map_settings(path, rid, {"show_parcels": False}, actor="ann") is True
     assert db.set_map_settings(path, rid, {"show_parcels": False, "show_footprints": None}) is False
 
-    assert db.get_map_settings(path, rid) == {"show_parcels": False, "show_footprints": None}
+    assert db.get_map_settings(path, rid) == {**NO_OVERRIDES, "show_parcels": False}
     assert db.effective_map_settings(db.get_map_settings(path, rid)) == {
-        "show_parcels": False, "show_footprints": True}
+        **DEFAULTS, "show_parcels": False}
     (event,) = actions(path, rid, "map.updated")
     assert event["actor"] == "ann"
     assert json.loads(event["details_json"]) == {
@@ -96,7 +98,7 @@ def test_get_returns_overrides_and_effective_values(client, rid):
     resp = client.get(f"{REPORTS}/{rid}/map")
 
     assert resp.status_code == 200
-    assert resp.get_json() == {"show_parcels": None, "show_footprints": None, "effective": DEFAULTS}
+    assert resp.get_json() == {**NO_OVERRIDES, "effective": DEFAULTS}
     assert client.get(f"{REPORTS}/{rid}").get_json()["map"] == resp.get_json()
     error(client.get(f"{REPORTS}/999/map"), 404)
 
@@ -105,13 +107,13 @@ def test_put_sets_and_clears_overrides(client, path, rid):
     resp = put(client, rid, {"show_parcels": False, "show_footprints": False})
     assert resp.status_code == 200
     assert resp.get_json() == {
-        "show_parcels": False, "show_footprints": False,
-        "effective": {"show_parcels": False, "show_footprints": False}}
+        "show_parcels": False, "show_footprints": False, "zoom": None,
+        "effective": {"show_parcels": False, "show_footprints": False, "zoom": 18}}
 
     resp = put(client, rid, {"show_footprints": None})
     assert resp.get_json() == {
-        "show_parcels": False, "show_footprints": None,
-        "effective": {"show_parcels": False, "show_footprints": True}}
+        "show_parcels": False, "show_footprints": None, "zoom": None,
+        "effective": {"show_parcels": False, "show_footprints": True, "zoom": 18}}
     assert client.get(f"{REPORTS}/{rid}").get_json()["map"] == resp.get_json()
     assert [json.loads(e["details_json"]) for e in actions(path, rid, "map.updated")] == [
         {"before": {"show_parcels": None, "show_footprints": None},
@@ -130,6 +132,11 @@ def test_put_with_unchanged_values_is_a_no_op(client, path, rid):
     {"show_parcels": 0},
     {"show_parcels": "false"},
     {"show_zoom": True},
+    {"zoom": 14},
+    {"zoom": 20},
+    {"zoom": "17"},
+    {"zoom": 17.5},
+    {"zoom": True},
 ])
 def test_put_validates_the_body(client, path, rid, body):
     error(put(client, rid, body), 422)
@@ -188,3 +195,46 @@ def test_versions_from_before_the_settings_show_every_layer(client, path, rid):
                      "WHERE report_id = ?", (rid,))[0][:] == (None, None)
     assert legend(client, rid, 1) == ["Parcel Boundary", "Surrounding Parcels",
                                       "Building Footprint"]
+
+
+# --- zoom (#134) -------------------------------------------------------------------------------
+
+def test_put_sets_and_clears_the_zoom_and_audits_it(client, path, rid):
+    resp = put(client, rid, {"zoom": 16})
+    assert resp.status_code == 200
+    assert resp.get_json() == {**NO_OVERRIDES, "zoom": 16, "effective": {**DEFAULTS, "zoom": 16}}
+    assert db.get_map_settings(path, rid)["zoom"] == 16
+
+    assert put(client, rid, {"zoom": None}).get_json() == {**NO_OVERRIDES, "effective": DEFAULTS}
+    assert [json.loads(e["details_json"]) for e in actions(path, rid, "map.updated")] == [
+        {"before": {"zoom": None}, "after": {"zoom": 16}},
+        {"before": {"zoom": 16}, "after": {"zoom": None}},
+    ]
+
+
+@pytest.mark.parametrize("zoom", [15, 19])
+def test_put_accepts_the_ends_of_the_zoom_range(client, rid, zoom):
+    assert put(client, rid, {"zoom": zoom}).get_json()["effective"]["zoom"] == zoom
+
+
+def scale_bar_style(client, rid, version):
+    html = client.get(f"{REPORTS}/{rid}/versions/{version}/preview/").get_data(as_text=True)
+    start = html.index('class="scale-bar"')
+    return html[start:html.index(">", start)]
+
+
+def test_regeneration_uses_and_records_the_zoom(client, path, root, rid, fakes):
+    v2 = regenerate(client, path, root, rid)
+    put(client, rid, {"zoom": 16})
+    v3 = regenerate(client, path, root, rid)
+    put(client, rid, {"zoom": None})
+
+    assert (v2["map_zoom"], v3["map_zoom"]) == (18, 16)
+    assert fakes.mapping.fetch_static_map_image.call_args.kwargs["zoom"] == 16
+    assert fakes.mapping.static_map_bbox.call_args.args[-1] == 16
+    # Each version's scale bar follows the zoom its map used, not the report's current setting.
+    # Version 1 is from before the zoom setting, so it uses the default like version 2.
+    assert scale_bar_style(client, rid, 1) == scale_bar_style(client, rid, 2)
+    assert scale_bar_style(client, rid, 2) != scale_bar_style(client, rid, 3)
+    assert sql(path, "SELECT map_zoom FROM report_versions WHERE report_id = ? AND version = 1",
+               (rid,))[0][0] is None

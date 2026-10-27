@@ -399,8 +399,8 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     snapshots the source attributes and the report's saved overrides, so it always renders
     the same way (#89). `cover_image_path` is the version's own copy of an uploaded cover
     (relative to its directory), or None for its Street View photo (#114). `map_settings` is
-    what the version's map drew ({"show_parcels": bool, "show_footprints": bool}), or None
-    for both (#133). `lookup_failures` lists the data lookups that failed while generating it.
+    what the version's map drew ({"show_parcels": bool, "show_footprints": bool, "zoom": int}),
+    or None for the defaults (#133, #134). `lookup_failures` lists the data lookups that failed while generating it.
     Returns (report_id, version).
     """
     missing = set(_DATA_COLS) - set(data)
@@ -432,14 +432,14 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     placeholders = ", ".join("?" for _ in _DATA_COLS)
     conn.execute(
         f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
-        f"source_attributes_json, overrides_json, cover_image_path, map_show_parcels, "
-        f"map_show_footprints, lookup_failures_json, storage_path, created_by, created_at) "
-        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        f"source_attributes_json, overrides_json, cover_image_path, {_MAP_COLUMNS}, "
+        f"lookup_failures_json, storage_path, created_by, created_at) "
+        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             report_id, version, *(data[c] for c in _DATA_COLS),
             feat["attributes"] if feat else None,
             json.dumps(overrides) if overrides else None, cover_image_path,
-            *(map_settings[name] if map_settings else None for name in MAP_DEFAULTS),
+            *(map_settings.get(name) if map_settings else None for name in MAP_DEFAULTS),
             json.dumps(list(lookup_failures)) if lookup_failures else None,
             storage_path, actor, now,
         ),
@@ -754,15 +754,19 @@ def set_cover_source(db_path, report_id, source, actor=None):
         return True
 
 
-# Reference map layers (#133): setting name -> built-in default. A report stores each setting
-# as an override in reports.map_<setting>, NULL meaning "use the default".
-MAP_DEFAULTS = {"show_parcels": True, "show_footprints": True}
+# Reference map settings (#133, #134): setting name -> built-in default. A report stores each
+# setting as an override in reports.map_<setting>, NULL meaning "use the default". The zoom
+# default is mapping.DEFAULT_ZOOM (copied, so db does not import mapping).
+MAP_DEFAULTS = {"show_parcels": True, "show_footprints": True, "zoom": 18}
+# Azure's satellite imagery (microsoft.imagery) rejects zoom levels above 19.
+MAP_ZOOM_RANGE = (15, 19)
+_MAP_COLUMNS = ", ".join(f"map_{name}" for name in MAP_DEFAULTS)
 
 
 def _map_overrides(row):
     return {
-        name: None if row[f"map_{name}"] is None else bool(row[f"map_{name}"])
-        for name in MAP_DEFAULTS
+        name: None if row[f"map_{name}"] is None else type(default)(row[f"map_{name}"])
+        for name, default in MAP_DEFAULTS.items()
     }
 
 
@@ -777,8 +781,7 @@ def get_map_settings(db_path, report_id):
     conn = get_connection(db_path)
     try:
         row = conn.execute(
-            "SELECT map_show_parcels, map_show_footprints FROM reports WHERE id = ?",
-            (report_id,),
+            f"SELECT {_MAP_COLUMNS} FROM reports WHERE id = ?", (report_id,),
         ).fetchone()
         return None if row is None else _map_overrides(row)
     finally:
@@ -792,8 +795,8 @@ def set_map_settings(db_path, report_id, changes, actor=None):
     """
     with _write_txn(db_path) as conn:
         report = conn.execute(
-            "SELECT id, batch_id, status, map_show_parcels, map_show_footprints "
-            "FROM reports WHERE id = ?", (report_id,),
+            f"SELECT id, batch_id, status, {_MAP_COLUMNS} FROM reports WHERE id = ?",
+            (report_id,),
         ).fetchone()
         if report is None:
             raise NotFoundError(f"no report with id {report_id}")

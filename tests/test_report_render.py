@@ -7,6 +7,7 @@ import sys
 import pytest
 
 import db
+import mapping
 import report_builder
 import report_fields
 import report_render
@@ -168,6 +169,15 @@ def test_vacant_land_legend_follows_the_version_parcel_setting(shown):
 
     for name in ("Parcel Boundary", "Surrounding Parcels"):
         assert (f"</span>{name}</p>" in html) == (shown != 0)
+
+
+@pytest.mark.parametrize("zoom, expected", [(None, 18), (18, 18), (16, 16)])
+def test_scale_bar_follows_the_version_zoom(zoom, expected):
+    report = report_render.version_report_view(_data("images/", map_zoom=zoom))
+    context = report_render.build_context(FIXTURE_ATTRS, report, lat=LAT)
+
+    assert report["map_zoom"] == expected
+    assert context["map_scale"] == mapping.scale_bar(LAT, expected)
 
 
 def test_vacant_land_without_a_record_or_report(tmp_path):

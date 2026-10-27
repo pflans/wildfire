@@ -118,6 +118,15 @@ def test_scale_bar_grows_when_zoomed_out():
     assert mapping.scale_bar(40.7, zoom=16)["length_ft"] > mapping.scale_bar(40.7)["length_ft"]
 
 
+@pytest.mark.parametrize("zoom", [15, 16, 17, 18, 19])
+def test_scale_bar_fits_the_map_at_every_allowed_zoom(zoom):
+    bar = mapping.scale_bar(39.5, zoom)
+
+    width_ft = mapping.DEFAULT_SIZE * mapping._meters_per_pixel(39.5, zoom) * mapping.METERS_TO_FEET
+    assert bar["width_pct"] == pytest.approx(2 * bar["length_ft"] / width_ft * 100)
+    assert 0 < bar["width_pct"] < 100
+
+
 def test_lonlat_to_pixel_puts_center_in_middle_of_image():
     x, y = mapping.lonlat_to_pixel(-111.6, 40.74, -111.6, 40.74, 18)
     assert (x, y) == pytest.approx((400, 400))
@@ -145,6 +154,21 @@ def test_static_map_bbox_is_centered_on_the_map_center():
     assert (left + right) / 2 == pytest.approx(-111.6)
     assert (bottom + top) / 2 == pytest.approx(40.74, abs=1e-6)
     assert left < -111.6005 and right > -111.5995
+
+
+@pytest.mark.parametrize("zoom", [15, 19])
+def test_static_map_params_and_bbox_follow_the_zoom(zoom):
+    parcel = _square_geometry(-111.6, 40.74, 0.0005)
+
+    _, params = mapping.build_static_map_params(parcel, zoom=zoom)
+    left, right, bottom, top = mapping.static_map_bbox(parcel, zoom=zoom)
+
+    assert params["zoom"] == zoom
+    default_left, default_right, _, _ = mapping.static_map_bbox(parcel)
+    # Each zoom level halves the width the map covers.
+    assert (right - left) == pytest.approx((default_right - default_left) * 2 ** (18 - zoom))
+    assert (left + right) / 2 == pytest.approx(-111.6)
+    assert (bottom + top) / 2 == pytest.approx(40.74, abs=1e-6)
 
 
 def test_build_static_map_params_without_parcel_centers_on_building_with_no_parcel_path():
@@ -245,3 +269,18 @@ def test_fetch_static_map_image_with_parcels_hidden_draws_no_parcel_outlines(moc
 
     assert Image.open(io.BytesIO(result)).convert("RGB").getcolors() == [(800 * 800, (100, 120, 100))]
     assert mock_get.call_args.kwargs["params"]["path"] == []
+
+
+@patch("mapping.requests.get")
+def test_fetch_static_map_image_draws_the_overlays_at_the_zoom(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/png"}
+    resp.content = _fake_png_bytes()
+    mock_get.return_value = resp
+    parcel = _square_geometry(0.0, 0.0, 0.0005)
+
+    with patch("mapping.draw_reference_overlays", return_value=b"png") as draw:
+        mapping.fetch_static_map_image(parcel, None, "test-key", zoom=16)
+
+    assert mock_get.call_args.kwargs["params"]["zoom"] == 16
+    assert draw.call_args.args[3] == 16
