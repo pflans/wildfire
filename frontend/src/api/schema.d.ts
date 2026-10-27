@@ -171,7 +171,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getReportMapSettings"];
-        /** @description Override which layers the reference map draws. Settings left out are not changed; null clears the override, so the default (shown) applies. Like saved edits, they show from the next regeneration on. */
+        /** @description Override which layers the reference map draws and its zoom. Settings left out are not changed; null clears the override, so the default applies (layers shown, zoom 18). Like saved edits, they show from the next regeneration on. */
         put: operations["updateReportMapSettings"];
         post?: never;
         delete?: never;
@@ -877,12 +877,16 @@ export interface components {
             show_parcels: boolean;
             /** @description Draw the building footprint outline */
             show_footprints: boolean;
+            /** @description Satellite map zoom level; each step up halves the area shown */
+            zoom: number;
         };
         MapSettings: {
             /** @description The report's override (null: use the default) */
             show_parcels: boolean | null;
             /** @description The report's override (null: use the default) */
             show_footprints: boolean | null;
+            /** @description The report's override (null: use the default) */
+            zoom: number | null;
             /** @description The values the next regeneration uses */
             effective: components["schemas"]["MapLayers"];
         };
@@ -947,6 +951,8 @@ export interface components {
             show_parcels?: boolean | null;
             /** @description Draw the building footprint; null clears the override */
             show_footprints?: boolean | null;
+            /** @description Satellite map zoom level, 15-19 (default 18); null clears the override */
+            zoom?: number | null;
         };
         ReportVersionSummary: {
             version: number;
