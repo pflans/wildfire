@@ -391,7 +391,7 @@ def set_report_status(db_path, report_id, status, actor=None):
 
 
 def _insert_version(conn, objectid, data, storage_path, actor, extra_details=None,
-                    cover_image_path=None, map_settings=None):
+                    cover_image_path=None, map_settings=None, lookup_failures=()):
     """Append a version inside an open write transaction and set the report 'ready'.
 
     `data` maps every column in migrations.DATA_COLUMNS to its value (named, never positional,
@@ -400,7 +400,7 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     the same way (#89). `cover_image_path` is the version's own copy of an uploaded cover
     (relative to its directory), or None for its Street View photo (#114). `map_settings` is
     what the version's map drew ({"show_parcels": bool, "show_footprints": bool}), or None
-    for both (#133).
+    for both (#133). `lookup_failures` lists the data lookups that failed while generating it.
     Returns (report_id, version).
     """
     missing = set(_DATA_COLS) - set(data)
@@ -433,13 +433,14 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     conn.execute(
         f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
         f"source_attributes_json, overrides_json, cover_image_path, map_show_parcels, "
-        f"map_show_footprints, storage_path, created_by, created_at) "
-        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?, ?, ?, ?)",
+        f"map_show_footprints, lookup_failures_json, storage_path, created_by, created_at) "
+        f"VALUES (?, ?, {placeholders}, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             report_id, version, *(data[c] for c in _DATA_COLS),
             feat["attributes"] if feat else None,
             json.dumps(overrides) if overrides else None, cover_image_path,
             *(map_settings[name] if map_settings else None for name in MAP_DEFAULTS),
+            json.dumps(list(lookup_failures)) if lookup_failures else None,
             storage_path, actor, now,
         ),
     )
@@ -1404,7 +1405,7 @@ def heartbeat_job(db_path, job_id, worker_id, progress=None):
 
 def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_storage,
                           notes, actor=None, stage_cover=None, map_settings=None,
-                          queue_ai_edit=False):
+                          queue_ai_edit=False, lookup_failures=()):
     """Publish a regenerated version in one transaction. Returns the new version number.
 
     `finalize_storage(version) -> storage_path` runs under the write lock (it moves the staged
@@ -1413,7 +1414,8 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
     `stage_cover(upload_path) -> relpath` (optional) also runs under the lock, before
     finalize_storage, when the report's cover is an upload: it copies that image into the
     staged files so the version keeps its own cover (#114).
-    `map_settings` is what the version's map drew (see _insert_version).
+    `map_settings` is what the version's map drew and `lookup_failures` the lookups that failed
+    (see _insert_version).
     `queue_ai_edit` queues an ai_edit job when this is the report's first version (#170); later
     versions run the edit only on request.
     """
@@ -1434,7 +1436,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
         report_id, version = _insert_version(
             conn, objectid, data, storage_path, actor, extra_details={"job_id": job_id},
             cover_image_path=cover_image_path,
-            map_settings=map_settings,
+            map_settings=map_settings, lookup_failures=lookup_failures,
         )
         if report_id != job["report_id"] or version != next_version:
             raise RuntimeError(f"Job {job_id} produced a version for the wrong report.")

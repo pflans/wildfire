@@ -2840,6 +2840,13 @@
               "additionalProperties": {}
             }
           },
+          "lookup_failures": {
+            "type": "array",
+            "description": "Data lookups that failed while generating the version, e.g. the locations of concern layers; their data is missing from it",
+            "items": {
+              "type": "string"
+            }
+          },
           "source_attributes": {
             "type": "object",
             "additionalProperties": {},
@@ -2854,6 +2861,7 @@
           "created_at",
           "historical_fires",
           "locations_of_concern",
+          "lookup_failures",
           "report_id",
           "version"
         ],

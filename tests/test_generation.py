@@ -179,6 +179,30 @@ def test_compute_notes_do_not_cause_retry(client, path, root, rid, monkeypatch):
     assert actions(path, rid, "job.retry_scheduled") == []
 
 
+def test_failed_lookups_are_saved_on_the_version(client, path, root, rid, monkeypatch):
+    fake_services(monkeypatch, streetview_fails=True, building=None)
+    enqueue(client, rid)
+    run(path, root)
+    failures = json.loads(versions(path, rid)[-1]["lookup_failures_json"])
+    assert failures == ["street view failed: sv down"]
+    body = client.get(f"/api/v1/reports/{rid}").get_json()
+    assert body["version"]["lookup_failures"] == failures
+
+
+def test_version_without_failed_lookups_saves_none(client, path, root, rid, fakes):
+    enqueue(client, rid)
+    run(path, root)
+    assert versions(path, rid)[-1]["lookup_failures_json"] is None
+    body = client.get(f"/api/v1/reports/{rid}").get_json()
+    assert body["version"]["lookup_failures"] == []
+
+
+def test_lookup_failures_keeps_only_failed_notes():
+    notes = ["no parcel found", "locations of concern lookup failed: 403",
+             "building footprint from local extract", "street view: ZERO_RESULTS"]
+    assert generation.lookup_failures(notes) == ["locations of concern lookup failed: 403"]
+
+
 def test_building_footprint_fallbacks_become_notes(client, path, root, rid, monkeypatch):
     fakes = fake_services(monkeypatch)
     fakes.arcgis_public.fetch_geojson_features_in_bbox.side_effect = RuntimeError("svc down")

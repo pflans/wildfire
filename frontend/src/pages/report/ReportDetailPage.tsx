@@ -201,6 +201,7 @@ export function ReportDetailPage() {
   const { report, versions } = load;
   const title = addressOf(report.address) ?? `Report ${report.id}`;
   const archived = report.status === "archived";
+  const lookupFailures = report.version?.lookup_failures ?? [];
   const requested = params.get("version");
   const shownNumber = requested !== null ? Number(requested) : (report.current_version ?? null);
   const shown = versions.find((v) => v.version === shownNumber) ?? null;
@@ -291,6 +292,23 @@ export function ReportDetailPage() {
               >
                 Retry
               </button>
+            </div>
+          </div>
+        )}
+        {lookupFailures.length > 0 && (
+          <div className="banner warn" role="status">
+            <span className="i i-warning" aria-hidden="true"></span>
+            <div className="body">
+              <b>
+                {lookupFailures.length === 1 ? "A data lookup" : "Some data lookups"} failed for
+                version {report.version?.version}.
+              </b>{" "}
+              Its data is missing from the report. Regenerate once the source works again.
+              <ul className="lookup-failures">
+                {lookupFailures.map((failure) => (
+                  <li key={failure}>{failure}</li>
+                ))}
+              </ul>
             </div>
           </div>
         )}

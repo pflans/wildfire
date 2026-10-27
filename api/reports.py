@@ -92,6 +92,9 @@ class ReportVersionSchema(ReportVersionSummarySchema):
     site_slope_building_deg = ma.fields.Float(allow_none=True)
     site_slope_parcel_deg = ma.fields.Float(allow_none=True)
     locations_of_concern = ma.fields.List(ma.fields.Dict(), required=True)
+    lookup_failures = ma.fields.List(ma.fields.String(), required=True, metadata={
+        "description": "Data lookups that failed while generating the version, e.g. the "
+                       "locations of concern layers; their data is missing from it"})
     source_attributes = ma.fields.Dict(allow_none=True)
     assets = ma.fields.Nested(AssetsSchema, required=True)
 
@@ -332,6 +335,7 @@ def _version_body(row):
     body["in_wui_zone"] = None if row["in_wui_zone"] is None else bool(row["in_wui_zone"])
     body["historical_fires"] = json.loads(row["historical_fires_json"] or "[]")
     body["locations_of_concern"] = storage.version_locations(row)
+    body["lookup_failures"] = json.loads(row["lookup_failures_json"] or "[]")
     body["source_attributes"] = (
         json.loads(row["source_attributes_json"]) if row["source_attributes_json"] else None
     )

@@ -19,6 +19,7 @@ function makeVersion(streetviewStatus: string): Version {
     streetview_status: streetviewStatus,
     historical_fires: [],
     locations_of_concern: [],
+    lookup_failures: [],
     assets: {
       map_image: null,
       streetview_image: ok ? STREETVIEW : null,
