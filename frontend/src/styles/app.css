@@ -657,16 +657,21 @@ button.chip {
 .ai-field-head .ai-badge {
   margin-left: 0;
 }
-.ai-diff {
+.ai-text {
+  margin-top: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+.ai-text.polished {
+  background: var(--info-bg);
+  border-color: transparent;
+}
+.ai-text .lbl {
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.ai-text p {
   margin: var(--s1) 0 0;
   white-space: pre-wrap;
-}
-.ai-diff del {
-  margin-right: 2px;
-  color: var(--ink-soft);
-  text-decoration-color: var(--bad);
-}
-.ai-diff ins {
-  background: var(--ok-bg);
-  text-decoration: none;
 }

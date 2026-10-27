@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { errorMessage, formatDateTime } from "../../../lib/format";
 import { AIBadge } from "../AIBadge";
-import { diffWords } from "./diff";
 
 type View = Schemas["AIEdit"];
 type Result = Schemas["AIEditResult"];
@@ -26,20 +25,13 @@ function itemLabel(item: { type: string; number: number }) {
   return `${item.type === "polygon" ? "Polygon" : "Marker"} ${item.number}`;
 }
 
-/** Original vs polished text: removed words struck through, added words highlighted. */
-function Diff({ before, after }: { before: string; after: string }) {
+/** One labelled block of text: the AI's version, the assessor's original, or the report's. */
+function TextBox({ label, text, ai }: { label: string; text: string; ai?: boolean }) {
   return (
-    <p className="ai-diff">
-      {diffWords(before, after).map((s, i) =>
-        s.kind === "same" ? (
-          s.text
-        ) : s.kind === "del" ? (
-          <del key={i}>{s.text}</del>
-        ) : (
-          <ins key={i}>{s.text}</ins>
-        ),
-      )}
-    </p>
+    <div className={`ai-text${ai ? " polished" : ""}`}>
+      <div className="lbl">{label}</div>
+      <p>{text || "No text"}</p>
+    </div>
   );
 }
 
@@ -78,19 +70,23 @@ function FieldEdit({
         )}
       </div>
       {unchanged ? (
-        <p className="ai-diff muted">{field.original || "No text"} · No change</p>
+        <TextBox label="No change" text={field.original} />
+      ) : field.text === field.polished ? (
+        // Accepted: the report shows the AI text, so there is nothing left to compare.
+        <TextBox label="Report text" text={field.text} ai />
       ) : (
-        <Diff before={field.original} after={field.polished} />
-      )}
-      {field.text !== field.polished && field.text !== field.original && (
-        <p className="small muted">Report shows: {field.text}</p>
+        <>
+          <TextBox label="AI text" text={field.polished} ai />
+          <TextBox label="Original" text={field.original} />
+          {field.text !== field.original && <TextBox label="Report shows" text={field.text} />}
+        </>
       )}
     </div>
   );
 }
 
 /** Review of the AI edit of findings, recommendations and notes (#172): flags first, then
- * original vs polished text with Accept and Revert per field, and a re-run button. */
+ * the AI text above the original with Accept and Revert per field, and a re-run button. */
 export function AIEditPanel({
   reportId,
   disabled,
@@ -255,7 +251,7 @@ export function AIEditPanel({
         )}
         {job && activeJobId !== null && (
           <div className="banner info" role="status">
-            <span className="i i-sync" aria-hidden="true"></span>
+            <span className="i i-sync spin" aria-hidden="true"></span>
             <div className="body">
               <b>{job.status === "queued" ? "AI edit queued" : "AI edit running"}</b>. The edits
               below are from the last run.
@@ -318,7 +314,6 @@ export function AIEditPanel({
                     </li>
                   ))}
                 </ul>
-                <div className="small muted">Flags are advisory and never block accepting.</div>
               </div>
             )}
             {result.items.map((item) => (

@@ -96,28 +96,32 @@ describe("AI edit panel", () => {
     expect(flags.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows the diff, badge and actions of each field", async () => {
+  it("shows the AI text above the original, with the badge and actions of each field", async () => {
     mockApi(makeView());
     await renderPanel();
+    expect(screen.queryByText(/Flags are advisory/)).toBeNull();
 
     const finding = screen.getByRole("group", { name: "Finding" });
-    expect(finding.querySelector("del")).toHaveTextContent("dry");
-    expect([...finding.querySelectorAll("ins")].map((e) => e.textContent)).toEqual([
-      "Dry",
-      "near",
-      "deck.",
+    expect([...finding.querySelectorAll(".ai-text")].map((e) => e.textContent)).toEqual([
+      "AI textDry grass near the deck.",
+      "Originaldry grass by the deck",
     ]);
+    expect(finding.querySelector("del, ins")).toBeNull();
     expect(within(finding).getByRole("button", { name: "Accept" })).toBeEnabled();
     expect(within(finding).queryByRole("button", { name: "Revert" })).toBeNull();
 
+    // Accepted: only the text the report shows, no comparison.
     const recommendation = screen.getByRole("group", { name: "Recommendation" });
     expect(within(recommendation).getByText("AI")).toBeInTheDocument();
     expect(within(recommendation).getByText("Accepted")).toBeInTheDocument();
+    expect([...recommendation.querySelectorAll(".ai-text")].map((e) => e.textContent)).toEqual([
+      "Report textMow the grass to 4 inches.",
+    ]);
     expect(within(recommendation).queryByRole("button", { name: "Accept" })).toBeNull();
     expect(within(recommendation).getByRole("button", { name: "Revert" })).toBeEnabled();
 
     const note = screen.getByRole("group", { name: "Note 1" });
-    expect(note).toHaveTextContent("Gutters clean. · No change");
+    expect(note).toHaveTextContent("No changeGutters clean.");
     expect(within(note).queryByRole("button")).toBeNull();
   });
 

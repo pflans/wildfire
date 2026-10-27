@@ -5,7 +5,6 @@ import { Menu } from "./Menu";
 import { CollapsibleCard } from "./CollapsibleCard";
 import { ReportTabs } from "./ReportTabs";
 import { ScoreSummary } from "./ScoreSummary";
-import { SummaryPanel } from "./SummaryPanel";
 import { addressOf, errorMessage, formatDateTime, statusLabel } from "../../lib/format";
 import { exportUrl, previewUrl, viewPdfUrl } from "./urls";
 
@@ -265,7 +264,7 @@ export function ReportDetailPage() {
         {job && <JobBanner job={job} />}
         {!job && working && (
           <div className="banner info" role="status">
-            <span className="i i-sync" aria-hidden="true"></span>
+            <span className="i i-sync spin" aria-hidden="true"></span>
             <div className="body">
               <b>Regeneration in progress.</b> The preview shows the last ready version until it
               finishes.
@@ -413,9 +412,6 @@ export function ReportDetailPage() {
             </dl>
           </CollapsibleCard>
           <ScoreSummary key={report.id} report={report} />
-          {report.template === "home" && (
-            <SummaryPanel key={report.id} reportId={report.id} disabled={archived} />
-          )}
         </aside>
       </div>
 
@@ -545,7 +541,7 @@ function JobBanner({ job }: { job: Job }) {
   const retry = job.attempts > 1 ? ` (attempt ${job.attempts} of ${job.max_attempts})` : "";
   return (
     <div className="banner info" role="status">
-      <span className="i i-sync" aria-hidden="true"></span>
+      <span className="i i-sync spin" aria-hidden="true"></span>
       <div className="body">
         <b>{job.status === "queued" ? "Queued" : "Generating"}</b>
         {step}

@@ -226,8 +226,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .badge.plain::before { display: none; }
 .badge.sm { font-size: var(--fs-xs); }
 .badge.sm::before { width: 16px; height: 16px; }
+.i.spin { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .badge.generating::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .badge.generating::before, .i.spin { animation: none; } }
 
 /* Small label tag: "current", "Edited", counts */
 .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--radius-sm); font-size: 11px; font-weight: 500; letter-spacing: .2px; background: var(--hover); color: var(--ink-soft); white-space: nowrap; }

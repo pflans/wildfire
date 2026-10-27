@@ -250,7 +250,7 @@ function JobProgress({ job }: { job: Job }) {
   const progress = job.progress && "stage" in job.progress ? job.progress : null;
   return (
     <div className="banner info" role="status">
-      <span className="i i-sync" aria-hidden="true"></span>
+      <span className="i i-sync spin" aria-hidden="true"></span>
       <div className="body">
         <b>{job.status === "queued" ? "Queued" : "Writing the summary"}</b>
         {progress && `: ${progress.stage}`}. The current summary stays until the new one is done.
