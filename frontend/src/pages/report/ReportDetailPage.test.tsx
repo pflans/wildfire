@@ -71,9 +71,6 @@ function mockApi(
     }
     const path = new URL(request.url).pathname;
     if (path === `/api/v1/reports/${report.id}`) return jsonResponse(report);
-    if (path === `/api/v1/reports/${report.id}/ai/summary`) {
-      return jsonResponse({ enabled: false, job: null, result: null });
-    }
     if (path === `/api/v1/reports/${report.id}/versions`) {
       return jsonResponse({
         data: versions,
@@ -115,6 +112,8 @@ describe("report detail", () => {
     expect(details.getByText("SS-102")).toBeInTheDocument();
     expect(details.getByText("B-0410")).toBeInTheDocument();
     expect(details.getByRole("link", { name: "Batch 2" })).toHaveAttribute("href", "/batches/2");
+    // The AI summary is in the editor only.
+    expect(screen.queryByRole("region", { name: "AI summary" })).toBeNull();
   });
 
   it("switches versions with the selector and ?version=", async () => {

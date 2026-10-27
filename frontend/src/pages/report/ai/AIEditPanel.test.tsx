@@ -70,8 +70,32 @@ function mockApi(view: View, after: View = view, job?: Schemas["Job"]) {
   return { posts: () => requests.filter((r) => r.method === "POST") };
 }
 
-async function renderPanel(onChanged = vi.fn()) {
-  render(<AIEditPanel reportId={4} disabled={false} onChanged={onChanged} />);
+const NARRATIVE = [
+  { name: "n1", label: "Comments" },
+  { name: "notes", label: "Internal notes" },
+];
+
+function panel(props: Partial<Parameters<typeof AIEditPanel>[0]> = {}) {
+  return (
+    <AIEditPanel
+      reportId={4}
+      disabled={false}
+      reloadKey={0}
+      drafts={{}}
+      narrative={NARRATIVE}
+      renderField={(name) => <p>Field {name}</p>}
+      onChanged={vi.fn()}
+      onDraft={vi.fn()}
+      {...props}
+    />
+  );
+}
+
+async function renderPanel(
+  onChanged = vi.fn(),
+  props: Partial<Parameters<typeof AIEditPanel>[0]> = {},
+) {
+  render(panel({ onChanged, ...props }));
   await screen.findByText(/Prompt v1/);
   return onChanged;
 }
@@ -96,29 +120,82 @@ describe("AI edit panel", () => {
     expect(flags.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows the diff, badge and actions of each field", async () => {
+  it("shows the AI text above the original, with the badge and actions of each field", async () => {
     mockApi(makeView());
     await renderPanel();
+    expect(screen.queryByText(/Flags are advisory/)).toBeNull();
 
     const finding = screen.getByRole("group", { name: "Finding" });
-    expect(finding.querySelector("del")).toHaveTextContent("dry");
-    expect([...finding.querySelectorAll("ins")].map((e) => e.textContent)).toEqual([
-      "Dry",
-      "near",
-      "deck.",
+    expect([...finding.querySelectorAll(".ai-text")].map((e) => e.textContent)).toEqual([
+      "AI textDry grass near the deck.",
+      "Originaldry grass by the deck",
     ]);
+    expect(finding.querySelector("del, ins")).toBeNull();
     expect(within(finding).getByRole("button", { name: "Accept" })).toBeEnabled();
     expect(within(finding).queryByRole("button", { name: "Revert" })).toBeNull();
 
+    // Accepted: the report text in an input, no comparison.
     const recommendation = screen.getByRole("group", { name: "Recommendation" });
     expect(within(recommendation).getByText("AI")).toBeInTheDocument();
-    expect(within(recommendation).getByText("Accepted")).toBeInTheDocument();
+    expect(within(recommendation).getByRole("textbox", { name: "Recommendation" })).toHaveValue(
+      "Mow the grass to 4 inches.",
+    );
+    expect(recommendation.querySelector(".ai-text")).toBeNull();
     expect(within(recommendation).queryByRole("button", { name: "Accept" })).toBeNull();
     expect(within(recommendation).getByRole("button", { name: "Revert" })).toBeEnabled();
 
-    const note = screen.getByRole("group", { name: "Note 1" });
-    expect(note).toHaveTextContent("Gutters clean. · No change");
-    expect(within(note).queryByRole("button")).toBeNull();
+    // A note with no change leaves its narrative field in place.
+    const narrative = screen.getByRole("group", { name: "Narrative" });
+    expect(within(narrative).getByText("Field n1")).toBeInTheDocument();
+    expect(within(narrative).getByText("Field notes")).toBeInTheDocument();
+  });
+
+  it("puts a pending note in place of its narrative field", async () => {
+    const view = makeView();
+    (view.result as Schemas["AIEditResult"]).notes[0]!.polished = "The gutters are clean.";
+    mockApi(view);
+    await renderPanel();
+
+    const narrative = screen.getByRole("group", { name: "Narrative" });
+    expect(within(narrative).queryByText("Field n1")).toBeNull();
+    const note = within(narrative).getByRole("group", { name: "Comments" });
+    expect(note).toHaveTextContent("AI textThe gutters are clean.");
+    expect(within(note).getByRole("button", { name: "Accept" })).toBeEnabled();
+  });
+
+  it("never offers to accept over a hand edit of accepted text", async () => {
+    const view = makeView();
+    const item = (view.result as Schemas["AIEditResult"]).items[0]!;
+    item.recommendation = {
+      ...item.recommendation,
+      text: "Mow it short.",
+      state: "ai-edited-by-human",
+    };
+    mockApi(view);
+    await renderPanel();
+
+    const recommendation = screen.getByRole("group", { name: "Recommendation" });
+    expect(within(recommendation).getByRole("textbox")).toHaveValue("Mow it short.");
+    expect(within(recommendation).queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(within(recommendation).getByRole("button", { name: "Revert" })).toBeEnabled();
+  });
+
+  it("edits accepted text as a draft for the page to save", async () => {
+    mockApi(makeView());
+    const onDraft = vi.fn();
+    const { rerender } = render(panel({ onDraft }));
+    const input = await screen.findByRole("textbox", { name: "Recommendation" });
+
+    await userEvent.type(input, "!");
+    expect(onDraft).toHaveBeenLastCalledWith(
+      "item:m2:recommendation",
+      "Mow the grass to 4 inches.!",
+    );
+
+    rerender(panel({ onDraft, drafts: { "item:m2:recommendation": "Mow it short." } }));
+    const recommendation = screen.getByRole("group", { name: "Recommendation" });
+    expect(within(recommendation).getByRole("textbox")).toHaveValue("Mow it short.");
+    expect(within(recommendation).getByText("Unsaved")).toBeInTheDocument();
   });
 
   it("accepts one field, then all, even with flags", async () => {
@@ -135,9 +212,10 @@ describe("AI edit panel", () => {
       path: "/api/v1/reports/4/ai/edit/accept",
       body: { result_id: 7, fields: ["item:m2:finding"] },
     });
+    // Accept all names the pending fields; the accepted recommendation is left alone.
     expect(posts()[1]).toMatchObject({
       path: "/api/v1/reports/4/ai/edit/accept",
-      body: { result_id: 7 },
+      body: { result_id: 7, fields: ["item:m2:finding"] },
     });
     expect(onChanged).toHaveBeenCalledWith("AI edit accepted. Regenerate to update the report.");
   });
@@ -185,7 +263,7 @@ describe("AI edit panel", () => {
 
   it("shows an empty state without a run button when AI is off", async () => {
     mockApi(makeView({ enabled: false, result: null }));
-    render(<AIEditPanel reportId={4} disabled={false} onChanged={vi.fn()} />);
+    render(panel());
 
     expect(await screen.findByText(/AI is turned off for this app/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run AI edit" })).toBeNull();

@@ -108,6 +108,9 @@ function summaryOf(report: Report): Schemas["AISummary"] {
   };
 }
 
+/** The AI edit the editor loads; a test sets it to one with a result. */
+let aiEdit: Schemas["AIEdit"] = { enabled: false, job: null, result: null };
+
 /** Fake the API: GET and PATCH the report (PATCH applies the overrides), regenerate, versions. */
 function mockApi(report = makeReport(), patch?: (body: unknown) => Response | undefined) {
   const requests: { method: string; path: string; body?: unknown }[] = [];
@@ -147,9 +150,8 @@ function mockApi(report = makeReport(), patch?: (body: unknown) => Response | un
     if (path === `/api/v1/reports/${current.id}/regenerate`) {
       return jsonResponse({ id: 9, type: "regenerate_report", status: "queued" }, 202);
     }
-    if (path === `/api/v1/reports/${current.id}/ai/edit`) {
-      return jsonResponse({ enabled: false, job: null, result: null });
-    }
+    if (path === `/api/v1/reports/${current.id}/ai/edit`) return jsonResponse(aiEdit);
+    if (path === `/api/v1/reports/${current.id}/ai/edit/text`) return jsonResponse(aiEdit);
     if (path === `/api/v1/reports/${current.id}/ai/summary`)
       return jsonResponse(summaryOf(current));
     if (path === `/api/v1/reports/${current.id}/versions`) {
@@ -461,7 +463,7 @@ describe("AI summary fields", () => {
     report.fields = { ...report.fields, summary_conclusion: conclusion };
     const { patches } = await openEditor(report);
 
-    const input = screen.getByLabelText("Conclusion");
+    const input = await screen.findByLabelText("Conclusion");
     const row = input.closest(".field-row") as HTMLElement;
     expect(await within(row).findByText("AI")).toBeInTheDocument();
     expect(within(row).getByRole("tooltip")).toHaveTextContent("No one has changed it");
@@ -486,5 +488,63 @@ describe("AI summary fields", () => {
       expect(requests.map((r) => r.path)).toContain("/api/v1/reports/4/ai/summary"),
     );
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+});
+
+describe("report text", () => {
+  it("comes first, and Save saves the edited text of accepted AI edits", async () => {
+    const text = "Clear the needles under the deck.";
+    const finding = {
+      field: "item:p1:finding",
+      original: "needles under deck",
+      polished: text,
+      text,
+      state: "ai",
+      accepted: true,
+    };
+    aiEdit = {
+      enabled: true,
+      job: null,
+      result: {
+        result_id: 3,
+        status: "accepted",
+        prompt_version: "v1",
+        model: "claude-sonnet-5-5",
+        created_at: "2026-10-11T09:00:00+00:00",
+        stale: false,
+        flags: [],
+        items: [
+          {
+            id: "p1",
+            type: "polygon",
+            number: 1,
+            finding,
+            recommendation: { ...finding, field: "item:p1:recommendation" },
+          },
+        ],
+        notes: [],
+      },
+    };
+    const { requests } = await openEditor();
+    const cards = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(cards.slice(0, 2)).toEqual(["Report text", "Report fields"]);
+
+    const polygon = await screen.findByRole("region", { name: "Polygon 1" });
+    const input = within(polygon).getByRole("textbox", { name: "Finding" });
+    await userEvent.type(input, " Now.");
+    expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(requests.filter((r) => r.method === "POST")).toEqual([
+        expect.objectContaining({
+          path: "/api/v1/reports/4/ai/edit/text",
+          body: { texts: { "item:p1:finding": `${text} Now.` } },
+        }),
+      ]),
+    );
+    expect(requests.some((r) => r.method === "PATCH")).toBe(false);
+    expect(await screen.findByText("No unsaved changes")).toBeInTheDocument();
+    aiEdit = { enabled: false, job: null, result: null };
   });
 });

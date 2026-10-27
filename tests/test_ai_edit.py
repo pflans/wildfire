@@ -153,6 +153,27 @@ def test_accept_writes_polished_text_and_revert_restores_it(client, path, root, 
     assert "Polished: move it 30 ft away" in html
 
 
+def test_edit_text_of_accepted_fields(client, path, root, rid, ai):
+    run_edit(client, path, root, rid)
+    result_id = client.get(EDIT.format(rid)).get_json()["result"]["result_id"]
+    client.post(EDIT.format(rid) + "/accept",
+                json={"result_id": result_id, "fields": ["item:m-1:finding"]})
+
+    body = client.post(EDIT.format(rid) + "/text",
+                       json={"texts": {"item:m-1:finding": "Firewood is stacked by the house."}})
+
+    assert body.status_code == 200
+    finding = body.get_json()["result"]["items"][1]["finding"]
+    assert finding["text"] == "Firewood is stacked by the house."
+    assert finding["state"] == "ai-edited-by-human"
+    assert finding["polished"] == "Polished: firewood stacked agianst house"
+    assert "Firewood is stacked by the house." in preview(client, rid)
+    # Only accepted fields have report text to change.
+    err(client.post(EDIT.format(rid) + "/text", json={"texts": {"note:comments": "x"}}), 422)
+    err(client.post(EDIT.format(rid) + "/text", json={"texts": {}}), 422)
+    err(client.post(EDIT.format(999) + "/text", json={"texts": {"note:comments": "x"}}), 404)
+
+
 def test_accept_single_fields(client, path, root, rid, ai):
     run_edit(client, path, root, rid)
     result_id = client.get(EDIT.format(rid)).get_json()["result"]["result_id"]

@@ -129,6 +129,12 @@ class RevertAIEditSchema(ma.Schema):
                             validate=ma.validate.Length(min=1))
 
 
+class EditAITextSchema(ma.Schema):
+    texts = ma.fields.Dict(keys=ma.fields.String(), values=ma.fields.String(), required=True,
+                           validate=ma.validate.Length(min=1), metadata={
+        "description": "New report text by accepted field, e.g. {\"item:<id>:finding\": \"...\"}"})
+
+
 class AIFieldSchema(ma.Schema):
     field = ma.fields.String(required=True)
     original = ma.fields.String(required=True, metadata={"description": "The assessor's text as sent"})
@@ -333,6 +339,24 @@ def revert_ai_edit(body, report_id):
     _unknown(body["fields"], [n for n, row in rows.items() if row["function"] == ai_edit.FUNCTION])
     for name in body["fields"]:
         db.revert_ai_field(path, report_id, name, actor=request_actor())
+    return _edit_view(report_id)
+
+
+@blp.route("/<int:report_id>/ai/edit/text", methods=["POST"])
+@blp.doc(operationId="editAIEditText", description=(
+    "Change the report text of accepted AI edit fields by hand. The AI and original text are "
+    "kept, so the field shows as edited and can still be reverted."))
+@blp.arguments(EditAITextSchema, location="json")
+@blp.response(200, AIEditSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def edit_ai_edit_text(body, report_id):
+    path = database()
+    if db.get_report_summary(path, report_id) is None:
+        not_found("Report", report_id)
+    rows = db.list_ai_fields(path, report_id)
+    _unknown(body["texts"], [n for n, row in rows.items() if row["function"] == ai_edit.FUNCTION])
+    for name, text in body["texts"].items():
+        db.edit_ai_field(path, report_id, name, text, actor=request_actor())
     return _edit_view(report_id)
 
 

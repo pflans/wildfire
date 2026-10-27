@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { errorMessage, formatDateTime } from "../../lib/format";
-import { AIBadge } from "./AIBadge";
 
 type Summary = Schemas["AISummary"];
 type Result = Schemas["AISummaryResult"];
@@ -10,11 +9,7 @@ type Job = Schemas["Job"];
 
 const POLL_MS = 1500;
 const ACTIVE_JOB = ["queued", "running"];
-const PARTS = [
-  { key: "strengths", title: "Strengths" },
-  { key: "improvements", title: "Improvements" },
-  { key: "conclusion", title: "Conclusion" },
-] as const;
+const PARTS = ["strengths", "improvements", "conclusion"] as const;
 
 function resultOf(summary: Summary | null): Result | null {
   const result = summary?.result;
@@ -34,14 +29,16 @@ interface Props {
   reloadKey?: number;
   /** Called with each summary loaded, so the page can follow the fields' states. */
   onLoad?: (summary: Summary) => void;
+  /** The editable summary fields, shown once there is a summary. */
+  children?: ReactNode;
 }
 
 /**
- * The AI summary (#173): strengths, improvements and conclusion with their AI indicator, a
+ * The AI summary (#173): the editable strengths, improvements and conclusion (children), a
  * stale banner, an explicit Regenerate, and the prompt that produced it. Nothing here calls the
  * AI unless the user clicks Generate or Regenerate.
  */
-export function SummaryPanel({ reportId, disabled, reloadKey, onLoad }: Props) {
+export function SummaryPanel({ reportId, disabled, reloadKey, onLoad, children }: Props) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -127,15 +124,31 @@ export function SummaryPanel({ reportId, disabled, reloadKey, onLoad }: Props) {
   }
 
   const result = resultOf(summary);
-  const edited = result ? PARTS.some((p) => result[p.key].state === "ai-edited-by-human") : false;
+  const edited = result ? PARTS.some((key) => result[key].state === "ai-edited-by-human") : false;
   const canRun = summary?.enabled && !disabled && !busy && job === null;
 
   return (
-    <section className="card summary-panel" aria-labelledby="ai-summary-title">
-      <div className="card-head">
-        <h2 id="ai-summary-title">AI summary</h2>
+    <div className="report-text-part summary-panel" role="group" aria-labelledby="ai-summary-title">
+      <div className="part-head">
+        <h3 id="ai-summary-title">Summary</h3>
+        <span className="spacer"></span>
+        {result && (
+          <button type="button" className="btn text sm" onClick={() => setShowPrompt(true)}>
+            View prompt
+          </button>
+        )}
+        {summary?.enabled && (
+          <button
+            type="button"
+            className="btn sm"
+            disabled={!canRun}
+            onClick={() => (edited ? setConfirm(true) : regenerate())}
+          >
+            {result ? "Regenerate summary" : "Generate summary"}
+          </button>
+        )}
       </div>
-      <div className="card-body stack">
+      <div className="stack">
         {loadError && (
           <div className="banner bad" role="alert">
             <span className="i i-error" aria-hidden="true"></span>
@@ -174,40 +187,12 @@ export function SummaryPanel({ reportId, disabled, reloadKey, onLoad }: Props) {
               : "AI is not configured, so there is no summary."}
           </p>
         )}
-        {result &&
-          PARTS.map(({ key, title }) => (
-            <div key={key} className="summary-part">
-              <h3>
-                {title} <AIBadge state={result[key].state} />
-              </h3>
-              <p>{result[key].text}</p>
-            </div>
-          ))}
+        {result && children}
         {result && (
           <p className="field-help">
             Written {formatDateTime(result.created_at)} for the {result.rating_band} band · prompt{" "}
             {result.prompt_version} · {result.model}
           </p>
-        )}
-        {summary && (summary.enabled || result) && (
-          <div className="summary-acts">
-            {summary.enabled && (
-              <button
-                type="button"
-                className="btn sm"
-                disabled={!canRun}
-                onClick={() => (edited ? setConfirm(true) : regenerate())}
-              >
-                <span className="i i-sync sm" aria-hidden="true"></span>
-                {result ? "Regenerate summary" : "Generate summary"}
-              </button>
-            )}
-            {result && (
-              <button type="button" className="btn text sm" onClick={() => setShowPrompt(true)}>
-                View prompt
-              </button>
-            )}
-          </div>
         )}
       </div>
 
@@ -242,7 +227,7 @@ export function SummaryPanel({ reportId, disabled, reloadKey, onLoad }: Props) {
         </div>
       )}
       {showPrompt && <PromptDialog reportId={reportId} onClose={() => setShowPrompt(false)} />}
-    </section>
+    </div>
   );
 }
 
@@ -250,7 +235,7 @@ function JobProgress({ job }: { job: Job }) {
   const progress = job.progress && "stage" in job.progress ? job.progress : null;
   return (
     <div className="banner info" role="status">
-      <span className="i i-sync" aria-hidden="true"></span>
+      <span className="i i-sync spin" aria-hidden="true"></span>
       <div className="body">
         <b>{job.status === "queued" ? "Queued" : "Writing the summary"}</b>
         {progress && `: ${progress.stage}`}. The current summary stays until the new one is done.

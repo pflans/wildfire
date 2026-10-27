@@ -585,19 +585,33 @@ button.chip {
   margin-left: var(--s2);
 }
 /* AI summary panel and its prompt dialog (#173). */
-.summary-part h3,
 .prompt-text h3 {
   font-size: var(--fs-sm);
   font-weight: 500;
   margin-bottom: var(--s1);
 }
-.summary-part p {
-  white-space: pre-line;
+/* The editor's Report text card: summary, AI edits and narrative fields (#198). */
+.report-text-part + .report-text-part {
+  margin-top: var(--s5);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
 }
-.summary-acts {
+.part-head {
   display: flex;
+  align-items: center;
   gap: var(--s2);
-  flex-wrap: wrap;
+  margin-bottom: var(--s3);
+}
+.part-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+.report-text .field-row {
+  padding: var(--s3) 0;
+}
+.report-text .field-row.overridden {
+  padding-left: var(--s3);
 }
 .modal.prompt-modal {
   width: min(880px, calc(100vw - 2 * var(--s5)));
@@ -640,7 +654,7 @@ button.chip {
   border-top: 1px solid var(--line-soft);
   padding-top: var(--s3);
 }
-.ai-target h3 {
+.ai-target h4 {
   margin: 0 0 var(--s2);
   font-size: var(--fs-md);
   font-weight: 500;
@@ -657,16 +671,21 @@ button.chip {
 .ai-field-head .ai-badge {
   margin-left: 0;
 }
-.ai-diff {
+.ai-text {
+  margin-top: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+.ai-text.polished {
+  background: var(--info-bg);
+  border-color: transparent;
+}
+.ai-text .lbl {
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.ai-text p {
   margin: var(--s1) 0 0;
   white-space: pre-wrap;
-}
-.ai-diff del {
-  margin-right: 2px;
-  color: var(--ink-soft);
-  text-decoration-color: var(--bad);
-}
-.ai-diff ins {
-  background: var(--ok-bg);
-  text-decoration: none;
 }
