@@ -4,6 +4,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { errorMessage, formatDateTime } from "../../lib/format";
 import { BatchBar } from "./BatchBar";
 import { CreateBatchDialog } from "./CreateBatchDialog";
+import { NEW_BATCH_ENABLED } from "./flags";
 
 type Batch = Schemas["Batch"];
 
@@ -41,7 +42,13 @@ export function BatchesPage() {
       <div className="page-header">
         <h1>Batches</h1>
         <span className="spacer"></span>
-        <button type="button" className="btn primary" onClick={() => setCreating(true)}>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!NEW_BATCH_ENABLED}
+          title={NEW_BATCH_ENABLED ? undefined : "Not available yet"}
+          onClick={() => setCreating(true)}
+        >
           <span className="i i-add sm" aria-hidden="true"></span>New batch
         </button>
       </div>
@@ -63,7 +70,9 @@ export function BatchesPage() {
           <div className="card-body empty">
             <h2>No batches yet</h2>
             <p className="muted">
-              Use New batch to import the Eagle Cove layer or choose properties.
+              {NEW_BATCH_ENABLED
+                ? "Use New batch to import the Eagle Cove layer or choose properties."
+                : "The Eagle Mountain and Deer Crest batches appear here once the app starts."}
             </p>
           </div>
         </section>

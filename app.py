@@ -27,11 +27,13 @@ def create_app(test_config=None):
         SECRET_KEY=config.FLASK_SECRET_KEY,
         DATABASE=config.DATABASE,
         STORAGE_DIR=config.STORAGE_DIR,
+        DEFAULT_BATCHES=config.DEFAULT_BATCHES,
     )
     if test_config:
         app.config.update(test_config)
 
     db.init_db(app.config["DATABASE"])
+    db.ensure_default_batches(app.config["DATABASE"], app.config["DEFAULT_BATCHES"])
 
     # The old single-property page lived here; the report management app replaces it.
     app.add_url_rule("/", view_func=index)

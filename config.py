@@ -69,6 +69,17 @@ EAGLE_COVE_HA_LAYER_URL = os.environ.get(
     "EAGLE_COVE_HA_LAYER_URL",
     "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA2/FeatureServer/3",
 )
+DEER_CREST_LAYER_URL = os.environ.get(
+    "DEER_CREST_LAYER_URL",
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/DC_HomeAssesments2/FeatureServer/43",
+)
+# Batches the app creates at startup when no batch has their name: (name, source layer), the
+# source being a layer URL or db.EAGLE_COVE_SOURCE. Each queues a sync_batch_source job.
+# DEFAULT_BATCHES=0 turns this off.
+DEFAULT_BATCHES = [
+    ("Eagle Mountain", "eagle_cove_ha"),
+    ("Deer Crest", DEER_CREST_LAYER_URL),
+] if os.environ.get("DEFAULT_BATCHES", "1") != "0" else []
 EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH = os.environ.get(
     "EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH", "data/building_footprints_eagle_cove.geojson"
 )
