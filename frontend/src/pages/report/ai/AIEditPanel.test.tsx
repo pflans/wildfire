@@ -261,6 +261,14 @@ describe("AI edit panel", () => {
     expect(screen.queryByText("AI edit queued")).toBeNull();
   });
 
+  it("says when there are no findings or notes yet", async () => {
+    mockApi(makeView({ result: null }));
+    render(panel());
+
+    expect(await screen.findByText("No findings or notes yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run AI edit" })).toBeEnabled();
+  });
+
   it("shows an empty state without a run button when AI is off", async () => {
     mockApi(makeView({ enabled: false, result: null }));
     render(panel());

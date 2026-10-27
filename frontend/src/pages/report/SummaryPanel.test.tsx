@@ -161,6 +161,14 @@ describe("AI summary panel", () => {
     );
   });
 
+  it("says when there is no summary yet", async () => {
+    mockApi([{ enabled: true, job: null, result: null }]);
+    render(<SummaryPanel reportId={4} />);
+
+    expect(await screen.findByText("No summary yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate summary" })).toBeEnabled();
+  });
+
   it("explains when AI is not configured", async () => {
     mockApi([{ enabled: false, job: null, result: null }]);
     render(<SummaryPanel reportId={4} />);

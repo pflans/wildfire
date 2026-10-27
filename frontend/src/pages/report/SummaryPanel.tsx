@@ -182,9 +182,7 @@ export function SummaryPanel({ reportId, disabled, reloadKey, onLoad, children }
         )}
         {summary && !result && !job && (
           <p className="muted">
-            {summary.enabled
-              ? "No summary yet. The first accepted AI edit writes one, or generate it now."
-              : "AI is not configured, so there is no summary."}
+            {summary.enabled ? "No summary yet." : "AI is not configured, so there is no summary."}
           </p>
         )}
         {result && children}

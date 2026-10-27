@@ -412,13 +412,6 @@ export function ReportEditPage() {
               <div className="body">{notice}</div>
             </div>
           )}
-          <div className="banner info">
-            <span className="i i-info" aria-hidden="true"></span>
-            <div className="body small-body">
-              Edited values replace the source data and are kept on every regeneration. The preview
-              and export show them after you regenerate the report.
-            </div>
-          </div>
           <CoverPanel
             report={load.report}
             disabled={archived || busy}

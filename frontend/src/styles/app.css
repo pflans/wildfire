@@ -352,9 +352,6 @@ button.chip {
   padding: var(--s2) var(--s3);
   resize: vertical;
 }
-.editor .banner .small-body {
-  font-size: var(--fs-sm);
-}
 /* The save bar spans the page's width and sticks to the bottom of the window. */
 .editor-bar {
   margin: var(--s5) calc(-1 * var(--s6)) calc(-1 * var(--s7));

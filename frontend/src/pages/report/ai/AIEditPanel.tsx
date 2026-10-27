@@ -313,7 +313,7 @@ export function AIEditPanel({
           </div>
         )}
         {view.enabled && !result && activeJobId === null && (
-          <p className="muted">No AI edit yet. Run one to polish the findings and notes.</p>
+          <p className="muted">No findings or notes yet</p>
         )}
         {result && (
           <>
