@@ -614,6 +614,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/ai/edit/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Change the report text of accepted AI edit fields by hand. The AI and original text are kept, so the field shows as edited and can still be reverted. */
+        post: operations["editAIEditText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{report_id}/ai/summary": {
         parameters: {
             query?: never;
@@ -1281,6 +1300,12 @@ export interface components {
         };
         RevertAIEdit: {
             fields: string[];
+        };
+        EditAIText: {
+            /** @description New report text by accepted field, e.g. {"item:<id>:finding": "..."} */
+            texts: {
+                [key: string]: string;
+            };
         };
         AISummaryField: {
             /** @description e.g. summary:conclusion */
@@ -2562,6 +2587,35 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RevertAIEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIEdit"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    editAIEditText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditAIText"];
             };
         };
         responses: {
