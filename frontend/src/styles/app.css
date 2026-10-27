@@ -590,7 +590,7 @@ button.chip {
   font-weight: 500;
   margin-bottom: var(--s1);
 }
-/* The editor's Report text card: summary, AI edits and narrative fields (#193). */
+/* The editor's Report text card: summary, AI edits and narrative fields (#198). */
 .report-text-part + .report-text-part {
   margin-top: var(--s5);
   padding-top: var(--s4);
