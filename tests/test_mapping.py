@@ -245,3 +245,42 @@ def test_fetch_static_map_image_with_parcels_hidden_draws_no_parcel_outlines(moc
 
     assert Image.open(io.BytesIO(result)).convert("RGB").getcolors() == [(800 * 800, (100, 120, 100))]
     assert mock_get.call_args.kwargs["params"]["path"] == []
+
+
+@pytest.mark.parametrize("zoom", [15, 19])
+def test_build_static_map_params_uses_the_zoom_and_keeps_the_center(zoom):
+    parcel = _square_geometry(-111.6, 40.74, 0.0005)
+    _, default = mapping.build_static_map_params(parcel)
+
+    _, params = mapping.build_static_map_params(parcel, zoom=zoom)
+
+    assert default["zoom"] == mapping.DEFAULT_ZOOM
+    assert params["zoom"] == zoom
+    assert params["center"] == default["center"] and params["path"] == default["path"]
+
+
+@pytest.mark.parametrize("zoom", [15, 16, 19])
+def test_static_map_bbox_halves_per_zoom_level(zoom):
+    parcel = _square_geometry(-111.6, 40.74, 0.0005)
+    left18, right18, bottom18, top18 = mapping.static_map_bbox(parcel)
+
+    left, right, bottom, top = mapping.static_map_bbox(parcel, zoom=zoom)
+
+    assert (right - left) == pytest.approx((right18 - left18) * 2 ** (18 - zoom))
+    assert (top - bottom) == pytest.approx((top18 - bottom18) * 2 ** (18 - zoom), rel=1e-3)
+    assert (left + right) / 2 == pytest.approx(-111.6)
+
+
+@patch("mapping.requests.get")
+def test_fetch_static_map_image_requests_and_draws_at_the_zoom(mock_get):
+    resp = MagicMock()
+    resp.headers = {"Content-Type": "image/png"}
+    resp.content = _fake_png_bytes()
+    mock_get.return_value = resp
+    parcel = _square_geometry(0.0, 0.0, 0.0005)
+
+    with patch("mapping.draw_reference_overlays", return_value=b"png") as draw:
+        mapping.fetch_static_map_image(parcel, None, "test-key", zoom=16)
+
+    assert mock_get.call_args.kwargs["params"]["zoom"] == 16
+    assert draw.call_args.args[3] == 16

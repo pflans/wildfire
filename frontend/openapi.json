@@ -690,7 +690,7 @@
           "reports"
         ],
         "operationId": "updateReportMapSettings",
-        "description": "Override which layers the reference map draws. Settings left out are not changed; null clears the override, so the default (shown) applies. Like saved edits, they show from the next regeneration on."
+        "description": "Override which layers the reference map draws and its zoom. Settings left out are not changed; null clears the override, so the default applies (layers shown, zoom 18). Like saved edits, they show from the next regeneration on."
       }
     },
     "/api/v1/reports/{report_id}/restore": {
@@ -2980,11 +2980,16 @@
           "show_footprints": {
             "type": "boolean",
             "description": "Draw the building footprint outline"
+          },
+          "zoom": {
+            "type": "integer",
+            "description": "Satellite map zoom level; each step up halves the area shown"
           }
         },
         "required": [
           "show_footprints",
-          "show_parcels"
+          "show_parcels",
+          "zoom"
         ],
         "additionalProperties": false
       },
@@ -3001,6 +3006,11 @@
             "description": "The report's override (null: use the default)",
             "nullable": true
           },
+          "zoom": {
+            "type": "integer",
+            "description": "The report's override (null: use the default)",
+            "nullable": true
+          },
           "effective": {
             "description": "The values the next regeneration uses",
             "allOf": [
@@ -3013,7 +3023,8 @@
         "required": [
           "effective",
           "show_footprints",
-          "show_parcels"
+          "show_parcels",
+          "zoom"
         ],
         "additionalProperties": false
       },
@@ -3202,6 +3213,13 @@
           "show_footprints": {
             "type": "boolean",
             "description": "Draw the building footprint; null clears the override",
+            "nullable": true
+          },
+          "zoom": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 19,
+            "description": "Satellite map zoom level, 15-19 (default 18); null clears the override",
             "nullable": true
           }
         },

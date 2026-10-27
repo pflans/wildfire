@@ -38,7 +38,8 @@ function makeReport(id = 4): Report {
     map: {
       show_parcels: null,
       show_footprints: null,
-      effective: { show_parcels: true, show_footprints: true },
+      zoom: null,
+      effective: { show_parcels: true, show_footprints: true, zoom: 18 },
     },
   };
 }
