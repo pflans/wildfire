@@ -1683,6 +1683,26 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
         return batch_id, None
 
 
+def ensure_default_batches(db_path, batches):
+    """Create each (name, source) eagle_cove batch that no batch is named after yet, queueing
+    its sync_batch_source job. Returns the new batch ids."""
+    conn = get_connection(db_path)
+    try:
+        names = {row["name"] for row in conn.execute("SELECT name FROM batches")}
+    finally:
+        conn.close()
+    created = []
+    for name, source in batches:
+        if name in names:
+            continue
+        try:
+            batch_id, _ = create_batch_with_reports(db_path, name, "eagle_cove", source=source)
+        except ConflictError:  # another process created it first
+            continue
+        created.append(batch_id)
+    return created
+
+
 def complete_batch_job(db_path, job_id, worker_id, result, finalize_storage=None):
     """Mark a leased batch-level job succeeded with `result`.
 

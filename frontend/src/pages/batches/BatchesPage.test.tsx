@@ -3,6 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse, renderApp } from "../../test/render";
 
+const flags = vi.hoisted(() => ({ newBatch: true }));
+vi.mock("./flags", () => ({
+  get NEW_BATCH_ENABLED() {
+    return flags.newBatch;
+  },
+}));
+
 const EMPTY_PAGE = { data: [], meta: { page: 1, per_page: 100, total: 0, total_pages: 0 } };
 
 const CREATED = {
@@ -76,9 +83,19 @@ function mockApi(
   return posted;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  flags.newBatch = true;
+});
 
 describe("New batch", () => {
+  it("is greyed out while turned off", async () => {
+    flags.newBatch = false;
+    mockApi();
+    renderApp("/batches");
+    expect(await screen.findByRole("button", { name: "New batch" })).toBeDisabled();
+  });
+
   it("creates a batch from objectids without a profile and opens it", async () => {
     const posted = mockApi();
     const { router } = renderApp("/batches");

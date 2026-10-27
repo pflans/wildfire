@@ -13,3 +13,5 @@ os.environ.setdefault("GPXZ_API_KEY", "test-gpxz-key")
 os.environ["EAGLE_COVE_HA_LAYER_URL"] = "https://example.test/ha/FeatureServer/0"
 # Tests use the faked WILDWOODRISK client credentials, not a real API key from .env.
 os.environ["WILDWOODRISK_API_KEY"] = ""
+# Tests start from an empty batch list; test_default_batches covers the startup batches.
+os.environ["DEFAULT_BATCHES"] = "0"
