@@ -772,6 +772,22 @@ def test_index_shows_assessor_notes_when_present(page):
     assert "Trim the large pine near the east wall." in text
 
 
+def test_index_lists_assessor_notes_one_per_line(page):
+    notes = "Clean the gutters.\n\n- Repair the roof.\r\n• Screen the vents.  \n"
+    _sync_display_record(_full_attrs(recommendations=notes))
+
+    text = page.html()
+
+    assert ("<li>Clean the gutters.</li>" in text and "<li>Repair the roof.</li>" in text
+            and "<li>Screen the vents.</li>" in text)
+
+
+def test_note_lines_drops_blank_lines_and_bullets():
+    assert report_render.note_lines("a\n\n - b\n* c\n•  d") == ["a", "b", "c", "d"]
+    assert report_render.note_lines(None) == []
+    assert report_render.note_lines("   ") == []
+
+
 def test_index_hides_assessor_notes_when_absent(page):
     _sync_display_record()
 

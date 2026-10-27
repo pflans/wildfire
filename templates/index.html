@@ -1071,7 +1071,15 @@
             {% if loop.last and assessor_notes %}
               <div class="recommendations-box">
                 <p class="recommendations-label">Assessor Notes:</p>
-                <p>{{ assessor_notes }}</p>
+                {% if assessor_notes | length > 1 %}
+                  <ul>
+                    {% for note in assessor_notes %}
+                      <li>{{ note }}</li>
+                    {% endfor %}
+                  </ul>
+                {% else %}
+                  <p>{{ assessor_notes[0] }}</p>
+                {% endif %}
               </div>
             {% endif %}
           </section>

@@ -149,7 +149,7 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None, pre
     assessor_notes = None
     if attrs:
         attrs = dict(attrs)
-        assessor_notes = attrs.get("recommendations")
+        assessor_notes = note_lines(attrs.get("recommendations"))
         total_score = report_builder._total_score(attrs)
         attrs["score_tot"] = total_score
         header = report_builder._build_header_view(attrs)
@@ -212,6 +212,13 @@ CONCLUSION_OPENING = ("The residence evaluated in this assessment exhibits {band
 def conclusion_opening(band):
     """The standard first sentence of the Conclusion for a rating band."""
     return CONCLUSION_OPENING.format(band=band.lower())
+
+
+def note_lines(text):
+    """The assessor's notes as a list of lines, blank lines and leading bullets dropped, so the
+    report shows one note per line instead of one run-together paragraph."""
+    lines = (re.sub(r"^[-*•]\s+", "", line.strip()) for line in (text or "").splitlines())
+    return [line for line in lines if line]
 
 
 def summary_texts(ai_fields, result_band, risk_rate):
