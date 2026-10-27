@@ -2125,6 +2125,57 @@
         }
       ]
     },
+    "/api/v1/reports/{report_id}/ai/edit/text": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIEdit"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditAIText"
+              }
+            }
+          }
+        },
+        "tags": [
+          "ai"
+        ],
+        "operationId": "editAIEditText",
+        "description": "Change the report text of accepted AI edit fields by hand. The AI and original text are kept, so the field shows as edited and can still be reverted."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/reports/{report_id}/ai/summary": {
       "post": {
         "responses": {
@@ -4312,6 +4363,23 @@
         },
         "required": [
           "fields"
+        ],
+        "additionalProperties": false
+      },
+      "EditAIText": {
+        "type": "object",
+        "properties": {
+          "texts": {
+            "type": "object",
+            "minLength": 1,
+            "description": "New report text by accepted field, e.g. {\"item:<id>:finding\": \"...\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "texts"
         ],
         "additionalProperties": false
       },

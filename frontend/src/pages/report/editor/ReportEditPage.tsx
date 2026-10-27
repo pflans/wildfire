@@ -65,6 +65,10 @@ export function ReportEditPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [snack, setSnack] = useState<Snack | null>(null);
   const [aiStates, setAIStates] = useState<Record<string, string>>({});
+  // Unsaved text of accepted AI edit fields, saved with the overrides.
+  const [aiDrafts, setAIDrafts] = useState<Record<string, string>>({});
+  // Bumped to load the AI edit again after its drafts are saved.
+  const [aiEditKey, setAIEditKey] = useState(0);
   // Bumped to load the summary panel again, which also refreshes aiStates.
   const [summaryKey, setSummaryKey] = useState(0);
   // The summary result the fields were loaded with; a new one changes their text.
@@ -102,7 +106,7 @@ export function ReportEditPage() {
     const field = fieldsByName[name];
     return field && isChange(field, input) ? [{ field, input }] : [];
   });
-  const changed = changes.map((c) => c.field.name);
+  const changed = [...changes.map((c) => c.field.name), ...Object.keys(aiDrafts)];
   const errorCount = changed.filter((name) => errors[name]).length;
   const dirty = changed.length > 0;
 
@@ -161,6 +165,28 @@ export function ReportEditPage() {
     }
   }
 
+  /** Save the text typed into accepted AI edit fields; false after showing the error. */
+  async function saveAITexts() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      unwrap(
+        await api.POST("/api/v1/reports/{report_id}/ai/edit/text", {
+          params: { path: { report_id: id } },
+          body: { texts: aiDrafts },
+        }),
+      );
+      setAIDrafts({});
+      setAIEditKey((n) => n + 1);
+      return true;
+    } catch (error) {
+      setNotice(errorMessage(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function regenerate() {
     setBusy(true);
     try {
@@ -195,7 +221,8 @@ export function ReportEditPage() {
       setErrors((prev) => ({ ...prev, ...found }));
       return;
     }
-    if (!(await patch(overrides))) return;
+    if (Object.keys(overrides).length > 0 && !(await patch(overrides))) return;
+    if (Object.keys(aiDrafts).length > 0 && !(await saveAITexts())) return;
     setDrafts({});
     setErrors({});
     if (andRegenerate) await regenerate();
@@ -268,6 +295,32 @@ export function ReportEditPage() {
   const title = addressOf(load.report.address) ?? `Report ${load.report.id}`;
   const archived = load.report.status === "archived";
   const editedBy = Object.fromEntries(load.report.overrides.map((o) => [o.field, o]));
+  const groups = groupFields(load.report.fields);
+  const narrative = groups.find((g) => g.title === "Narrative")?.fields ?? [];
+  const summaryFields = narrative.filter((f) => f.origin === "ai");
+  const otherNarrative = narrative.filter((f) => f.origin !== "ai");
+
+  const fieldRow = (field: Field) => {
+    const override = editedBy[field.name];
+    return (
+      <FieldRow
+        key={field.name}
+        field={field}
+        input={drafts[field.name]}
+        unsaved={changed.includes(field.name)}
+        error={errors[field.name]}
+        editedBy={
+          override &&
+          `${override.created_by ? `edited by ${override.created_by} ` : "edited "}on ${formatDateTime(override.updated_at)}`
+        }
+        aiState={field.origin === "ai" ? aiStates[field.name] : undefined}
+        disabled={archived || busy}
+        onChange={(input) => edit(field.name, input)}
+        onBlur={() => check(field.name)}
+        onReset={() => reset(field.name)}
+      />
+    );
+  };
 
   return (
     <>
@@ -283,44 +336,64 @@ export function ReportEditPage() {
 
       <div className="editor">
         <div className="stack">
-          <AIEditPanel
-            reportId={id}
-            disabled={archived || busy}
-            onChanged={(text) => {
-              setNotice(null);
-              setSnack({ text, regenerate: true });
-            }}
-          />
+          <section className="card report-text" aria-labelledby="report-text-title">
+            <div className="card-head">
+              <h2 id="report-text-title">Report text</h2>
+            </div>
+            <div className="card-body">
+              {load.report.template === "home" && (
+                <SummaryPanel
+                  key={id}
+                  reportId={id}
+                  disabled={archived}
+                  reloadKey={summaryKey}
+                  onLoad={(summary) => {
+                    setAIStates(summaryStates(summary));
+                    const resultId =
+                      summary.result && "result_id" in summary.result
+                        ? summary.result.result_id
+                        : null;
+                    if (summaryResult.current !== undefined && summaryResult.current !== resultId) {
+                      setAttempt((n) => n + 1);
+                    }
+                    summaryResult.current = resultId;
+                  }}
+                >
+                  {summaryFields.map(fieldRow)}
+                </SummaryPanel>
+              )}
+              <AIEditPanel
+                reportId={id}
+                disabled={archived || busy}
+                reloadKey={aiEditKey}
+                drafts={aiDrafts}
+                narrative={otherNarrative}
+                renderField={(name) => fieldRow(fieldsByName[name]!)}
+                onChanged={(text) => {
+                  setNotice(null);
+                  setSnack({ text, regenerate: true });
+                }}
+                onDraft={(field, text) => {
+                  setSnack(null);
+                  setAIDrafts((prev) =>
+                    text === null ? without(prev, field) : { ...prev, [field]: text },
+                  );
+                }}
+              />
+            </div>
+          </section>
           <section className="card" aria-labelledby="fields-title">
             <div className="card-head">
               <h2 id="fields-title">Report fields</h2>
             </div>
-            {groupFields(load.report.fields).map((group) => (
-              <div key={group.title} role="group" aria-label={group.title}>
-                <div className="group-head">{group.title}</div>
-                {group.fields.map((field) => {
-                  const override = editedBy[field.name];
-                  return (
-                    <FieldRow
-                      key={field.name}
-                      field={field}
-                      input={drafts[field.name]}
-                      unsaved={changed.includes(field.name)}
-                      error={errors[field.name]}
-                      editedBy={
-                        override &&
-                        `${override.created_by ? `edited by ${override.created_by} ` : "edited "}on ${formatDateTime(override.updated_at)}`
-                      }
-                      aiState={field.origin === "ai" ? aiStates[field.name] : undefined}
-                      disabled={archived || busy}
-                      onChange={(input) => edit(field.name, input)}
-                      onBlur={() => check(field.name)}
-                      onReset={() => reset(field.name)}
-                    />
-                  );
-                })}
-              </div>
-            ))}
+            {groups
+              .filter((group) => group.title !== "Narrative")
+              .map((group) => (
+                <div key={group.title} role="group" aria-label={group.title}>
+                  <div className="group-head">{group.title}</div>
+                  {group.fields.map(fieldRow)}
+                </div>
+              ))}
           </section>
         </div>
 
@@ -346,23 +419,6 @@ export function ReportEditPage() {
               and export show them after you regenerate the report.
             </div>
           </div>
-          {load.report.template === "home" && (
-            <SummaryPanel
-              key={id}
-              reportId={id}
-              disabled={archived}
-              reloadKey={summaryKey}
-              onLoad={(summary) => {
-                setAIStates(summaryStates(summary));
-                const resultId =
-                  summary.result && "result_id" in summary.result ? summary.result.result_id : null;
-                if (summaryResult.current !== undefined && summaryResult.current !== resultId) {
-                  setAttempt((n) => n + 1);
-                }
-                summaryResult.current = resultId;
-              }}
-            />
-          )}
           <CoverPanel
             report={load.report}
             disabled={archived || busy}

@@ -77,17 +77,16 @@ function job(status: string, error: string | null = null): Schemas["Job"] {
 }
 
 describe("AI summary panel", () => {
-  it("shows each part with its AI indicator and no stale banner", async () => {
-    mockApi([
-      makeSummary({ improvements: part("improvements", "Clear it.", "ai-edited-by-human") }),
-    ]);
-    render(<SummaryPanel reportId={4} />);
+  it("shows the summary fields it is given, the details and no stale banner", async () => {
+    mockApi([makeSummary()]);
+    render(
+      <SummaryPanel reportId={4}>
+        <p>Summary fields</p>
+      </SummaryPanel>,
+    );
 
-    expect(await screen.findByText("The roof is Class A.")).toBeInTheDocument();
-    const strengths = screen.getByRole("heading", { name: /Strengths/ });
-    expect(within(strengths).getByText("AI")).toBeInTheDocument();
-    const improvements = screen.getByRole("heading", { name: /Improvements/ });
-    expect(within(improvements).getByText("AI, edited")).toBeInTheDocument();
+    expect(await screen.findByText("Summary fields")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Summary" })).toBeInTheDocument();
     expect(screen.getByText(/for the Moderate band · prompt v1/)).toBeInTheDocument();
     expect(screen.queryByText("Out of date.")).not.toBeInTheDocument();
   });
@@ -106,7 +105,8 @@ describe("AI summary panel", () => {
       [makeSummary({ stale: true }), newer],
       [job("running"), job("succeeded")],
     );
-    render(<SummaryPanel reportId={4} />);
+    const onLoad = vi.fn();
+    render(<SummaryPanel reportId={4} onLoad={onLoad} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Regenerate summary" }));
     expect(requests.find((r) => r.method === "POST")).toMatchObject({
@@ -115,7 +115,7 @@ describe("AI summary panel", () => {
     });
     expect(await screen.findByText("Queued")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Regenerate summary" })).toBeDisabled();
-    expect(await screen.findByText("A new summary.", {}, { timeout: 5000 })).toBeInTheDocument();
+    await waitFor(() => expect(onLoad).toHaveBeenLastCalledWith(newer), { timeout: 5000 });
     expect(screen.queryByText("Out of date.")).not.toBeInTheDocument();
   });
 
@@ -172,7 +172,7 @@ describe("AI summary panel", () => {
   it("loads again when reloadKey changes", async () => {
     const requests = mockApi([makeSummary()]);
     const { rerender } = render(<SummaryPanel reportId={4} reloadKey={0} />);
-    await screen.findByText("The roof is Class A.");
+    await screen.findByRole("button", { name: "View prompt" });
     rerender(<SummaryPanel reportId={4} reloadKey={1} />);
     await waitFor(() =>
       expect(requests.filter((r) => r.path === "/api/v1/reports/4/ai/summary")).toHaveLength(2),
