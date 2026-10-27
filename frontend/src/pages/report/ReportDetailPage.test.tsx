@@ -7,6 +7,7 @@ import { formatDateTime } from "../../lib/format";
 
 type Report = Schemas["ReportDetail"];
 type Version = Schemas["ReportVersionSummary"];
+type VersionBody = Schemas["ReportVersion"];
 
 function makeReport(overrides: Partial<Report> = {}): Report {
   return {
@@ -38,6 +39,18 @@ function makeReport(overrides: Partial<Report> = {}): Report {
       effective: { show_parcels: true, show_footprints: true },
     },
     ...overrides,
+  };
+}
+
+function makeVersionBody(version: number): VersionBody {
+  return {
+    version,
+    report_id: 4,
+    created_at: `2026-10-0${version}T12:00:00+00:00`,
+    historical_fires: [],
+    locations_of_concern: [],
+    lookup_failures: [],
+    assets: { map_image: null, streetview_image: null, cover_image: null },
   };
 }
 
@@ -114,6 +127,27 @@ describe("report detail", () => {
     expect(details.getByRole("link", { name: "Batch 2" })).toHaveAttribute("href", "/batches/2");
     // The AI summary is in the editor only.
     expect(screen.queryByRole("region", { name: "AI summary" })).toBeNull();
+  });
+
+  it("flags lookups that failed for the current version", async () => {
+    const failure = "locations of concern lookup failed: Layer query failed: 403";
+    mockApi({
+      report: makeReport({
+        version: { ...makeVersionBody(3), lookup_failures: [failure] },
+      }),
+    });
+    renderApp("/reports/4");
+
+    expect(await screen.findByText(/A data lookup failed for version 3\./)).toBeInTheDocument();
+    expect(screen.getByText(failure)).toBeInTheDocument();
+  });
+
+  it("shows no lookup banner when every lookup worked", async () => {
+    mockApi({ report: makeReport({ version: makeVersionBody(3) }) });
+    renderApp("/reports/4");
+
+    await screen.findByTitle("Report preview, version 3");
+    expect(screen.queryByText(/lookups? failed/)).toBeNull();
   });
 
   it("switches versions with the selector and ?version=", async () => {

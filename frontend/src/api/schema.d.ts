@@ -835,6 +835,8 @@ export interface components {
             locations_of_concern: {
                 [key: string]: unknown;
             }[];
+            /** @description Data lookups that failed while generating the version, e.g. the locations of concern layers; their data is missing from it */
+            lookup_failures: string[];
             source_attributes?: {
                 [key: string]: unknown;
             } | null;

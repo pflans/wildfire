@@ -1701,7 +1701,10 @@ def test_index_omits_locations_of_concern_section_when_none(mock_geometry, mock_
 
     text = page.html()
 
-    assert 'class="map-legend"' in text
+    legend = text[text.index('class="map-legend"'):]
+    legend = legend[:legend.index("</div>")]
+    assert "Markers" not in legend and "Polygons" not in legend
+    assert "Parcel Boundary" in legend
     assert 'class="page locations-of-concern-section"' not in text
     assert 'class="page concern-photos-section"' not in text
 

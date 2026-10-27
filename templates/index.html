@@ -883,6 +883,8 @@
               </div>
               <div class="map-legend">
                 <p class="map-legend-title">Legend</p>
+                {% set concern_kinds = report.locations_of_concern | map(attribute="kind") | list %}
+                {% if "marker" in concern_kinds %}
                 <p>
                   <svg class="swatch marker-swatch" viewBox="0 0 28 20" aria-hidden="true">
                     <circle cx="14" cy="10" r="8.5" fill="#fff" stroke="#5a5a5a" stroke-width="1"/>
@@ -890,7 +892,10 @@
                     <polygon points="12.5,5 19,7.5 12.5,10" fill="rgb(229, 57, 53)"/>
                   </svg>Markers
                 </p>
+                {% endif %}
+                {% if "polygon" in concern_kinds %}
                 <p><span class="swatch polygon-swatch"></span>Polygons</p>
+                {% endif %}
                 {% if report.map_shows_parcels %}
                 <p><span class="swatch parcel-swatch"></span>Parcel Boundary</p>
                 <p><span class="swatch surrounding-parcel-swatch"></span>Surrounding Parcels</p>

@@ -234,6 +234,12 @@ button.chip {
 .detail-banners:not(:empty) {
   margin-bottom: var(--s4);
 }
+.lookup-failures {
+  margin: var(--s2) 0 0;
+  padding-left: var(--s5);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
 .detail .card-body {
   padding-top: var(--s4);
 }

@@ -404,6 +404,13 @@ def _ai_results(conn):
     )
 
 
+def _version_lookup_failures(conn):
+    # Data lookups that failed while generating the version (e.g. the locations of concern
+    # layers returning 403), as a JSON list of messages, so the editor can flag them. NULL
+    # when none failed, and for versions from before this migration.
+    conn.execute("ALTER TABLE report_versions ADD COLUMN lookup_failures_json TEXT NULL")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -415,6 +422,7 @@ MIGRATIONS = [
     (8, "batch_prepared_for", _batch_prepared_for),
     (9, "eagle_cove_ha2", _eagle_cove_ha2),
     (10, "ai_results", _ai_results),
+    (11, "version_lookup_failures", _version_lookup_failures),
 ]
 
 

@@ -182,6 +182,12 @@ def _locate(objectid, ctx):
     return _locate_default(objectid, ctx)
 
 
+def lookup_failures(notes):
+    """The notes that report a failed lookup (e.g. "locations of concern lookup failed: ..."),
+    as opposed to fallbacks and missing data such as "no parcel found"."""
+    return [note for note in notes if "failed" in note]
+
+
 def version_data(computed):
     """The report_versions columns for a report_builder.compute_report result."""
     return {
@@ -256,6 +262,7 @@ def regenerate_report(job, ctx):
         notes=notes, actor=ctx.actor,
         stage_cover=lambda upload: storage.stage_cover(ctx.storage_root, ctx.staging, upload),
         map_settings=map_settings, queue_ai_edit=config.AI_ENABLED,
+        lookup_failures=lookup_failures(notes),
     )
 
 
