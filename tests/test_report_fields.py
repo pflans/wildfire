@@ -311,3 +311,22 @@ def test_every_item_knows_its_section_score():
         groups = {label: total for label, _h, total, _n in report_fields.ITEM_SOURCES[profile][0]}
         for spec in specs.values():
             assert spec.component == groups[spec.group]
+
+
+def test_apply_writes_location_texts_by_id():
+    report = {"locations_of_concern": [
+        {"id": "polygon-8", "kind": "polygon", "findings": "Oak.", "recommendations": "Thin."},
+        {"kind": "marker", "number": 2, "findings": "Woodpile", "recommendations": None},
+    ]}
+    overrides = {
+        "location:polygon-8:recommendations": "",
+        "location:marker-n2:recommendations": "Move it.",  # the id of an older version's marker
+        "location:marker-9:findings": "Gone.",  # a location the version doesn't have
+        "location:polygon-8:photos": ["x.jpg"],  # not a text field
+    }
+    _attrs, applied = report_fields.apply(overrides, {}, report)
+    assert applied["locations_of_concern"] == [
+        {"id": "polygon-8", "kind": "polygon", "findings": "Oak.", "recommendations": ""},
+        {"kind": "marker", "number": 2, "findings": "Woodpile", "recommendations": "Move it."},
+    ]
+    assert report["locations_of_concern"][0]["recommendations"] == "Thin."

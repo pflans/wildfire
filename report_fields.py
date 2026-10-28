@@ -4,7 +4,8 @@ Top level (no Flask import) so the renderer and the summary sheet can use it too
 source value comes from: a `report_versions` column ("version"), the ArcGIS attribute
 snapshot ("attributes"), nowhere ("annotation", internal notes with no source value), or
 the report's own text ("report": shown in the report, with a source value only when `default`
-builds one from the version), or the AI summary ("ai": text the AI wrote, stored in ai_fields
+builds one from the version), a polygon's or marker's text in the version ("location", see
+location_fields), or the AI summary ("ai": text the AI wrote, stored in ai_fields
 rather than as overrides, see SUMMARY_FIELDS). `templates` limits a field to reports with those batch templates.
 Override field names are the bare registry names; version columns and attribute names
 never collide.
@@ -16,7 +17,7 @@ import marshmallow as ma
 from marshmallow import fields, validate as v
 
 import report_builder
-from locations_of_concern import with_default_recommendations
+from locations_of_concern import location_id, with_default_recommendations
 from report_builder import ATTRIBUTE_LABELS
 
 
@@ -24,7 +25,7 @@ from report_builder import ATTRIBUTE_LABELS
 class FieldSpec:
     name: str
     label: str
-    origin: str  # "version" | "attributes" | "annotation" | "report" | "ai"
+    origin: str  # "version" | "attributes" | "annotation" | "report" | "location" | "ai"
     field: ma.fields.Field  # validates the override value
     kind: str  # "number" | "integer" | "boolean" | "string" | "text"
     group: str | None = None  # an item score's assessment section, e.g. "Zone 1"
@@ -86,8 +87,56 @@ def default_recommendations(locations):
     return "\n\n".join(paragraphs) or None
 
 
+def _version_locations(version_row):
+    return with_default_recommendations(json.loads(version_row["locations_of_concern_json"] or "[]"))
+
+
 def _version_recommendations(version_row):
-    return default_recommendations(json.loads(version_row["locations_of_concern_json"] or "[]"))
+    return default_recommendations(_version_locations(version_row))
+
+
+# Location text key -> its label after the location's, e.g. "Polygon 1 recommendation" (#211).
+LOCATION_KEYS = {"findings": "findings", "recommendations": "recommendation"}
+_LOCATION_PREFIX = "location:"
+
+
+def _location_text(id, key):
+    def default(version_row):
+        for location in _version_locations(version_row):
+            if location_id(location) == id:
+                return location.get(key)
+        return None
+    return default
+
+
+def location_fields(locations):
+    """Field specs of the polygons' and markers' texts, in map order: "location:<id>:findings"
+    and "location:<id>:recommendations". The source value is the version's text."""
+    return {
+        f"{_LOCATION_PREFIX}{location_id(location)}:{key}": FieldSpec(
+            f"{_LOCATION_PREFIX}{location_id(location)}:{key}",
+            f"{location['label']} {label}", "location", _text(), "text",
+            default=_location_text(location_id(location), key))
+        for location in locations or []
+        for key, label in LOCATION_KEYS.items()
+    }
+
+
+def version_location_fields(version_row):
+    """location_fields of a version row; none without a version."""
+    return {} if version_row is None else location_fields(_version_locations(version_row))
+
+
+def _apply_location(name, value, report):
+    """Write a location field's override into report["locations_of_concern"]. Overrides of a
+    location the version doesn't have are skipped."""
+    id, _, key = name[len(_LOCATION_PREFIX):].rpartition(":")
+    if key not in LOCATION_KEYS:
+        return
+    report["locations_of_concern"] = [
+        {**location, key: value} if location_id(location) == id else location
+        for location in report.get("locations_of_concern") or []
+    ]
 
 
 _LOT = ("vacant_land",)
@@ -178,15 +227,16 @@ def for_template(template):
     }
 
 
-def fields_for(profile, template="home"):
+def fields_for(profile, template="home", version_row=None):
     """The fields a report of this profile and batch template can override: its FIELDS, then
-    its item scores in report order."""
-    return {**for_template(template), **ITEM_FIELDS.get(profile, ITEM_FIELDS["default"])}
+    its item scores in report order, then the texts of the version's polygons and markers."""
+    return {**for_template(template), **ITEM_FIELDS.get(profile, ITEM_FIELDS["default"]),
+            **version_location_fields(version_row)}
 
 
-def validate(name, value, profile="default", template="home"):
+def validate(name, value, profile="default", template="home", version_row=None):
     """Return the validated override value; raise marshmallow.ValidationError."""
-    spec = fields_for(profile, template).get(name)
+    spec = fields_for(profile, template, version_row).get(name)
     if spec is None:
         raise ma.ValidationError("Unknown field.")
     return spec.field.deserialize(value)
@@ -240,7 +290,8 @@ def apply(overrides, attrs, report=None):
     """A version's override snapshot applied to its source values (#89).
 
     Returns copies of (attrs, report): "attributes" fields replace values in attrs, "version"
-    and "report" fields in report (a report_render.version_report_view dict). Annotation fields and names
+    and "report" fields in report (a report_render.version_report_view dict), "location" fields
+    in its locations_of_concern. Annotation fields and names
     no longer in the registry are skipped. Empty attrs (no property record) and a None report
     stay as they are. Section scores follow their edited item scores (derived_components).
     Values derived from these (total score, score breakdown, recommendations) are recomputed
@@ -250,6 +301,10 @@ def apply(overrides, attrs, report=None):
     attrs = dict(attrs) if attrs else attrs
     report = dict(report) if report is not None else None
     for name, value in (overrides or {}).items():
+        if name.startswith(_LOCATION_PREFIX):
+            if report is not None:
+                _apply_location(name, value, report)
+            continue
         spec = FIELDS.get(name) or _ANY_ITEM.get(name)
         if spec is None:
             continue
