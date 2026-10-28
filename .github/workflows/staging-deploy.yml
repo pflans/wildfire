@@ -42,9 +42,12 @@ jobs:
         run: |
           docker network create "$SMOKE"
           docker volume create "$SMOKE"
+          # DEFAULT_BATCHES=0: the app would otherwise create an Eagle Mountain batch at startup
+          # that takes the Eagle Cove properties, leaving the smoke test's own batch empty.
           common=(
             --network "$SMOKE"
             --env-file "$HOST_DIR/.env"
+            -e DEFAULT_BATCHES=0
             -e DATABASE=/var/lib/wildfire/wildfire.db
             -e STORAGE_DIR=/var/lib/wildfire/storage
             -v "$SMOKE:/var/lib/wildfire"
