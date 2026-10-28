@@ -34,7 +34,7 @@ def test_get_access_token_raises_on_error_response(mock_post):
 
 
 def test_wildwood_token_prefers_the_api_key(monkeypatch):
-    monkeypatch.setattr(arcgis_client.config, "WILDWOODRISK_API_KEY", "api-key")
+    monkeypatch.setattr(arcgis_client.config, "ARCGIS_API_KEY", "api-key")
     client = MagicMock()
 
     assert arcgis_client.wildwood_token(client) == "api-key"
@@ -42,9 +42,9 @@ def test_wildwood_token_prefers_the_api_key(monkeypatch):
 
 
 def test_wildwood_token_falls_back_to_client_credentials(monkeypatch):
-    monkeypatch.setattr(arcgis_client.config, "WILDWOODRISK_API_KEY", "")
-    monkeypatch.setattr(arcgis_client.config, "WILDWOODRISK_CLIENT_ID", "ww-id")
-    monkeypatch.setattr(arcgis_client.config, "WILDWOODRISK_CLIENT_SECRET", "ww-secret")
+    monkeypatch.setattr(arcgis_client.config, "ARCGIS_API_KEY", "")
+    monkeypatch.setattr(arcgis_client.config, "ARCGIS_CLIENT_ID", "ww-id")
+    monkeypatch.setattr(arcgis_client.config, "ARCGIS_CLIENT_SECRET", "ww-secret")
     client = MagicMock()
     client.get_access_token.return_value = "tok"
 
@@ -53,8 +53,8 @@ def test_wildwood_token_falls_back_to_client_credentials(monkeypatch):
 
 
 def test_wildwood_token_without_credentials_raises(monkeypatch):
-    monkeypatch.setattr(arcgis_client.config, "WILDWOODRISK_API_KEY", "")
-    monkeypatch.setattr(arcgis_client.config, "WILDWOODRISK_CLIENT_ID", None)
+    monkeypatch.setattr(arcgis_client.config, "ARCGIS_API_KEY", "")
+    monkeypatch.setattr(arcgis_client.config, "ARCGIS_CLIENT_ID", None)
 
     with pytest.raises(arcgis_client.NotConfiguredError):
         arcgis_client.wildwood_token(MagicMock())

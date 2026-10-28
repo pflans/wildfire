@@ -201,7 +201,7 @@ def test_create_rejects_a_source_that_is_not_a_url(client, layers, fakes):
 
 
 def test_create_without_org_credentials_is_503(client, layers, monkeypatch):
-    monkeypatch.setattr(config, "WILDWOODRISK_CLIENT_ID", None)
+    monkeypatch.setattr(config, "ARCGIS_CLIENT_ID", None)
     err(post_batch(client, name="x", source=SECOND_URL), 503)
 
 

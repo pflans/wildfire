@@ -4,19 +4,19 @@ import config
 
 
 class NotConfiguredError(RuntimeError):
-    """No WILDWOODRISK_API_KEY and no WILDWOODRISK_CLIENT_ID/SECRET."""
+    """No ARCGIS_API_KEY and no ARCGIS_CLIENT_ID/SECRET."""
 
 
 def wildwood_token(client):
     """A token for the WildwoodRisk ArcGIS org, which holds every layer the app reads: the
     API key when set, else a client credentials token from client.get_access_token (this
     module, or the fake a test injects). Raises NotConfiguredError."""
-    if config.WILDWOODRISK_API_KEY:
-        return config.WILDWOODRISK_API_KEY
-    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
+    if config.ARCGIS_API_KEY:
+        return config.ARCGIS_API_KEY
+    if not (config.ARCGIS_CLIENT_ID and config.ARCGIS_CLIENT_SECRET):
         raise NotConfiguredError(
-            "WILDWOODRISK_API_KEY or WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
-    return client.get_access_token(config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
+            "ARCGIS_API_KEY or ARCGIS_CLIENT_ID/SECRET are not configured.")
+    return client.get_access_token(config.ARCGIS_CLIENT_ID, config.ARCGIS_CLIENT_SECRET)
 
 
 def get_access_token(client_id, client_secret):

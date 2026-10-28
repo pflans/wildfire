@@ -1,4 +1,4 @@
-"""ArcGIS org layers that batches can import (the WILDWOODRISK org credentials)."""
+"""ArcGIS org layers that batches can import (the WildwoodRisk org credentials)."""
 import time
 
 import marshmallow as ma

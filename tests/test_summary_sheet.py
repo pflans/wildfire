@@ -197,7 +197,7 @@ def test_failed_attempt_leaves_no_staging_directory_or_output(
 def test_summary_without_wildwood_credentials_fails_with_related_error(
         client, path, root, world, monkeypatch):
     batch_id = new_ec_batch(client, path)
-    monkeypatch.setattr(config, "WILDWOODRISK_CLIENT_ID", None)
+    monkeypatch.setattr(config, "ARCGIS_CLIENT_ID", None)
     jid = enqueue_summary(client, batch_id)
     run_until_idle(path, root)
     job = job_row(path, jid)
