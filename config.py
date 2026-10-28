@@ -7,8 +7,6 @@ load_dotenv()
 ARCGIS_SHARING_URL = "https://www.arcgis.com/sharing/rest"
 ARCGIS_TOKEN_URL = f"{ARCGIS_SHARING_URL}/oauth2/token"
 
-ARCGIS_CLIENT_ID = os.environ["ARCGIS_CLIENT_ID"]
-ARCGIS_CLIENT_SECRET = os.environ["ARCGIS_CLIENT_SECRET"]
 # Only the legacy single-layer resync (resync=true on a default-source report) reads this. Batches
 # sync from their own source layers, so it can stay unset.
 ARCGIS_FEATURE_LAYER_URL = os.environ.get("ARCGIS_FEATURE_LAYER_URL")
@@ -103,8 +101,8 @@ EAGLE_COVE_RELATED_LAYERS = [
     )),
 ]
 # Field Maps layers for the "locations of concern" on the reference map: treatment polygons
-# and hazard markers (with photo attachments). Same ArcGIS org as the batch source layers, so
-# they're queried with the ARCGIS_CLIENT_ID/SECRET token (an app token only sees its own org).
+# and hazard markers (with photo attachments), in the WildwoodRisk org like the batch source
+# layers (arcgis_client.wildwood_token).
 CONCERN_POLYGONS_LAYER_URL = os.environ.get(
     "CONCERN_POLYGONS_LAYER_URL",
     "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/Recommended_Treatment/FeatureServer/25",

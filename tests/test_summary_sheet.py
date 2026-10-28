@@ -281,8 +281,7 @@ def test_html_in_attributes_is_escaped(client, path, root, world):
 
 @pytest.mark.parametrize("module", ["summary_sheet", "generation", "worker"])
 def test_module_does_not_import_app(module):
-    env = {**os.environ, "ARCGIS_CLIENT_ID": "x", "ARCGIS_CLIENT_SECRET": "x",
-           "ARCGIS_FEATURE_LAYER_URL": "https://example.com/FeatureServer/0"}
+    env = {**os.environ, "ARCGIS_FEATURE_LAYER_URL": "https://example.com/FeatureServer/0"}
     code = f"import sys, {module}; sys.exit(1 if 'app' in sys.modules else 0)"
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           cwd=REPO, env=env)

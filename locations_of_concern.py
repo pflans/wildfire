@@ -11,6 +11,7 @@ from PIL import Image, ImageOps
 from shapely.geometry import shape
 
 import arcgis_client
+from arcgis_client import wildwood_token
 import config
 
 # Coded-value domain of the Recommended_Treatment layer's Fuel_Type field.
@@ -148,7 +149,7 @@ def fetch_locations_of_concern(
     bad attachment doesn't drop the location from the report."""
     notes = []
     remove_old_photos(image_dir)
-    token = arcgis_client.get_access_token(config.ARCGIS_CLIENT_ID, config.ARCGIS_CLIENT_SECRET)
+    token = wildwood_token(arcgis_client)
     parcel_polygon = shape(parcel_geometry)
 
     layers = [

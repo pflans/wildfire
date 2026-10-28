@@ -246,7 +246,6 @@ def generate(output_dir, pages=False, no_parcel=False, template="home", map_sett
     # Set before config is imported. Placeholder keys override any real ones in .env,
     # so a missed stub fails instead of calling a paid API.
     os.environ.update({
-        "ARCGIS_CLIENT_ID": "fixture", "ARCGIS_CLIENT_SECRET": "fixture",
         "ARCGIS_FEATURE_LAYER_URL": "https://example.invalid/FeatureServer/0",
         "AZURE_MAPS_KEY": "fixture", "GOOGLE_MAPS_KEY": "fixture", "GPXZ_API_KEY": "fixture",
         "DATABASE": os.path.join(work_dir, "fixture.db"),
