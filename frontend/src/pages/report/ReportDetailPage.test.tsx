@@ -398,7 +398,7 @@ describe("report detail", () => {
       const dialog = await openDialog();
       expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
       expect(
-        within(dialog).getByText("Re-sync is not available for this report's profile."),
+        within(dialog).getByText("Re-sync is not available for this report."),
       ).toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
       await waitFor(() => expect(posts(requests)).toHaveLength(1));
