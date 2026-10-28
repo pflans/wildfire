@@ -5,6 +5,7 @@ import pytest
 
 import app as app_module
 import db
+import locations_of_concern
 import report_fields
 from report_builder import _total_score
 
@@ -724,7 +725,8 @@ def test_lot_fields_only_on_vacant_land_reports(client, path):
     conn.commit()
     conn.close()
     fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
-    assert fields["lot_recommendations"]["source"] == "Polygon 1 \u2013 Fuel type: Aspen."
+    assert fields["lot_recommendations"]["source"] == (
+        "Polygon 1 \u2013 " + locations_of_concern.POLYGON_RECOMMENDATIONS["ASP"])
     assert fields["property_owner"]["origin"] == "report"
     assert fields["property_owner"]["source"] is None
 

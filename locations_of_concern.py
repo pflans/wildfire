@@ -5,6 +5,7 @@ example_reports/) and listed with their findings, recommendations and photos."""
 import glob
 import io
 import os
+import re
 
 from PIL import Image, ImageOps
 from shapely.geometry import shape
@@ -15,11 +16,35 @@ import config
 # Coded-value domain of the Recommended_Treatment layer's Fuel_Type field.
 FUEL_TYPE_NAMES = {
     "SB": "Scrub Brush",
-    "GO": "Gamble Oak",
+    "GO": "Gambel Oak",
     "MH": "Mixed Hardwood",
     "ASP": "Aspen",
     "CON": "Conifer",
 }
+# Standard recommendation for each fuel type. The polygon layer has no recommendation
+# field, so a polygon's recommendation comes from its fuel type (#210).
+POLYGON_RECOMMENDATIONS = {
+    "SB": "Selectively thin the brush to create openings, improve spacing, and reduce fuel "
+          "continuity.",
+    "GO": "Selectively thin the Gambel oak to create openings, improve spacing, and reduce fuel "
+          "continuity.",
+    "MH": "Selectively thin the mixed hardwood vegetation to create openings and improve spacing "
+          "between vegetation groups. Remove ladder fuels beneath the canopy and reduce "
+          "horizontal and vertical fuel continuity while maintaining a natural appearance.",
+    "ASP": "Remove standing dead and declining aspen and selectively thin the stand to improve "
+           "spacing and reduce fuel continuity.",
+    "CON": "Limb the conifers to provide approximately 6 feet of clearance from the ground, "
+           "remove ladder fuels beneath the canopy, and thin to increase crown spacing.",
+}
+# Fuel type name (lower case) -> code, for versions saved before locations had fuel_type.
+# Those findings start "Fuel type: <name>." with the old "Gamble Oak" spelling, or the raw
+# code for a code the domain didn't name.
+_FUEL_CODES = {
+    **{code.lower(): code for code in FUEL_TYPE_NAMES},
+    **{name.lower(): code for code, name in FUEL_TYPE_NAMES.items()},
+    "gamble oak": "GO",
+}
+_FUEL_PREFIX = re.compile(r"Fuel type: ([^.]+)\.")
 PHOTO_FILENAME_PREFIX = "concern_"
 MAX_PHOTO_PX = 1600
 
@@ -80,6 +105,29 @@ def location_id(location):
     return location.get("id") or f"{location['kind']}-n{location['number']}"
 
 
+def fuel_type(location):
+    """A polygon's Fuel_Type code: its fuel_type, else read from its findings; None for a
+    marker or a polygon without one."""
+    if location.get("kind") != "polygon":
+        return None
+    if "fuel_type" in location:
+        return location["fuel_type"]
+    match = _FUEL_PREFIX.match(location.get("findings") or "")
+    return _FUEL_CODES.get(match.group(1).strip().lower()) if match else None
+
+
+def with_default_recommendations(locations):
+    """Copies of the locations, each polygon without a recommendation given its fuel type's
+    standard one. Markers and polygons with an unknown fuel type are unchanged."""
+    result = []
+    for location in locations or []:
+        default = POLYGON_RECOMMENDATIONS.get(fuel_type(location))
+        if default and not location.get("recommendations"):
+            location = {**location, "recommendations": default}
+        result.append(location)
+    return result
+
+
 def remove_old_photos(image_dir):
     for path in glob.glob(os.path.join(image_dir, f"{PHOTO_FILENAME_PREFIX}*.jpg")):
         os.remove(path)
@@ -93,7 +141,8 @@ def fetch_locations_of_concern(
 ):
     """Return (locations, notes). Each location is a dict with id (stable across
     regenerations, e.g. "marker-12" from the OBJECTID), kind ("polygon"/"marker"),
-    number, label (e.g. "Polygon 1"), findings, recommendations, photos (filenames saved
+    number, label (e.g. "Polygon 1"), fuel_type (a polygon's Fuel_Type code, else None),
+    findings, recommendations, photos (filenames saved
     into image_dir) and geometry (GeoJSON). Only features that intersect the parcel are
     included. A photo download failure is reported in notes rather than raised, so one
     bad attachment doesn't drop the location from the report."""
@@ -124,6 +173,7 @@ def fetch_locations_of_concern(
                 "kind": kind,
                 "number": number,
                 "label": label,
+                "fuel_type": properties.get("Fuel_Type") if kind == "polygon" else None,
                 "findings": findings(properties),
                 "recommendations": recommendations(properties),
                 "photos": photos,

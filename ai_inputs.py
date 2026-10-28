@@ -94,8 +94,8 @@ def _checklist(attrs, profile):
 
 
 def _items(report):
-    """Polygons and markers in map order. The polygon layer has no recommendation field, so a
-    polygon's recommendation is empty."""
+    """Polygons and markers in map order. A polygon's recommendation is its fuel type's
+    standard one (report_render.version_report_view), else empty."""
     return [
         {
             "id": location_id(location),

@@ -2,6 +2,7 @@ import io
 import os
 from unittest.mock import MagicMock
 
+import pytest
 from PIL import Image
 
 import locations_of_concern
@@ -61,7 +62,9 @@ def test_numbers_polygons_before_markers_in_objectid_order(tmp_path):
     assert [loc["label"] for loc in locations] == ["Polygon 1", "Marker 2", "Marker 3"]
     assert [loc["id"] for loc in locations] == ["polygon-8", "marker-2", "marker-5"]
     assert locations[0]["findings"] == "Fuel type: Conifer. Standing dead"
+    assert locations[0]["fuel_type"] == "CON"
     assert locations[0]["recommendations"] is None
+    assert locations[1]["fuel_type"] is None
     assert locations[1]["findings"] == "Woodpile"
     assert locations[1]["recommendations"] is None
     assert locations[2]["recommendations"] == "Screen vent"
@@ -143,3 +146,36 @@ def test_removes_photos_from_a_previous_run(tmp_path):
 
     assert not stale.exists()
     assert keep.exists()
+
+
+@pytest.mark.parametrize("code", sorted(locations_of_concern.POLYGON_RECOMMENDATIONS))
+def test_polygon_gets_the_recommendation_of_its_fuel_type(code):
+    polygon = {"kind": "polygon", "fuel_type": code, "findings": "x", "recommendations": None}
+    [result] = locations_of_concern.with_default_recommendations([polygon])
+    assert result["recommendations"] == locations_of_concern.POLYGON_RECOMMENDATIONS[code]
+    assert polygon["recommendations"] is None  # the input is not changed
+
+
+@pytest.mark.parametrize("findings, code", [
+    ("Fuel type: Gamble Oak. Dense oak.", "GO"),  # the old spelling
+    ("Fuel type: Gambel Oak.", "GO"),
+    ("Fuel type: Conifer. Standing dead", "CON"),
+    ("Fuel type: ASP.", "ASP"),  # a code the domain didn't name was written as the code
+    ("Fuel type: Juniper.", None),
+    ("Standing dead conifers.", None),
+    (None, None),
+])
+def test_fuel_type_of_a_version_saved_before_fuel_type(findings, code):
+    polygon = {"kind": "polygon", "findings": findings, "recommendations": None}
+    assert locations_of_concern.fuel_type(polygon) == code
+
+
+def test_default_recommendations_leave_markers_and_unknown_fuel_types_alone():
+    locations = [
+        {"kind": "polygon", "fuel_type": "XX", "findings": "Fuel type: XX.", "recommendations": None},
+        {"kind": "polygon", "fuel_type": None, "findings": None, "recommendations": None},
+        {"kind": "polygon", "fuel_type": "CON", "recommendations": "Remove the fir."},
+        {"kind": "marker", "findings": "Fuel type: Conifer.", "recommendations": None},
+        {"kind": "marker", "findings": "Woodpile", "recommendations": "Move it."},
+    ]
+    assert locations_of_concern.with_default_recommendations(locations) == locations

@@ -16,7 +16,7 @@ import db
 import mapping
 import report_builder
 import report_fields
-from locations_of_concern import location_id
+from locations_of_concern import location_id, with_default_recommendations
 
 TEMPLATE_NAME = "index.html"
 # Template file per batch template (db.TEMPLATES); vacant_land.html extends index.html.
@@ -126,7 +126,8 @@ def version_report_view(version_row):
         "historical_fires": json.loads(version_row["historical_fires_json"] or "[]"),
         "site_slope_building_deg": version_row["site_slope_building_deg"],
         "site_slope_parcel_deg": version_row["site_slope_parcel_deg"],
-        "locations_of_concern": json.loads(version_row["locations_of_concern_json"] or "[]"),
+        "locations_of_concern": with_default_recommendations(
+            json.loads(version_row["locations_of_concern_json"] or "[]")),
     }
 
 
