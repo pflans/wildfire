@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
@@ -100,6 +100,33 @@ describe("reference map panel", () => {
     ]);
     expect(panel.getAllByText("Uses the batch default")).toHaveLength(3);
     expect(panel.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("previews the map with the current settings and reloads it when they change", async () => {
+    const { panel } = await openPanel();
+    const preview = panel.getByRole("img", { name: "Preview of the reference map" });
+    const src = (img: HTMLElement) => new URL(img.getAttribute("src")!, "http://x");
+    expect(src(preview).pathname).toBe("/api/v1/reports/4/map/image");
+    expect(src(preview).search).toBe("?parcels=true&footprints=true&zoom=18");
+
+    await userEvent.selectOptions(panel.getByRole("combobox", { name: "Zoom level" }), "16");
+
+    await waitFor(() =>
+      expect(src(panel.getByRole("img", { name: "Preview of the reference map" })).search).toBe(
+        "?parcels=true&footprints=true&zoom=16",
+      ),
+    );
+  });
+
+  it("says when the preview could not be loaded", async () => {
+    const { panel } = await openPanel();
+
+    fireEvent.error(panel.getByRole("img", { name: "Preview of the reference map" }));
+
+    expect(await panel.findByRole("alert")).toHaveTextContent(
+      "The map preview could not be loaded.",
+    );
+    expect(panel.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("hides the parcels, offers to regenerate, and regenerates", async () => {

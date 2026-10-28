@@ -191,6 +191,35 @@ def _locate(objectid, ctx):
     return _locate_default(objectid, ctx)
 
 
+def render_map_preview(db_path, report_id, map_settings):
+    """The reference map PNG for the report's property drawn with map_settings, as the next
+    regeneration would draw the map but without the locations of concern. Raises
+    GenerationError when the property cannot be located."""
+    objectid = db.get_report_summary(db_path, report_id)["objectid"]
+    ctx = JobContext(db_path=db_path, storage_root="", staging="", progress=lambda *args: None)
+    lat, lon, parcel, building, _ = _locate(objectid, ctx)
+    parcel_geometry = parcel["geometry"] if parcel else None
+    building_geometry = building["geometry"] if building else None
+    point = (lon, lat)
+    zoom = map_settings["zoom"]
+    surrounding = []
+    if map_settings["show_parcels"]:
+        surrounding = [
+            nearby["geometry"]
+            for nearby in geometry.features_within_bbox(
+                config.PARCELS_GEOJSON_PATHS,
+                mapping.static_map_bbox(parcel_geometry, building_geometry, point, zoom),
+            )
+            if nearby["geometry"] != parcel_geometry
+        ]
+    return mapping.fetch_static_map_image(
+        parcel_geometry, building_geometry, config.AZURE_MAPS_KEY,
+        surrounding_parcel_geometries=surrounding, point=point, zoom=zoom,
+        show_parcels=map_settings["show_parcels"],
+        show_footprints=map_settings["show_footprints"],
+    )
+
+
 def lookup_failures(notes):
     """The notes that report a failed lookup (e.g. "locations of concern lookup failed: ..."),
     as opposed to fallbacks and missing data such as "no parcel found"."""
