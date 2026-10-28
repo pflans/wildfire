@@ -28,10 +28,9 @@ Everything lives under `/opt/wildfire-staging` on the runner host:
     backups/               # database backups, one per deploy
 ```
 
-1. Create `.env` with the variables from the README's Setup section (`ARCGIS_*`,
-   `AZURE_MAPS_KEY`, `GOOGLE_MAPS_KEY`, `GPXZ_API_KEY`, `FLASK_SECRET_KEY`), plus
-   `WILDWOODRISK_CLIENT_ID` and `WILDWOODRISK_CLIENT_SECRET` for the Eagle Cove import, and
-   `WILDWOODRISK_API_KEY` for listing and importing the org's private layers.
+1. Create `.env` with the variables from the README's Setup section (`ARCGIS_API_KEY`
+   for every ArcGIS layer, `AZURE_MAPS_KEY`, `GOOGLE_MAPS_KEY`, `GPXZ_API_KEY`,
+   `FLASK_SECRET_KEY`). The `WILDWOODRISK_*` variables are no longer read.
    Do not set `DATABASE` or `STORAGE_DIR` there; the workflow sets them to the mounted
    paths and overrides the env file.
 

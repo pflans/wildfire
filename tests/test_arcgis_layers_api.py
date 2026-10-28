@@ -94,13 +94,13 @@ def test_sign_in_failure_is_503(client, arcgis):
 
 
 def test_missing_credentials_is_503(client, arcgis, monkeypatch):
-    monkeypatch.setattr(api.arcgis.config, "WILDWOODRISK_CLIENT_ID", None)
+    monkeypatch.setattr(api.arcgis.config, "ARCGIS_CLIENT_ID", None)
     assert "not configured" in err(client.get("/api/v1/arcgis/layers"), 503)["message"]
 
 
 def test_api_key_is_used_as_the_token(client, arcgis, monkeypatch):
-    monkeypatch.setattr(api.arcgis.config, "WILDWOODRISK_API_KEY", "key123")
-    monkeypatch.setattr(api.arcgis.config, "WILDWOODRISK_CLIENT_ID", None)
+    monkeypatch.setattr(api.arcgis.config, "ARCGIS_API_KEY", "key123")
+    monkeypatch.setattr(api.arcgis.config, "ARCGIS_CLIENT_ID", None)
     assert client.get("/api/v1/arcgis/layers").status_code == 200
     arcgis.get_access_token.assert_not_called()
     assert arcgis.fetch_org_id.call_args.args == ("key123",)

@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 PLACEHOLDER_ENV = (
-    "ARCGIS_CLIENT_ID", "ARCGIS_CLIENT_SECRET", "ARCGIS_FEATURE_LAYER_URL",
+    "ARCGIS_FEATURE_LAYER_URL",
     "AZURE_MAPS_KEY", "GOOGLE_MAPS_KEY", "GPXZ_API_KEY",
 )
 

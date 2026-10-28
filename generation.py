@@ -32,6 +32,7 @@ import ai_inputs
 import ai_prompts
 import ai_summary
 import arcgis_client
+from arcgis_client import NotConfiguredError, wildwood_token
 import arcgis_public
 import config
 import db
@@ -62,12 +63,18 @@ class JobContext:
     actor: str = db.WORKER_ACTOR
 
 
+def _org_token():
+    try:
+        return wildwood_token(arcgis_client)
+    except NotConfiguredError as exc:
+        raise GenerationError(str(exc)) from exc
+
+
 def _resync(objectid, ctx):
     if not config.ARCGIS_FEATURE_LAYER_URL:
         raise GenerationError("ARCGIS_FEATURE_LAYER_URL is not set; it is needed to resync a report.")
-    token = arcgis_client.get_access_token(config.ARCGIS_CLIENT_ID, config.ARCGIS_CLIENT_SECRET)
     result = arcgis_client.fetch_all_features(
-        token, config.ARCGIS_FEATURE_LAYER_URL, max_records=1, where=f"OBJECTID={int(objectid)}"
+        _org_token(), config.ARCGIS_FEATURE_LAYER_URL, max_records=1, where=f"OBJECTID={int(objectid)}"
     )
     id_field = result["objectIdFieldName"]
     matches = [f for f in result["features"] if f["attributes"].get(id_field) == int(objectid)]
@@ -437,15 +444,8 @@ def sync_batch_source(job, ctx):
         raise GenerationError(f"Batch {job['batch_id']} has no source layer.")
 
     ctx.progress("fetch", 0, 2)
-    if not (config.WILDWOODRISK_API_KEY
-            or (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET)):
-        raise GenerationError(
-            "WILDWOODRISK_API_KEY or WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
-    token = config.WILDWOODRISK_API_KEY or arcgis_client.get_access_token(
-        config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET
-    )
     result = arcgis_client.fetch_all_features(
-        token, layer[1], where=payload.get("where") or "1=1"
+        _org_token(), layer[1], where=payload.get("where") or "1=1"
     )
     id_field = result.get("objectIdFieldName") or "OBJECTID"
 

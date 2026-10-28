@@ -7,8 +7,6 @@ load_dotenv()
 ARCGIS_SHARING_URL = "https://www.arcgis.com/sharing/rest"
 ARCGIS_TOKEN_URL = f"{ARCGIS_SHARING_URL}/oauth2/token"
 
-ARCGIS_CLIENT_ID = os.environ["ARCGIS_CLIENT_ID"]
-ARCGIS_CLIENT_SECRET = os.environ["ARCGIS_CLIENT_SECRET"]
 # Only the legacy single-layer resync (resync=true on a default-source report) reads this. Batches
 # sync from their own source layers, so it can stay unset.
 ARCGIS_FEATURE_LAYER_URL = os.environ.get("ARCGIS_FEATURE_LAYER_URL")
@@ -61,12 +59,12 @@ WORLD_IMAGERY_LAYER_URL = os.environ.get(
     "WORLD_IMAGERY_LAYER_URL",
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
 )
-WILDWOODRISK_CLIENT_ID = os.environ.get("WILDWOODRISK_CLIENT_ID")
-WILDWOODRISK_CLIENT_SECRET = os.environ.get("WILDWOODRISK_CLIENT_SECRET")
+ARCGIS_CLIENT_ID = os.environ.get("ARCGIS_CLIENT_ID")
+ARCGIS_CLIENT_SECRET = os.environ.get("ARCGIS_CLIENT_SECRET")
 # An API key credential for the same org, used instead of the client id/secret when set. The
 # client credentials token of an ArcGIS Online org app only sees public content, so it cannot
 # list the org's layers or read private ones; an API key with item access can.
-WILDWOODRISK_API_KEY = os.environ.get("WILDWOODRISK_API_KEY")
+ARCGIS_API_KEY = os.environ.get("ARCGIS_API_KEY")
 EAGLE_COVE_HA_LAYER_URL = os.environ.get(
     "EAGLE_COVE_HA_LAYER_URL",
     "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/EagleMountainsHA2/FeatureServer/3",
@@ -103,8 +101,8 @@ EAGLE_COVE_RELATED_LAYERS = [
     )),
 ]
 # Field Maps layers for the "locations of concern" on the reference map: treatment polygons
-# and hazard markers (with photo attachments). Same ArcGIS org as the batch source layers, so
-# they're queried with the ARCGIS_CLIENT_ID/SECRET token (an app token only sees its own org).
+# and hazard markers (with photo attachments), in the WildwoodRisk org like the batch source
+# layers (arcgis_client.wildwood_token).
 CONCERN_POLYGONS_LAYER_URL = os.environ.get(
     "CONCERN_POLYGONS_LAYER_URL",
     "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/Recommended_Treatment/FeatureServer/25",

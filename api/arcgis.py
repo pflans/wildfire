@@ -1,4 +1,4 @@
-"""ArcGIS org layers that batches can import (the WILDWOODRISK org credentials)."""
+"""ArcGIS org layers that batches can import (the WildwoodRisk org credentials)."""
 import time
 
 import marshmallow as ma
@@ -6,6 +6,7 @@ import requests
 from flask import current_app
 
 import arcgis_client
+from arcgis_client import NotConfiguredError, wildwood_token
 import config
 import db
 from api.blueprint import Blueprint
@@ -40,15 +41,11 @@ class ArcgisLayerListSchema(ma.Schema):
 
 
 def org_token():
-    """A token for the WILDWOODRISK org credentials (the API key when set); abort 503 when
-    there is none."""
-    if config.WILDWOODRISK_API_KEY:
-        return config.WILDWOODRISK_API_KEY
-    if not (config.WILDWOODRISK_CLIENT_ID and config.WILDWOODRISK_CLIENT_SECRET):
-        abort(503, "WILDWOODRISK_API_KEY or WILDWOODRISK_CLIENT_ID/SECRET are not configured.")
+    """wildwood_token(); abort 503 when there are no credentials or sign-in fails."""
     try:
-        return arcgis_client.get_access_token(
-            config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
+        return wildwood_token(arcgis_client)
+    except NotConfiguredError as exc:
+        abort(503, str(exc))
     except _ARCGIS_ERRORS as exc:
         abort(503, f"Could not sign in to ArcGIS: {exc}")
 

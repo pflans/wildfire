@@ -90,7 +90,6 @@ def stack(tmp_path_factory, output_dir):
         **os.environ,
         # Placeholders override any real keys in .env, so a missed fake fails instead of
         # calling a paid API.
-        "ARCGIS_CLIENT_ID": "e2e", "ARCGIS_CLIENT_SECRET": "e2e",
         "ARCGIS_FEATURE_LAYER_URL": "https://example.invalid/FeatureServer/0",
         "AZURE_MAPS_KEY": "e2e", "GOOGLE_MAPS_KEY": "e2e", "GPXZ_API_KEY": "e2e",
         "DATABASE": db_path,

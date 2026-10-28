@@ -136,14 +136,14 @@ def test_sync_leaves_reports_of_other_batches_alone_and_lists_conflicts(client, 
 
 def test_sync_without_wildwood_credentials_fails_once_with_fetch_error(
         client, path, root, fakes, monkeypatch):
-    monkeypatch.setattr(config, "WILDWOODRISK_CLIENT_ID", None)
-    monkeypatch.setattr(config, "WILDWOODRISK_CLIENT_SECRET", None)
+    monkeypatch.setattr(config, "ARCGIS_CLIENT_ID", None)
+    monkeypatch.setattr(config, "ARCGIS_CLIENT_SECRET", None)
     _, jid = start_sync(client)
     run(path, root)
     job = job_row(path, jid)
     assert job["status"] == "failed" and job["attempts"] == 1
     assert job["error"].startswith("fetch: ")
-    assert "WILDWOODRISK_CLIENT_ID/SECRET are not configured" in job["error"]
+    assert "ARCGIS_CLIENT_ID/SECRET are not configured" in job["error"]
     fakes.arcgis_client.get_access_token.assert_not_called()
     assert sql(path, "SELECT COUNT(*) FROM features WHERE objectid < 0")[0][0] == 0
 

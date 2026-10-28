@@ -63,8 +63,8 @@ def root(storage_dir):
 @pytest.fixture
 def wildwood(monkeypatch):
     """Configure the (fake) Eagle Cove credentials and layer URL."""
-    monkeypatch.setattr(config, "WILDWOODRISK_CLIENT_ID", "ww-id")
-    monkeypatch.setattr(config, "WILDWOODRISK_CLIENT_SECRET", "ww-secret")
+    monkeypatch.setattr(config, "ARCGIS_CLIENT_ID", "ww-id")
+    monkeypatch.setattr(config, "ARCGIS_CLIENT_SECRET", "ww-secret")
     monkeypatch.setattr(config, "EAGLE_COVE_HA_LAYER_URL", HA_LAYER_URL)
 
 

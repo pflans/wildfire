@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import arcgis_client  # noqa: E402  (needs the repo root on sys.path)
+from arcgis_client import wildwood_token  # noqa: E402
 import config  # noqa: E402
 import generation  # noqa: E402
 import report_builder  # noqa: E402
@@ -41,8 +42,7 @@ def generate_all(output_root="export/eagle_cove", only_building_id=None, dry_run
     succeeded = []
     failed = []
 
-    token = config.WILDWOODRISK_API_KEY or arcgis_client.get_access_token(
-        config.WILDWOODRISK_CLIENT_ID, config.WILDWOODRISK_CLIENT_SECRET)
+    token = wildwood_token(arcgis_client)
     result = arcgis_client.fetch_all_features(token, config.EAGLE_COVE_HA_LAYER_URL, where="1=1")
     features = result["features"]
 
