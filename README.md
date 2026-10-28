@@ -17,7 +17,7 @@ Headless Chromium (via Playwright) prints the report to PDF on the server, using
 Fill in `.env`:
 
 - `ARCGIS_CLIENT_ID` / `ARCGIS_CLIENT_SECRET` — from an ArcGIS Online **Application** item. In ArcGIS Online: Content → New Item → Application, then note the Client ID and generate a Client Secret under the item's Settings → Credentials.
-- `ARCGIS_FEATURE_LAYER_URL` — the REST URL of the specific layer you want to sync, ending in `/FeatureServer/<layer index>` (e.g. `.../FeatureServer/0`).
+- `ARCGIS_FEATURE_LAYER_URL` (optional) — the REST URL of a single layer, ending in `/FeatureServer/<layer index>`. Only the legacy resync of a default-source report reads it; batches sync from their own source layers.
 - `FLASK_SECRET_KEY` — any random string, used to sign Flask sessions.
 - `AZURE_MAPS_KEY` — subscription key from an Azure Maps account (Azure Portal → create a "Maps" resource → Settings → Authentication). Used for the outlined parcel/building map image.
 - `GOOGLE_MAPS_KEY` — API key from a Google Cloud project with the **Street View Static API** enabled and billing set up. Used for the front-of-house photo.
