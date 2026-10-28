@@ -8,6 +8,7 @@ from PIL import Image
 from flask import make_response, send_file
 
 import db
+import generation
 import mapping
 import report_builder
 import report_export
@@ -652,6 +653,31 @@ def update_report_map_settings(body, report_id):
     except db.ConflictError as exc:
         _conflict(exc)
     return _map_body(db.get_map_settings(path, report_id))
+
+
+@blp.route("/<int:report_id>/map/image", methods=["GET"])
+@blp.doc(
+    operationId="getReportMapImage",
+    description="Preview of the reference map drawn with the report's current map settings, "
+                "as the next regeneration would draw it but without the locations of "
+                "concern. Each request fetches a new map image.",
+    responses={"200": {"description": "The map image",
+                        "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(502, response="BAD_GATEWAY", description="The map could not be rendered")
+def get_report_map_image(report_id):
+    overrides = db.get_map_settings(database(), report_id)
+    if overrides is None:
+        not_found("Report", report_id)
+    try:
+        image = generation.render_map_preview(
+            database(), report_id, db.effective_map_settings(overrides))
+    except Exception as exc:
+        abort(502, f"Could not render the map: {exc}")
+    response = send_file(io.BytesIO(image), mimetype="image/png")
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @blp.route("/<int:report_id>", methods=["DELETE"])

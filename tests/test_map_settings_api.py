@@ -10,7 +10,7 @@ import pytest
 import app as app_module
 import db
 import mapping
-from jobs_support import actions, fake_services, run, seed_report, sql, versions
+from jobs_support import MAP_BYTES, actions, fake_services, run, seed_report, sql, versions
 
 REPORTS = "/api/v1/reports"
 DEFAULTS = {"show_parcels": True, "show_footprints": True, "zoom": 18}
@@ -157,6 +157,27 @@ def test_put_sets_and_clears_the_zoom(client, path, rid):
         {"before": {"zoom": 16}, "after": {"zoom": 19}},
         {"before": {"zoom": 19}, "after": {"zoom": None}},
     ]
+
+
+def test_map_image_previews_the_current_settings(client, rid, fakes):
+    put(client, rid, {"show_parcels": False, "zoom": 16})
+
+    resp = client.get(f"{REPORTS}/{rid}/map/image")
+
+    assert resp.status_code == 200
+    assert resp.mimetype == "image/png"
+    assert resp.headers["Cache-Control"] == "no-store"
+    assert resp.data == MAP_BYTES
+    kwargs = fakes.mapping.fetch_static_map_image.call_args.kwargs
+    assert (kwargs["show_parcels"], kwargs["show_footprints"], kwargs["zoom"]) == (False, True, 16)
+    assert kwargs["surrounding_parcel_geometries"] == []
+
+
+def test_map_image_errors(client, rid, fakes):
+    error(client.get(f"{REPORTS}/999/map/image"), 404)
+
+    fakes.mapping.fetch_static_map_image.side_effect = RuntimeError("Azure down")
+    assert "Azure down" in error(client.get(f"{REPORTS}/{rid}/map/image"), 502)["message"]
 
 
 def test_zoom_default_matches_mapping():

@@ -20,7 +20,8 @@ const LAYERS: { name: "show_parcels" | "show_footprints"; label: string; layer: 
 /**
  * Reference map panel (#135): toggles the parcel and building footprint layers and sets the
  * satellite map's zoom. Each setting either overrides the default (the batch's, else the
- * built-in one) or uses it. `onUpdated` gets the new settings, which show in the report from the
+ * built-in one) or uses it. A preview of the map shows the saved settings (without the locations
+ * of concern). `onUpdated` gets the new settings, which show in the report from the
  * next regeneration on.
  */
 export function MapPanel({
@@ -34,10 +35,15 @@ export function MapPanel({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The settings the preview that failed to load was drawn with.
+  const [failedPreview, setFailedPreview] = useState<string | null>(null);
   const { map } = report;
   const off = disabled || busy;
   const defaultName = report.batch_id != null ? "batch default" : "default";
   // Without a zoom override the effective zoom is the default.
+  // The settings in the URL make the browser fetch a new preview whenever they change.
+  const { show_parcels: parcels, show_footprints: footprints, zoom } = map.effective;
+  const preview = `/api/v1/reports/${report.id}/map/image?parcels=${parcels}&footprints=${footprints}&zoom=${zoom}`;
   const defaultZoom = map.zoom === null ? map.effective.zoom : DEFAULT_ZOOM;
 
   async function update(body: Schemas["UpdateMapSettings"], text: string) {
@@ -85,6 +91,19 @@ export function MapPanel({
         <h2 id="map-title">Reference map</h2>
       </div>
       <div className="card-body stack">
+        {failedPreview === preview ? (
+          <div className="field-error" role="alert">
+            <span className="i xs i-error" aria-hidden="true"></span>
+            The map preview could not be loaded.
+          </div>
+        ) : (
+          <img
+            className="map-preview"
+            src={preview}
+            alt="Preview of the reference map"
+            onError={() => setFailedPreview(preview)}
+          />
+        )}
         {LAYERS.map(({ name, label, layer }) => (
           <div key={name}>
             <label className="check">

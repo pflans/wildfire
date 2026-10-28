@@ -704,6 +704,12 @@ button.chip {
 .map-panel .check + div {
   margin-left: calc(16px + var(--s3));
 }
+.map-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--surface-alt);
+}
 .map-source {
   display: flex;
   align-items: center;
