@@ -83,7 +83,7 @@ describe("isChange", () => {
 });
 
 describe("helpers", () => {
-  it("groups fields into scores, property, and narrative", () => {
+  it("groups fields into scores, property, polygons and markers, and narrative", () => {
     const groups = groupFields({
       parcel_acres: field("number"),
       risk_rate: field("string", { origin: "attributes" }),
@@ -95,12 +95,18 @@ describe("helpers", () => {
       z1_firewood: field("integer", { origin: "attributes", group: "Zone 1" }),
       property_owner: field("string", { origin: "report" }),
       lot_recommendations: field("text", { origin: "report" }),
+      "location:polygon-8:findings": field("text", { origin: "location" }),
+      "location:polygon-8:recommendations": field("text", { origin: "location" }),
     });
     expect(groups.map((g) => [g.title, g.fields.map((f) => f.name)])).toEqual([
       ["Scores", ["risk_rate", "score_z1"]],
       ["Site and Access items", ["ac_encroach"]],
       ["Zone 1 items", ["z1_mulch", "z1_firewood"]],
       ["Property", ["parcel_acres", "property_owner"]],
+      [
+        "Polygons and markers",
+        ["location:polygon-8:findings", "location:polygon-8:recommendations"],
+      ],
       ["Narrative", ["comments", "notes", "lot_recommendations"]],
     ]);
   });

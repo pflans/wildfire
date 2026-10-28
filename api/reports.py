@@ -262,7 +262,9 @@ class UpdateReportSchema(ma.Schema):
         keys=ma.fields.String(), values=ma.fields.Raw(allow_none=True), required=True,
         metadata={"description": "Field name to new value; null clears that override. "
                                  f"Fields: {', '.join(report_fields.FIELDS)}, plus the item "
-                                 "scores of the report's profile (see the detail's fields). "
+                                 "scores of the report's profile and the location:<id>:findings "
+                                 "and location:<id>:recommendations texts of its current "
+                                 "version's polygons and markers (see the detail's fields). "
                                  "The summary_* fields edit the AI summary's text; null puts "
                                  "the AI text back"},
     )
@@ -383,7 +385,8 @@ def _detail(report_id):
         {name: json.loads(r["value_json"]) for name, r in overrides.items()}, source_attrs)
     effective_attrs.update(derived)
     fields = {}
-    for name, spec in report_fields.fields_for(summary["profile"], summary["template"]).items():
+    for name, spec in report_fields.fields_for(
+            summary["profile"], summary["template"], version_row).items():
         source = report_fields.source_value(spec, version_row, source_attrs)
         row = overrides.get(name)
         override = json.loads(row["value_json"]) if row else None
@@ -496,17 +499,24 @@ def update_report(body, report_id):
     summary = db.get_report_summary(database(), report_id)
     if summary is None:
         not_found("Report", report_id)
-    known = report_fields.fields_for(summary["profile"], summary["template"])
+    version_row = (
+        db.get_version(database(), report_id, summary["current_version"])
+        if summary["current_version"] is not None else None
+    )
+    known = report_fields.fields_for(summary["profile"], summary["template"], version_row)
     changes, errors = {}, {}
     for name, value in body["overrides"].items():
         try:
-            # null clears the override; the name must still be a known field.
-            changes[name] = None if value is None and name in known \
-                else report_fields.validate(name, value, summary["profile"], summary["template"])
+            # null clears the override; the name must still be a known field, or the text of
+            # a location the current version no longer has.
+            clearable = name in known or name.startswith("location:")
+            changes[name] = None if value is None and clearable \
+                else report_fields.validate(
+                    name, value, summary["profile"], summary["template"], version_row)
         except ma.ValidationError as exc:
             errors[name] = exc.messages
     ai_changes = {name: changes.pop(name) for name in list(changes)
-                  if known[name].origin == "ai"}
+                  if name in known and known[name].origin == "ai"}
     ai_fields = db.list_ai_fields(database(), report_id) if ai_changes else {}
     for name in ai_changes:
         if report_fields.SUMMARY_FIELDS[name] not in ai_fields:

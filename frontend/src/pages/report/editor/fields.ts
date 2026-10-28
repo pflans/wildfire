@@ -4,20 +4,22 @@ export type Field = Schemas["FieldValue"] & { name: string };
 
 export type Parsed = { ok: true; value: unknown } | { ok: false; error: string };
 
-/** The editor's sections (wireframe 03): text first by kind, then item scores by their report
- * section, then by where the source comes from. */
+/** The editor's sections (wireframe 03): polygon and marker texts, then text by kind, then
+ * item scores by their report section, then by where the source comes from. */
 function groupOf(field: Field): string {
+  if (field.origin === "location") return "Polygons and markers";
   if (field.kind === "text") return "Narrative";
   if (field.group) return `${field.group} items`;
   return field.origin === "version" || field.origin === "report" ? "Property" : "Scores";
 }
 
 /** The report's fields in registry order, split into the editor's sections: Scores, one per
- * report section with item scores (in report order), Property, Narrative. */
+ * report section with item scores (in report order), Property, Polygons and markers (in map
+ * order), Narrative. */
 export function groupFields(fields: Schemas["ReportDetail"]["fields"]) {
   const list = Object.entries(fields).map(([name, field]) => ({ ...field, name }));
   const items = [...new Set(list.filter((f) => f.group).map(groupOf))];
-  return ["Scores", ...items, "Property", "Narrative"]
+  return ["Scores", ...items, "Property", "Polygons and markers", "Narrative"]
     .map((title) => ({
       title,
       fields: list.filter((f) => groupOf(f) === title),
