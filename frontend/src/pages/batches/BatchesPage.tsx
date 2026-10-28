@@ -8,8 +8,6 @@ import { NEW_BATCH_ENABLED } from "./flags";
 
 type Batch = Schemas["Batch"];
 
-const PROFILES: Record<string, string> = { default: "Default", eagle_cove: "Eagle Cove" };
-
 /** Every batch, newest first, with its status counts. Each row opens the batch progress page. */
 export function BatchesPage() {
   const [batches, setBatches] = useState<Batch[] | null>(null);
@@ -86,7 +84,6 @@ export function BatchesPage() {
             <thead>
               <tr>
                 <th>Batch</th>
-                <th>Profile</th>
                 <th className="num">Reports</th>
                 <th>Progress</th>
                 <th className="sorted">Created</th>
@@ -100,7 +97,6 @@ export function BatchesPage() {
                       {b.name}
                     </Link>
                   </td>
-                  <td>{PROFILES[b.profile] ?? b.profile}</td>
                   <td className="num">{b.report_count}</td>
                   <td style={{ minWidth: 200 }}>
                     <BatchBar counts={b.counts} total={b.report_count} />

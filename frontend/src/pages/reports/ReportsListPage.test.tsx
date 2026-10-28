@@ -394,7 +394,7 @@ describe("selection and bulk regenerate", () => {
     await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Queued 1 report. Skipped 1 (resync unsupported: 1). " +
-        "Re-sync works only for default-profile reports; regenerate those without re-sync.",
+        "Some reports can't be re-synced; regenerate those without re-sync.",
     );
     expect(screen.getByText("1 selected")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select 2 Aspen Rd" })).toBeChecked();
