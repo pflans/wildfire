@@ -7,8 +7,8 @@ import sys
 import pytest
 
 import db
-import report_builder
 import locations_of_concern
+import report_builder
 import report_fields
 import report_render
 from scripts.generate_fixture_report import ATTRIBUTES as FIXTURE_ATTRS
@@ -18,9 +18,9 @@ LAT, LON = 40.6612, -111.5208
 FIRES = [{"distance_mi": 1.4, "name": "Fixture Canyon", "year": 2018, "acres": 412.5},
          {"distance_mi": 3.9, "name": None, "year": None, "acres": None}]
 CONCERNS = [
-    {"kind": "polygon", "label": "A", "fuel_type": "GO", "findings": "Dense oak brush.",
+    {"kind": "polygon", "number": 1, "label": "A", "fuel_type": "GO", "findings": "Dense oak brush.",
      "recommendations": None, "photos": ["concern_1_1.jpg", "concern_1_2.jpg"]},
-    {"kind": "marker", "label": "1", "findings": None, "recommendations": "Move firewood.",
+    {"kind": "marker", "number": 2, "label": "1", "findings": None, "recommendations": "Move firewood.",
      "photos": []},
 ]
 
@@ -280,3 +280,46 @@ def test_version_bundle_applies_the_versions_override_snapshot(tmp_path):
     v1 = report_render.version_bundle(path, root, report_id, 1).html
     assert "HAZARD RATING: 19<br>(Moderate)" in v1 and "OVERRIDE-MARKER" not in v1
     assert garage not in v1
+
+
+def test_location_text_overrides_show_in_the_report():
+    report = report_render.version_report_view(_data("images/"))
+    location_id = locations_of_concern.location_id(report["locations_of_concern"][0])
+    attrs, report = report_fields.apply(
+        {f"location:{location_id}:recommendations": "Remove the oak within 30 feet."},
+        FIXTURE_ATTRS, report)
+    html = report_render.render_html(report_render.build_context(attrs, report))
+    assert "<td>Remove the oak within 30 feet.</td>" in html
+    assert locations_of_concern.POLYGON_RECOMMENDATIONS["GO"] not in html
+
+
+def _section_html(attrs, overrides, profile="default"):
+    attrs, report = report_fields.apply(
+        overrides, attrs, report_render.version_report_view(_data("images/")))
+    return report_render.render_html(report_render.build_context(attrs, report, profile))
+
+
+def test_section_recommendations_override_replaces_the_box():
+    attrs = dict(FIXTURE_ATTRS, z1_mulch=2, z1_firewood=0)
+    default = _section_html(attrs, {})
+    assert f"<li>{report_builder.FIELD_RECOMMENDATIONS['z1_mulch']}</li>" in default
+
+    html = _section_html(attrs, {"section:zone_1:recommendations":
+                                 "- Replace the bark mulch with gravel.\n\nRake the needles."})
+    assert f"<li>{report_builder.FIELD_RECOMMENDATIONS['z1_mulch']}</li>" not in html
+    assert "<li>Replace the bark mulch with gravel.</li>" in html
+    assert "<li>Rake the needles.</li>" in html
+
+
+def test_emptied_section_recommendations_hide_the_box():
+    attrs = {"risk_rate": "Moderate", "score_z1": 2, "z1_mulch": 2}
+    assert html_boxes(_section_html(attrs, {})) == 1
+    assert html_boxes(_section_html(attrs, {"section:zone_1:recommendations": ""})) == 0
+    # Eagle Cove shows its no-recommendations text instead.
+    html = _section_html({"score_z1": 1, "z1_mulch": 1}, {"section:zone_1:recommendations": ""},
+                         "eagle_cove")
+    assert report_builder.EAGLE_COVE_NO_RECOMMENDATIONS_TEXT in html
+
+
+def html_boxes(html):
+    return html.count('<p class="recommendations-label">Recommendations:</p>')

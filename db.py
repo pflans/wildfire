@@ -2120,13 +2120,14 @@ def get_ai_result(db_path, result_id):
 
 
 def latest_ai_result(db_path, report_id, function, prompt_version, model):
-    """The newest result for the key (report_id, function, prompt_version, model), or None."""
+    """The newest result for the key (report_id, function, prompt_version, model), or None.
+    prompt_version None: of any prompt version."""
     conn = get_connection(db_path)
     try:
         row = conn.execute(
             "SELECT * FROM ai_results WHERE report_id = ? AND function = ? "
-            "AND prompt_version = ? AND model = ? ORDER BY id DESC LIMIT 1",
-            (report_id, function, prompt_version, model),
+            "AND (? IS NULL OR prompt_version = ?) AND model = ? ORDER BY id DESC LIMIT 1",
+            (report_id, function, prompt_version, prompt_version, model),
         ).fetchone()
     finally:
         conn.close()

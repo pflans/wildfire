@@ -6,6 +6,7 @@ import pytest
 import app as app_module
 import db
 import locations_of_concern
+import report_builder
 import report_fields
 from report_builder import _total_score
 
@@ -64,7 +65,7 @@ def save(path, objectid, generated_at="2026-10-05T12:00:00+00:00", **kwargs):
         generated_at=generated_at, in_wui_zone=1, fire_station_distance_mi=2.5,
         fire_station_name="Station 1", historical_fires_json=json.dumps([{"name": "Old Fire"}]),
         site_slope_building_deg=10.0, site_slope_parcel_deg=20.0,
-        locations_of_concern_json=json.dumps([{"title": "Loc", "photos": ["a.jpg", "b.jpg"]}]),
+        locations_of_concern_json=json.dumps([{"id": "marker-1", "kind": "marker", "number": 1, "label": "Marker 1", "photos": ["a.jpg", "b.jpg"]}]),
     )
     base.update(kwargs)
     return db.save_report(path, objectid, **base)
@@ -494,7 +495,7 @@ def test_detail_shape(client, path):
     assert body["version"]["version"] == 1
     assert body["overrides"] == []
     assert body["cover"] == {"source": "streetview", "upload_url": None}
-    specs = report_fields.fields_for("default")
+    specs = report_fields.fields_for("default", version_row=db.get_version(path, rid, 1))
     assert list(body["fields"]) == list(specs)
     for name, f in body["fields"].items():
         assert set(f) == FIELD_KEYS, name
@@ -717,7 +718,8 @@ def test_lot_fields_only_on_vacant_land_reports(client, path):
     error(patch(client, home, {"property_owner": "X"}), 422, "validation_error")
     assert "lot_recommendations" not in client.get(f"/api/v1/reports/{home}").get_json()["fields"]
 
-    concerns = [{"kind": "polygon", "label": "Polygon 1", "findings": "Fuel type: Aspen."}]
+    concerns = [{"id": "polygon-1", "kind": "polygon", "number": 1, "label": "Polygon 1",
+                 "findings": "Fuel type: Aspen."}]
     rid = make(path, 2, locations_of_concern_json=json.dumps(concerns))
     batch_id = db.create_batch(path, "Lots", template="vacant_land")
     conn = db.get_connection(path)
@@ -919,7 +921,7 @@ def test_version_detail_returns_that_versions_values(client, path):
     assert v1["in_wui_zone"] is True and v2["in_wui_zone"] is False
     assert v1["historical_fires"] == [{"name": "F1", "acres": 10}]
     assert v2["historical_fires"] == []
-    assert v1["locations_of_concern"][0]["title"] == "Loc"
+    assert v1["locations_of_concern"][0]["label"] == "Marker 1"
     assert v2["locations_of_concern"] == []
     assert v1["source_attributes"]["risk_rate"] == "Low"
     assert v2["source_attributes"]["risk_rate"] == "High"
@@ -1218,3 +1220,59 @@ def test_counts_route_is_not_the_detail_route(client, path):
     make(path, 1)
     assert client.get("/api/v1/reports/counts").get_json()["total"] == 1
     assert client.get("/api/v1/reports/1").get_json()["id"] == 1
+
+
+CONCERNS = [
+    {"id": "polygon-8", "kind": "polygon", "number": 1, "label": "Polygon 1",
+     "fuel_type": "CON", "findings": "Fuel type: Conifer.", "recommendations": None},
+    {"id": "marker-5", "kind": "marker", "number": 2, "label": "Marker 2",
+     "findings": "Woodpile", "recommendations": "Move it."},
+]
+
+
+def test_location_texts_are_fields_in_map_order(client, path):
+    rid = make(path, 1, locations_of_concern_json=json.dumps(CONCERNS))
+    fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
+    names = [name for name in fields if name.startswith("location:")]
+    assert names == [
+        "location:polygon-8:findings", "location:polygon-8:recommendations",
+        "location:marker-5:findings", "location:marker-5:recommendations",
+    ]
+    polygon = fields["location:polygon-8:recommendations"]
+    assert polygon["label"] == "Polygon 1 recommendation"
+    assert polygon["origin"] == "location" and polygon["kind"] == "text"
+    assert polygon["source"] == locations_of_concern.POLYGON_RECOMMENDATIONS["CON"]
+    assert fields["location:marker-5:findings"]["value"] == "Woodpile"
+
+
+def test_patch_location_text(client, path):
+    rid = make(path, 1, locations_of_concern_json=json.dumps(CONCERNS))
+    body = patch(client, rid, {"location:marker-5:recommendations": "Relocate the firewood."})
+    field = body.get_json()["fields"]["location:marker-5:recommendations"]
+    assert field["overridden"] and field["value"] == "Relocate the firewood."
+    assert field["source"] == "Move it."
+
+    error(patch(client, rid, {"location:marker-9:findings": "X"}), 422, "validation_error")
+    error(patch(client, rid, {"location:marker-5:photos": "X"}), 422, "validation_error")
+    # A location the current version no longer has can still be cleared.
+    assert patch(client, rid, {"location:marker-9:findings": None}).status_code == 200
+
+
+def test_location_fields_need_a_version(client, path):
+    rid = draft(path, 1)
+    fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
+    assert not any(name.startswith("location:") for name in fields)
+    error(patch(client, rid, {"location:marker-5:findings": "X"}), 422, "validation_error")
+
+
+def test_section_recommendations_follow_edited_item_scores(client, path):
+    rid = make(path, 1, {"z1_mulch": 0, "z1_firewood": 0})
+    name = "section:zone_1:recommendations"
+    field = client.get(f"/api/v1/reports/{rid}").get_json()["fields"][name]
+    assert field["origin"] == "section" and field["source"] == ""
+
+    field = patch(client, rid, {"z1_firewood": 1}).get_json()["fields"][name]
+    assert field["source"] == report_builder.FIELD_RECOMMENDATIONS["z1_firewood"]
+
+    field = patch(client, rid, {name: "Move the firewood."}).get_json()["fields"][name]
+    assert field["overridden"] and field["value"] == "Move the firewood."

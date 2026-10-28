@@ -524,6 +524,7 @@ describe("report text", () => {
           },
         ],
         notes: [],
+        sections: [],
       },
     };
     const { requests } = await openEditor();
@@ -546,6 +547,53 @@ describe("report text", () => {
     );
     expect(requests.some((r) => r.method === "PATCH")).toBe(false);
     expect(await screen.findByText("No unsaved changes")).toBeInTheDocument();
+    aiEdit = { enabled: false, job: null, result: null };
+  });
+
+  it("badges a section Recommendations field with its AI edit state", async () => {
+    const report = makeReport();
+    report.fields = {
+      ...report.fields,
+      "section:zone_1:recommendations": fieldValue(
+        "Zone 1 recommendations",
+        "section",
+        "text",
+        "Rake.",
+      ),
+    };
+    aiEdit = {
+      enabled: true,
+      job: null,
+      result: {
+        result_id: 3,
+        status: "accepted",
+        prompt_version: "v2",
+        model: "claude-sonnet-5-5",
+        created_at: "2026-10-11T09:00:00+00:00",
+        stale: false,
+        flags: [],
+        items: [],
+        notes: [],
+        sections: [
+          {
+            id: "zone_1",
+            recommendations: {
+              field: "section:zone_1:recommendations",
+              original: "Rake.",
+              polished: "Rake the needles.",
+              text: "Rake the needles.",
+              state: "ai",
+              accepted: true,
+            },
+          },
+        ],
+      },
+    };
+    await openEditor(report);
+
+    const fields = screen.getByRole("region", { name: "Report fields" });
+    const group = await within(fields).findByRole("group", { name: "Recommendations" });
+    expect(await within(group).findByText("AI")).toBeInTheDocument();
     aiEdit = { enabled: false, job: null, result: null };
   });
 });

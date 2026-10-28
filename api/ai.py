@@ -121,7 +121,8 @@ class AcceptAIEditSchema(ma.Schema):
     result_id = ma.fields.Integer(required=True, metadata={
         "description": "The reviewed result (result.result_id of getAIEdit)"})
     fields = ma.fields.List(ma.fields.String(), validate=ma.validate.Length(min=1), metadata={
-        "description": "Fields to accept, e.g. item:<id>:finding or note:<id>; all when absent"})
+        "description": "Fields to accept, e.g. item:<id>:finding, note:<id> or "
+                       "section:<id>:recommendations; all when absent"})
 
 
 class RevertAIEditSchema(ma.Schema):
@@ -158,8 +159,15 @@ class AIEditNoteSchema(AIFieldSchema):
     id = ma.fields.String(required=True)
 
 
+class AIEditSectionSchema(ma.Schema):
+    id = ma.fields.String(required=True, metadata={
+        "description": "site_access, structural, zone_1, zone_2 or zone_3"})
+    recommendations = ma.fields.Nested(AIFieldSchema, required=True, metadata={
+        "description": "The section's Recommendations box, one recommendation per line"})
+
+
 class AIFlagSchema(ma.Schema):
-    id = ma.fields.String(required=True, metadata={"description": "Item or note id"})
+    id = ma.fields.String(required=True, metadata={"description": "Item, note or section id"})
     issue = ma.fields.String(required=True)
 
 
@@ -171,11 +179,14 @@ class AIEditResultSchema(ma.Schema):
     model = ma.fields.String(required=True)
     created_at = ma.fields.String(required=True)
     stale = ma.fields.Boolean(required=True, metadata={
-        "description": "The report's findings or notes changed since this result was made"})
+        "description": "The report's findings, notes or section recommendations changed since "
+                       "this result was made, or it was made with an older prompt version"})
     flags = ma.fields.List(ma.fields.Nested(AIFlagSchema), required=True, metadata={
         "description": "Possible text/score mismatches to review; they never block acceptance"})
     items = ma.fields.List(ma.fields.Nested(AIEditItemSchema), required=True)
     notes = ma.fields.List(ma.fields.Nested(AIEditNoteSchema), required=True)
+    sections = ma.fields.List(ma.fields.Nested(AIEditSectionSchema), required=True, metadata={
+        "description": "Section Recommendations boxes (prompt v2 on); empty for older results"})
 
 
 class AISummaryFieldSchema(ma.Schema):
@@ -223,7 +234,7 @@ class AIEditSchema(ma.Schema):
     enabled = ma.fields.Boolean(required=True, metadata={"description": "AI is configured"})
     job = ma.fields.Nested(JobSchema, allow_none=True, metadata={"description": "Latest ai_edit job"})
     result = ma.fields.Nested(AIEditResultSchema, allow_none=True, metadata={
-        "description": "Latest result for the current prompt version and model"})
+        "description": "Latest result for the model, of any prompt version"})
 
 
 def _edit_view(report_id):
@@ -232,8 +243,8 @@ def _edit_view(report_id):
         not_found("Report", report_id)
     job = db.latest_ai_job(path, report_id, "ai_edit")
     body = {"enabled": config.AI_ENABLED, "job": job_body(job) if job else None, "result": None}
-    result = db.latest_ai_result(path, report_id, ai_edit.FUNCTION, ai_prompts.latest_version(),
-                                 config.AI_MODEL)
+    # Of any prompt version, so a result made before a new version still shows (as stale).
+    result = db.latest_ai_result(path, report_id, ai_edit.FUNCTION, None, config.AI_MODEL)
     if result is not None:
         try:
             current_hash = ai_inputs.input_hash(ai_edit.current_input(path, report_id))
@@ -363,7 +374,7 @@ def edit_ai_edit_text(body, report_id):
 def _latest_summary(path, report_id):
     if db.get_report_summary(path, report_id) is None:
         not_found("Report", report_id)
-    return db.latest_ai_result(path, report_id, ai_summary.FUNCTION, ai_prompts.latest_version(),
+    return db.latest_ai_result(path, report_id, ai_summary.FUNCTION, ai_prompts.latest_version(ai_summary.FUNCTION),
                                config.AI_MODEL)
 
 

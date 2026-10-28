@@ -29,6 +29,19 @@ function itemLabel(item: { type: string; number: number }) {
   return `${item.type === "polygon" ? "Polygon" : "Marker"} ${item.number}`;
 }
 
+/** The report's section names by the API's section ids. */
+const SECTION_NAMES: Record<string, string> = {
+  site_access: "Site and Access",
+  structural: "Structural Hardening and Ember Resistance",
+  zone_1: "Zone 1",
+  zone_2: "Zone 2",
+  zone_3: "Zone 3",
+};
+
+function sectionLabel(id: string) {
+  return `${SECTION_NAMES[id] ?? id} recommendations`;
+}
+
 /** One labelled block of text: the AI's version, the assessor's original, or the report's. */
 function TextBox({ label, text, ai }: { label: string; text: string; ai?: boolean }) {
   return (
@@ -106,8 +119,9 @@ function FieldEdit({
   );
 }
 
-/** Review of the AI edit of findings, recommendations and notes (#172): flags first, then
- * the AI text above the original with Accept and Revert per field, and a re-run button.
+/** Review of the AI edit of findings, recommendations, notes and section Recommendations
+ * boxes (#172, #214): flags first, then the AI text above the original with Accept and Revert
+ * per field, and a re-run button.
  * Accepted text is edited in place; the page saves the drafts. The narrative fields follow,
  * each replaced by its AI note while the note is pending or accepted. */
 export function AIEditPanel({
@@ -119,6 +133,7 @@ export function AIEditPanel({
   renderField,
   onChanged,
   onDraft,
+  onLoad,
 }: {
   reportId: number;
   disabled: boolean;
@@ -132,6 +147,8 @@ export function AIEditPanel({
   onChanged: (text: string) => void;
   /** Called with the unsaved text of an accepted field, or null when it matches the report. */
   onDraft: (field: string, text: string | null) => void;
+  /** Called with each loaded edit. */
+  onLoad?: (view: View) => void;
 }) {
   const [view, setView] = useState<View | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -149,12 +166,15 @@ export function AIEditPanel({
           if (cancelled) return;
           setView(next);
           setFailed(null);
+          onLoad?.(next);
         },
         (error: unknown) => !cancelled && setFailed(errorMessage(error)),
       );
     return () => {
       cancelled = true;
     };
+    // onLoad is a callback prop; reloading on its identity would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId, attempt, reloadKey]);
 
   const job = view?.job && "id" in view.job ? view.job : null;
@@ -195,7 +215,9 @@ export function AIEditPanel({
     setBusy(true);
     setNotice(null);
     try {
-      setView(await run());
+      const next = await run();
+      setView(next);
+      onLoad?.(next);
       if (done) onChanged(done);
     } catch (error) {
       setNotice(errorMessage(error));
@@ -275,6 +297,7 @@ export function AIEditPanel({
     const target = (id: string) => {
       const item = result?.items.find((i) => i.id === id);
       if (item) return itemLabel(item);
+      if (result?.sections.some((s) => s.id === id)) return sectionLabel(id);
       return noteLabel(id);
     };
     body = (
@@ -325,8 +348,8 @@ export function AIEditPanel({
               <div className="banner warn">
                 <span className="i i-warning" aria-hidden="true"></span>
                 <div className="body">
-                  The findings or notes changed after this edit was made. Run the AI edit again to
-                  edit the current text.
+                  The findings, notes or section recommendations changed after this edit was made.
+                  Run the AI edit again to edit the current text.
                 </div>
               </div>
             )}
@@ -378,6 +401,25 @@ export function AIEditPanel({
                 ))}
               </section>
             ))}
+            {result.sections.map((section) => (
+              <section
+                key={section.id}
+                id={anchor(section.id)}
+                className="ai-target"
+                aria-label={sectionLabel(section.id)}
+              >
+                <h4>{SECTION_NAMES[section.id] ?? section.id}</h4>
+                <FieldEdit
+                  label="Recommendations"
+                  field={section.recommendations}
+                  draft={drafts[section.recommendations.field]}
+                  disabled={locked}
+                  onDraft={(text) => onDraft(section.recommendations.field, text)}
+                  onAccept={() => accept(result, [section.recommendations.field])}
+                  onRevert={() => revert(section.recommendations.field)}
+                />
+              </section>
+            ))}
           </>
         )}
       </>
@@ -388,7 +430,11 @@ export function AIEditPanel({
   const pending =
     result === null
       ? []
-      : [...result.items.flatMap((i) => [i.finding, i.recommendation]), ...result.notes]
+      : [
+          ...result.items.flatMap((i) => [i.finding, i.recommendation]),
+          ...result.sections.map((s) => s.recommendations),
+          ...result.notes,
+        ]
           .filter(canAccept)
           .map((f) => f.field);
 

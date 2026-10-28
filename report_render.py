@@ -36,15 +36,7 @@ PROFILES = {
     "default": {"identification": {}, "assessment": {}, "breakdown": {}},
     "eagle_cove": {
         "identification": _EAGLE_COVE_LABELS,
-        "assessment": {
-            "assessment_groups": report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
-            **_EAGLE_COVE_LABELS,
-            "field_recommendations": report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
-            "severity_scale_fields": report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
-            "inverted_fields": report_builder.EAGLE_COVE_INVERTED_FIELDS,
-            "recommendation_thresholds": report_builder.EAGLE_COVE_RECOMMENDATION_THRESHOLDS,
-            "no_recommendations_text": report_builder.EAGLE_COVE_NO_RECOMMENDATIONS_TEXT,
-        },
+        "assessment": report_builder.ASSESSMENT_PROFILES["eagle_cove"],
         "breakdown": {"assessment_groups": report_builder.EAGLE_COVE_ASSESSMENT_GROUPS},
     },
 }
@@ -160,7 +152,8 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None, pre
         identification_rows = report_builder._build_identification_rows(
             attrs, **settings["identification"])
         assessment_groups = report_builder._build_assessment_groups(
-            attrs, **settings["assessment"])
+            attrs, **settings["assessment"],
+            section_recommendations=report_fields.section_texts(report))
         score_breakdown = report_builder._build_score_breakdown(
             attrs, total_score, **settings["breakdown"])
         risk_rate = attrs.get("risk_rate")
@@ -222,8 +215,7 @@ def conclusion_opening(band):
 def note_lines(text):
     """The assessor's notes as a list of lines, blank lines and leading bullets dropped, so the
     report shows one note per line instead of one run-together paragraph."""
-    lines = (re.sub(r"^[-*•]\s+", "", line.strip()) for line in (text or "").splitlines())
-    return [line for line in lines if line]
+    return report_builder.text_lines(text)
 
 
 def summary_texts(ai_fields, result_band, risk_rate):
@@ -242,9 +234,10 @@ def summary_texts(ai_fields, result_band, risk_rate):
     return texts
 
 
-def apply_ai_fields(ai_fields, attrs, report):
-    """attrs and report with the accepted AI text of location findings, recommendations and
-    report notes (ai_fields rows by name, see db.list_ai_fields).
+def apply_ai_fields(ai_fields, attrs, report, profile="default"):
+    """attrs and report with the accepted AI text of location findings, recommendations,
+    report notes and section Recommendations boxes (ai_fields rows by name, see
+    db.list_ai_fields). A box's AI text goes in report as its section text (report_fields).
 
     A field shows its text only while the assessor's text it was made from (as sent by
     ai_inputs) is unchanged; otherwise, and without an accepted field, the assessor's text
@@ -270,6 +263,10 @@ def apply_ai_fields(ai_fields, attrs, report):
                     location[key] = text(name, location.get(key), location.get(key) or "")
             locations.append(location)
         report = {**report, "locations_of_concern": locations}
+        for section, recommendations in ai_inputs.section_boxes(attrs, report, profile).items():
+            row = ai_fields.get(f"section:{section}:recommendations")
+            if row is not None and row["original_text"] == "\n".join(recommendations):
+                report[f"section:{section}:recommendations"] = row["text"]
     return attrs, report
 
 
@@ -302,12 +299,13 @@ def version_bundle(db_path, storage_root, report_id, version):
         )
     summary, attrs, report, lat = version_values(db_path, report_id, row)
     ai_fields = db.list_ai_fields(db_path, report_id)
-    attrs, report = apply_ai_fields(ai_fields, attrs, report)
+    profile = db.get_effective_profile(db_path, report_id)
+    attrs, report = apply_ai_fields(ai_fields, attrs, report, profile)
     conclusion = ai_fields.get("summary:conclusion")
     result_band = (db.get_ai_result(db_path, conclusion["result_id"])["output"]["rating_band"]
                    if conclusion else None)
     ai_summary = summary_texts(ai_fields, result_band, (attrs or {}).get("risk_rate"))
-    context = build_context(attrs, report, db.get_effective_profile(db_path, report_id), lat,
+    context = build_context(attrs, report, profile, lat,
                             prepared_for=summary["prepared_for"], ai_summary=ai_summary)
     return Bundle(html=render_html(context, summary["template"]),
                   files=version_files(storage_root, row))

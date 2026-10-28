@@ -33,7 +33,7 @@ def version_data(**overrides):
         "fire_station_distance_mi": 2.34, "fire_station_name": "Station 33",
         "historical_fires_json": None, "site_slope_building_deg": 6.2,
         "site_slope_parcel_deg": 11.8, "locations_of_concern_json": json.dumps([
-            {"kind": "marker", "label": "1", "findings": "Firewood.", "recommendations": None,
+            {"kind": "marker", "number": 1, "label": "1", "findings": "Firewood.", "recommendations": None,
              "photos": ["concern_1_1.jpg"]}]),
     }
     data.update(overrides)

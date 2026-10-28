@@ -930,7 +930,7 @@ export interface components {
             map: components["schemas"]["MapSettings"];
         };
         UpdateReport: {
-            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, summary_strengths, summary_improvements, summary_conclusion, plus the item scores of the report's profile (see the detail's fields). The summary_* fields edit the AI summary's text; null puts the AI text back */
+            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, summary_strengths, summary_improvements, summary_conclusion, plus the item scores of the report's profile and the location:<id>:findings and location:<id>:recommendations texts of its current version's polygons and markers, and the section:<id>:recommendations boxes of home reports, one recommendation per line (see the detail's fields). The summary_* fields edit the AI summary's text; null puts the AI text back */
             overrides: {
                 [key: string]: unknown;
             };
@@ -1239,7 +1239,7 @@ export interface components {
             force: boolean;
         };
         AIFlag: {
-            /** @description Item or note id */
+            /** @description Item, note or section id */
             id: string;
             issue: string;
         };
@@ -1278,6 +1278,12 @@ export interface components {
             accepted: boolean;
             id: string;
         };
+        AIEditSection: {
+            /** @description site_access, structural, zone_1, zone_2 or zone_3 */
+            id: string;
+            /** @description The section's Recommendations box, one recommendation per line */
+            recommendations: components["schemas"]["AIField"];
+        };
         AIEditResult: {
             result_id: number;
             /** @description pending_review, accepted or rejected */
@@ -1285,25 +1291,27 @@ export interface components {
             prompt_version: string;
             model: string;
             created_at: string;
-            /** @description The report's findings or notes changed since this result was made */
+            /** @description The report's findings, notes or section recommendations changed since this result was made, or it was made with an older prompt version */
             stale: boolean;
             /** @description Possible text/score mismatches to review; they never block acceptance */
             flags: components["schemas"]["AIFlag"][];
             items: components["schemas"]["AIEditItem"][];
             notes: components["schemas"]["AIEditNote"][];
+            /** @description Section Recommendations boxes (prompt v2 on); empty for older results */
+            sections: components["schemas"]["AIEditSection"][];
         };
         AIEdit: {
             /** @description AI is configured */
             enabled: boolean;
             /** @description Latest ai_edit job */
             job?: components["schemas"]["Job"] | (Record<string, never> | null);
-            /** @description Latest result for the current prompt version and model */
+            /** @description Latest result for the model, of any prompt version */
             result?: components["schemas"]["AIEditResult"] | (Record<string, never> | null);
         };
         AcceptAIEdit: {
             /** @description The reviewed result (result.result_id of getAIEdit) */
             result_id: number;
-            /** @description Fields to accept, e.g. item:<id>:finding or note:<id>; all when absent */
+            /** @description Fields to accept, e.g. item:<id>:finding, note:<id> or section:<id>:recommendations; all when absent */
             fields?: string[];
         };
         RevertAIEdit: {

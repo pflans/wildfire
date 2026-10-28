@@ -54,6 +54,15 @@ function summaryStates({ result }: Schemas["AISummary"]): Record<string, string>
   };
 }
 
+/** The AI state of each section Recommendations field (#214), from the latest AI edit. Empty
+ * without a result; those fields then show no badge. */
+function sectionStates({ result }: Schemas["AIEdit"]): Record<string, string> {
+  if (!result || !("sections" in result)) return {};
+  return Object.fromEntries(
+    result.sections.map((s) => [s.recommendations.field, s.recommendations.state]),
+  );
+}
+
 /** Report editor (wireframe 03): the editable fields, saved as overrides through the API. */
 export function ReportEditPage() {
   const id = Number(useParams().id);
@@ -66,6 +75,8 @@ export function ReportEditPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [snack, setSnack] = useState<Snack | null>(null);
   const [aiStates, setAIStates] = useState<Record<string, string>>({});
+  // The AI state of each section Recommendations field, from the latest AI edit.
+  const [sectionAIStates, setSectionAIStates] = useState<Record<string, string>>({});
   // Unsaved text of accepted AI edit fields, saved with the overrides.
   const [aiDrafts, setAIDrafts] = useState<Record<string, string>>({});
   // Bumped to load the AI edit again after its drafts are saved.
@@ -314,7 +325,13 @@ export function ReportEditPage() {
           override &&
           `${override.created_by ? `edited by ${override.created_by} ` : "edited "}on ${formatDateTime(override.updated_at)}`
         }
-        aiState={field.origin === "ai" ? aiStates[field.name] : undefined}
+        aiState={
+          field.origin === "ai"
+            ? aiStates[field.name]
+            : field.origin === "section"
+              ? sectionAIStates[field.name]
+              : undefined
+        }
         disabled={archived || busy}
         onChange={(input) => edit(field.name, input)}
         onBlur={() => check(field.name)}
@@ -370,6 +387,7 @@ export function ReportEditPage() {
                 drafts={aiDrafts}
                 narrative={otherNarrative}
                 renderField={(name) => fieldRow(fieldsByName[name]!)}
+                onLoad={(view) => setSectionAIStates(sectionStates(view))}
                 onChanged={(text) => {
                   setNotice(null);
                   setSnack({ text, regenerate: true });

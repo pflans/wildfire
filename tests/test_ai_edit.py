@@ -39,6 +39,8 @@ def echo(payload):
                      "recommendation": polish(item["recommendation"])}
                   for item in payload["items"]],
         "notes": [{"id": n["id"], "text": polish(n["text"])} for n in payload["notes"]],
+        "sections": [{"id": s["id"], "recommendations": [polish(r) for r in s["recommendations"]]}
+                     for s in payload.get("sections", [])],
         "flags": [{"id": "p-1", "issue": "Polygon 1 has no recommendation."}],
     }
 
@@ -99,6 +101,13 @@ def test_run_saves_a_result_for_review(client, path, root, rid, ai):
     assert marker["finding"]["text"] == marker["finding"]["original"]  # nothing accepted yet
     assert marker["finding"]["state"] == "human" and not marker["finding"]["accepted"]
     assert [n["id"] for n in result["notes"]] == ["comments", "recommendations"]
+    sent = ai["calls"][0]["sections"]
+    assert [x["id"] for x in result["sections"]] == [x["id"] for x in sent] == [
+        "site_access", "structural", "zone_1", "zone_2", "zone_3"]
+    zone_1 = result["sections"][2]["recommendations"]
+    assert zone_1["field"] == "section:zone_1:recommendations"
+    assert zone_1["original"] == "\n".join(sent[2]["recommendations"])
+    assert zone_1["polished"] == "\n".join(f"Polished: {r}" for r in sent[2]["recommendations"])
     # Scores are read-only context for the AI, never part of its output.
     assert "scores" in ai["calls"][0] and "scores" not in result
 
@@ -111,7 +120,15 @@ def test_run_saves_a_result_for_review(client, path, root, rid, ai):
     lambda out: out["notes"].pop(),
     lambda out: out["items"][1].update(recommendation="Move it at least 10 feet away."),
     lambda out: out["items"][0].update(recommendation="Create a fuel break."),
-], ids=["changed", "missing", "extra", "reordered", "missing-note", "number", "blank"])
+    lambda out: out["sections"].pop(),
+    lambda out: out["sections"].reverse(),
+    lambda out: out["sections"][0]["recommendations"].append("Rake the needles."),
+    lambda out: out["sections"][0]["recommendations"].pop(),
+    lambda out: out["sections"][0].update(id="zone_9"),
+    lambda out: out["sections"][2]["recommendations"].__setitem__(0, "Move it 50 feet away."),
+], ids=["changed", "missing", "extra", "reordered", "missing-note", "number", "blank",
+        "missing-section", "reordered-sections", "extra-bullet", "missing-bullet",
+        "changed-section", "section-number"])
 def test_round_trip_mismatch_fails_the_job_and_saves_nothing(client, path, root, rid, ai,
                                                             mutate):
     ai["mutate"] = mutate
@@ -137,8 +154,11 @@ def test_accept_writes_polished_text_and_revert_restores_it(client, path, root, 
     assert stored["original_text"] == "firewood stacked agianst house"  # the original is kept
     assert set(db.list_ai_fields(path, rid)) == {
         "item:p-1:finding", "item:p-1:recommendation", "item:m-1:finding",
-        "item:m-1:recommendation", "note:comments", "note:recommendations"}
+        "item:m-1:recommendation", "note:comments", "note:recommendations",
+        *(f"section:{s}:recommendations"
+          for s in ("site_access", "structural", "zone_1", "zone_2", "zone_3"))}
     html = preview(client, rid)
+    assert "<li>Polished: " in html
     assert "Polished: firewood stacked agianst house" in html
     assert "Polished: move it 30 ft away" in html
     assert "Polished: " + FIXTURE_ATTRS["recommendations"] in html
@@ -264,3 +284,53 @@ def test_render_falls_back_when_the_assessor_text_changed():
     location = report["locations_of_concern"][0]
     assert location["findings"] == "Firewood is stacked against the house."
     assert location["recommendations"] == "move it 30 ft away"
+
+
+def snapshot(path, rid, overrides):
+    """Set the version's override snapshot, as a regeneration after an edit would (#89)."""
+    sql(path, "UPDATE report_versions SET overrides_json = ? WHERE report_id = ?",
+        (json.dumps(overrides), rid))
+
+
+def test_sections_sent_as_the_report_shows_them(client, path, root, rid, ai):
+    snapshot(path, rid, {"section:zone_1:recommendations": "- Rake.\n\nMove it."})
+    run_edit(client, path, root, rid)
+    zone_1 = [x for x in ai["calls"][0]["sections"] if x["id"] == "zone_1"]
+    assert zone_1 == [{"id": "zone_1", "recommendations": ["Rake.", "Move it."]}]
+
+    snapshot(path, rid, {"section:zone_1:recommendations": ""})
+    ai["calls"].clear()
+    run_edit(client, path, root, rid)
+    assert "zone_1" not in [x["id"] for x in ai["calls"][0]["sections"]]
+
+
+def test_accepted_section_text_is_stale_after_the_box_changes(client, path, root, rid, ai):
+    run_edit(client, path, root, rid)
+    result_id = client.get(EDIT.format(rid)).get_json()["result"]["result_id"]
+    client.post(EDIT.format(rid) + "/accept",
+                json={"result_id": result_id, "fields": ["section:zone_1:recommendations"]})
+    assert "<li>Polished: " in preview(client, rid)
+
+    snapshot(path, rid, {"section:zone_1:recommendations": "Rake the needles."})
+    body = client.get(EDIT.format(rid)).get_json()["result"]
+    assert body["stale"] is True
+    # The box's own text shows once it is no longer the text the AI edited.
+    _summary, attrs, report, _lat = report_render.version_values(
+        path, rid, db.get_version(path, rid, 1))
+    _attrs, report = report_render.apply_ai_fields(db.list_ai_fields(path, rid), attrs, report)
+    assert report["section:zone_1:recommendations"] == "Rake the needles."
+
+
+def test_a_v1_result_still_reviews_without_sections(client, path, root, rid, ai):
+    run_edit(client, path, root, rid)
+    sql(path, "UPDATE ai_results SET prompt_version = 'v1'")
+    result = db.latest_ai_result(path, rid, ai_edit.FUNCTION, None, config.AI_MODEL)
+    sent = json.loads(result["user_message"])
+    del sent["sections"]
+    del result["output"]["sections"]
+    result["user_message"] = json.dumps(sent)
+    view = ai_edit.review(result, {}, "other")
+    assert view["sections"] == [] and view["stale"] is True
+    assert not any(f.startswith("section:") for f in ai_edit.result_fields(result))
+    # The GET view shows the latest result of any prompt version.
+    assert client.get(EDIT.format(rid)).get_json()["result"]["prompt_version"] == "v1"

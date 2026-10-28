@@ -13,13 +13,7 @@ import report_fields
 from locations_of_concern import location_id
 
 # Section score field -> the schemas' section name.
-SECTIONS = {
-    "score_acc": "site_access",
-    "score_str": "structural",
-    "score_z1": "zone_1",
-    "score_z2": "zone_2",
-    "score_z3": "zone_3",
-}
+SECTIONS = report_builder.SECTION_IDS
 # The Site and Access slope item of each profile. It is a terrain bucket, not a checklist item.
 SLOPE_FIELDS = {"ac_overhang", "ac_slope_score"}
 SLOPE_BUCKETS = {0: "<10°", 1: "10-20°", 2: "20-30°", 3: ">30°"}
@@ -108,6 +102,29 @@ def _items(report):
     ]
 
 
+def section_boxes(attrs, report, profile="default"):
+    """{section id: [recommendation]} of the report's section Recommendations boxes, as the
+    report lists them: the section's edited text (#212), else what its item scores trigger."""
+    edited = report_fields.section_texts(report)
+    triggered = report_builder.triggered_recommendations(attrs, profile)
+    return {
+        SECTIONS[component]: (report_builder.text_lines(edited[component])
+                              if component in edited else recommendations)
+        for component, recommendations in triggered.items()
+    }
+
+
+def _sections(attrs, report, profile, template):
+    """The boxes with recommendations, in report order. Only home reports have boxes."""
+    if template != "home":
+        return []
+    return [
+        {"id": section, "recommendations": recommendations}
+        for section, recommendations in section_boxes(attrs, report, profile).items()
+        if recommendations
+    ]
+
+
 def _notes(attrs):
     return [
         {"id": field, "text": attrs[field].strip()}
@@ -116,9 +133,9 @@ def _notes(attrs):
     ]
 
 
-def build_edit_input(attrs, report, profile="default", overrides=None):
-    """The edit-findings payload: scores (with total and band), slope, checklist, items and
-    notes. Scores are read-only context for the AI."""
+def build_edit_input(attrs, report, profile="default", overrides=None, template="home"):
+    """The edit-findings payload: scores (with total and band), slope, checklist, items,
+    notes and section Recommendations boxes. Scores are read-only context for the AI."""
     attrs, report = _applied(attrs, report, overrides)
     return {
         "scores": {**_scores(attrs), "total": _total(attrs), "band": rating_band(attrs)},
@@ -126,6 +143,7 @@ def build_edit_input(attrs, report, profile="default", overrides=None):
         "checklist": [{**entry, "present": True} for entry in _checklist(attrs, profile)],
         "items": _items(report),
         "notes": _notes(attrs),
+        "sections": _sections(attrs, report, profile, template),
     }
 
 
