@@ -6,6 +6,7 @@ import pytest
 import app as app_module
 import db
 import locations_of_concern
+import report_builder
 import report_fields
 from report_builder import _total_score
 
@@ -1262,3 +1263,16 @@ def test_location_fields_need_a_version(client, path):
     fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
     assert not any(name.startswith("location:") for name in fields)
     error(patch(client, rid, {"location:marker-5:findings": "X"}), 422, "validation_error")
+
+
+def test_section_recommendations_follow_edited_item_scores(client, path):
+    rid = make(path, 1, {"z1_mulch": 0, "z1_firewood": 0})
+    name = "section:zone_1:recommendations"
+    field = client.get(f"/api/v1/reports/{rid}").get_json()["fields"][name]
+    assert field["origin"] == "section" and field["source"] == ""
+
+    field = patch(client, rid, {"z1_firewood": 1}).get_json()["fields"][name]
+    assert field["source"] == report_builder.FIELD_RECOMMENDATIONS["z1_firewood"]
+
+    field = patch(client, rid, {name: "Move the firewood."}).get_json()["fields"][name]
+    assert field["overridden"] and field["value"] == "Move the firewood."

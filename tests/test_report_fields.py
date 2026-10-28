@@ -242,7 +242,8 @@ def test_item_fields_are_every_assessment_item_in_report_order(profile, groups):
     assert [(s.group, s.name) for s in items.values()] == [
         (label, name) for label, _h, _t, names in groups for name in names
     ]
-    assert list(report_fields.fields_for(profile)) == [*report_fields.for_template("home"), *items]
+    assert list(report_fields.fields_for(profile)) == [
+        *report_fields.for_template("home"), *items, *report_fields.SECTION_FIELDS[profile]]
     assert all(s.origin == "attributes" and s.kind == "integer" for s in items.values())
 
 
@@ -330,3 +331,35 @@ def test_apply_writes_location_texts_by_id():
         {"kind": "marker", "number": 2, "findings": "Woodpile", "recommendations": "Move it."},
     ]
     assert report["locations_of_concern"][0]["recommendations"] == "Thin."
+
+
+def test_section_source_follows_the_item_scores():
+    spec = report_fields.fields_for("default")["section:zone_1:recommendations"]
+    assert spec.label == "Zone 1 recommendations" and spec.origin == "section"
+    attrs = {"z1_mulch": 2, "z1_firewood": 1, "z1_comb_veg": 0}
+    assert report_fields.source_value(spec, None, attrs) == "\n".join([
+        report_builder.FIELD_RECOMMENDATIONS["z1_mulch"],
+        report_builder.FIELD_RECOMMENDATIONS["z1_firewood"],
+    ])
+    assert report_fields.source_value(spec, None, {"z1_mulch": 0}) == ""
+    assert report_fields.source_value(spec, None, {}) is None
+
+
+def test_eagle_cove_section_source_uses_its_thresholds():
+    spec = report_fields.fields_for("eagle_cove")["section:site_access:recommendations"]
+    assert report_fields.source_value(spec, None, {"ac_slope_score": 1}) == ""
+    assert report_fields.source_value(spec, None, {"ac_slope_score": 2}) == (
+        report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS["ac_slope_score"])
+
+
+def test_section_fields_only_on_home_reports():
+    assert "section:zone_1:recommendations" in report_fields.fields_for("default", "home")
+    assert not any(name.startswith("section:")
+                   for name in report_fields.fields_for("default", "vacant_land"))
+
+
+def test_apply_puts_section_overrides_in_the_report():
+    _attrs, report = report_fields.apply({"section:zone_2:recommendations": "Thin."}, {}, {})
+    assert report == {"section:zone_2:recommendations": "Thin."}
+    assert report_fields.section_texts(report) == {"score_z2": "Thin."}
+    assert report_fields.section_texts(None) == {}

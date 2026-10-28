@@ -264,7 +264,9 @@ class UpdateReportSchema(ma.Schema):
                                  f"Fields: {', '.join(report_fields.FIELDS)}, plus the item "
                                  "scores of the report's profile and the location:<id>:findings "
                                  "and location:<id>:recommendations texts of its current "
-                                 "version's polygons and markers (see the detail's fields). "
+                                 "version's polygons and markers, and the "
+                                 "section:<id>:recommendations boxes of home reports, one "
+                                 "recommendation per line (see the detail's fields). "
                                  "The summary_* fields edit the AI summary's text; null puts "
                                  "the AI text back"},
     )
@@ -387,7 +389,9 @@ def _detail(report_id):
     fields = {}
     for name, spec in report_fields.fields_for(
             summary["profile"], summary["template"], version_row).items():
-        source = report_fields.source_value(spec, version_row, source_attrs)
+        # Section boxes follow the edited item scores, which come before them in the loop.
+        source = report_fields.source_value(
+            spec, version_row, effective_attrs if spec.origin == "section" else source_attrs)
         row = overrides.get(name)
         override = json.loads(row["value_json"]) if row else None
         value = override if row else derived.get(name, source)
