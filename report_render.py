@@ -36,15 +36,7 @@ PROFILES = {
     "default": {"identification": {}, "assessment": {}, "breakdown": {}},
     "eagle_cove": {
         "identification": _EAGLE_COVE_LABELS,
-        "assessment": {
-            "assessment_groups": report_builder.EAGLE_COVE_ASSESSMENT_GROUPS,
-            **_EAGLE_COVE_LABELS,
-            "field_recommendations": report_builder.EAGLE_COVE_FIELD_RECOMMENDATIONS,
-            "severity_scale_fields": report_builder.EAGLE_COVE_SEVERITY_SCALE_FIELDS,
-            "inverted_fields": report_builder.EAGLE_COVE_INVERTED_FIELDS,
-            "recommendation_thresholds": report_builder.EAGLE_COVE_RECOMMENDATION_THRESHOLDS,
-            "no_recommendations_text": report_builder.EAGLE_COVE_NO_RECOMMENDATIONS_TEXT,
-        },
+        "assessment": report_builder.ASSESSMENT_PROFILES["eagle_cove"],
         "breakdown": {"assessment_groups": report_builder.EAGLE_COVE_ASSESSMENT_GROUPS},
     },
 }
@@ -160,7 +152,8 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None, pre
         identification_rows = report_builder._build_identification_rows(
             attrs, **settings["identification"])
         assessment_groups = report_builder._build_assessment_groups(
-            attrs, **settings["assessment"])
+            attrs, **settings["assessment"],
+            section_recommendations=report_fields.section_texts(report))
         score_breakdown = report_builder._build_score_breakdown(
             attrs, total_score, **settings["breakdown"])
         risk_rate = attrs.get("risk_rate")
@@ -222,8 +215,7 @@ def conclusion_opening(band):
 def note_lines(text):
     """The assessor's notes as a list of lines, blank lines and leading bullets dropped, so the
     report shows one note per line instead of one run-together paragraph."""
-    lines = (re.sub(r"^[-*•]\s+", "", line.strip()) for line in (text or "").splitlines())
-    return [line for line in lines if line]
+    return report_builder.text_lines(text)
 
 
 def summary_texts(ai_fields, result_band, risk_rate):

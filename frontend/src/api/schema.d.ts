@@ -930,7 +930,7 @@ export interface components {
             map: components["schemas"]["MapSettings"];
         };
         UpdateReport: {
-            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, summary_strengths, summary_improvements, summary_conclusion, plus the item scores of the report's profile and the location:<id>:findings and location:<id>:recommendations texts of its current version's polygons and markers (see the detail's fields). The summary_* fields edit the AI summary's text; null puts the AI text back */
+            /** @description Field name to new value; null clears that override. Fields: parcel_acres, building_sqft, in_wui_zone, fire_station_name, fire_station_distance_mi, site_slope_building_deg, site_slope_parcel_deg, risk_rate, score_z1, score_z2, score_z3, score_str, score_acc, recommendations, comments, notes, property_owner, lot_conditions, lot_recommendations, summary_strengths, summary_improvements, summary_conclusion, plus the item scores of the report's profile and the location:<id>:findings and location:<id>:recommendations texts of its current version's polygons and markers, and the section:<id>:recommendations boxes of home reports, one recommendation per line (see the detail's fields). The summary_* fields edit the AI summary's text; null puts the AI text back */
             overrides: {
                 [key: string]: unknown;
             };

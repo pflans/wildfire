@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import json
 import os
+import re
 import shutil
 
 import arcgis_public
@@ -506,6 +507,28 @@ EAGLE_COVE_RECOMMENDATION_THRESHOLDS = {"ac_slope_score": 2}
 
 EAGLE_COVE_NO_RECOMMENDATIONS_TEXT = "No priority recommendations triggered by scored items."
 
+# Each profile's _build_assessment_groups settings (report_render.PROFILES uses them).
+ASSESSMENT_PROFILES = {
+    "default": {},
+    "eagle_cove": {
+        "assessment_groups": EAGLE_COVE_ASSESSMENT_GROUPS,
+        "attribute_labels": EAGLE_COVE_ATTRIBUTE_LABELS,
+        "field_recommendations": EAGLE_COVE_FIELD_RECOMMENDATIONS,
+        "severity_scale_fields": EAGLE_COVE_SEVERITY_SCALE_FIELDS,
+        "inverted_fields": EAGLE_COVE_INVERTED_FIELDS,
+        "recommendation_thresholds": EAGLE_COVE_RECOMMENDATION_THRESHOLDS,
+        "no_recommendations_text": EAGLE_COVE_NO_RECOMMENDATIONS_TEXT,
+    },
+}
+# Section score field -> the section's id in field names and the AI schemas.
+SECTION_IDS = {
+    "score_acc": "site_access",
+    "score_str": "structural",
+    "score_z1": "zone_1",
+    "score_z2": "zone_2",
+    "score_z3": "zone_3",
+}
+
 
 def _field_label(field, include_raw=True, attribute_labels=ATTRIBUTE_LABELS):
     label = attribute_labels.get(field)
@@ -644,6 +667,13 @@ def _build_score_breakdown(attrs, total_score, assessment_groups=ASSESSMENT_GROU
     return rows
 
 
+def text_lines(text):
+    """A text as a list of lines, blank lines and leading bullets dropped, so the report shows
+    one item per line instead of one run-together paragraph."""
+    lines = (re.sub(r"^[-*•]\s+", "", line.strip()) for line in (text or "").splitlines())
+    return [line for line in lines if line]
+
+
 def _build_assessment_groups(
     attrs,
     assessment_groups=ASSESSMENT_GROUPS,
@@ -654,8 +684,12 @@ def _build_assessment_groups(
     inverted_fields=frozenset(),
     recommendation_thresholds=None,
     no_recommendations_text=None,
+    section_recommendations=None,
 ):
+    """section_recommendations: {section score field: edited Recommendations text, one per
+    line} (#212); a section without one lists the recommendations its item scores trigger."""
     recommendation_thresholds = recommendation_thresholds or {}
+    section_recommendations = section_recommendations or {}
     if inverted_fields:
         attrs = _eagle_cove_normalize_attrs(attrs, inverted_fields)
     groups = []
@@ -678,9 +712,12 @@ def _build_assessment_groups(
                 else attrs.get(field) > 0
             )
         ]
+        if total_field in section_recommendations:
+            recommendations = text_lines(section_recommendations[total_field])
         total_value = attrs.get(total_field)
         groups.append({
             "label": label,
+            "component": total_field,
             "anchor": _slugify(label),
             "table_header": table_header,
             "rubric": scoring_rubric[label],
@@ -690,6 +727,13 @@ def _build_assessment_groups(
             "no_recommendations_text": no_recommendations_text,
         })
     return groups
+
+
+def triggered_recommendations(attrs, profile="default"):
+    """{section score field: [recommendation]} the item scores in attrs trigger, as the
+    report's Recommendations boxes list them without an edit."""
+    groups = _build_assessment_groups(attrs or {}, **ASSESSMENT_PROFILES[profile])
+    return {group["component"]: group["recommendations"] for group in groups}
 
 
 def _wui_zone_row(report):

@@ -13,13 +13,7 @@ import report_fields
 from locations_of_concern import location_id
 
 # Section score field -> the schemas' section name.
-SECTIONS = {
-    "score_acc": "site_access",
-    "score_str": "structural",
-    "score_z1": "zone_1",
-    "score_z2": "zone_2",
-    "score_z3": "zone_3",
-}
+SECTIONS = report_builder.SECTION_IDS
 # The Site and Access slope item of each profile. It is a terrain bucket, not a checklist item.
 SLOPE_FIELDS = {"ac_overhang", "ac_slope_score"}
 SLOPE_BUCKETS = {0: "<10°", 1: "10-20°", 2: "20-30°", 3: ">30°"}
