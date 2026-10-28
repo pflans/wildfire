@@ -62,7 +62,7 @@ def test_run_sends_cached_system_prompt_and_report_json():
     assert call["max_tokens"] == config.AI_MAX_TOKENS
     assert call["system"] == [{
         "type": "text",
-        "text": ai_prompts.load_prompt("edit-findings", "v1"),
+        "text": ai_prompts.load_prompt("edit-findings", "v2"),
         "cache_control": {"type": "ephemeral"},
     }]
     assert call["messages"] == [{"role": "user", "content": json.dumps(EDIT["input"], indent=2, ensure_ascii=False)}]

@@ -52,7 +52,7 @@ def select(db_path, report_ids=None, force=False):
     stale_only = report_ids is None
     if stale_only:
         report_ids = db.ai_summary_report_ids(db_path)
-    version = ai_prompts.latest_version()
+    version = ai_prompts.latest_version(ai_summary.FUNCTION)
     selected, skipped = {}, []
     for rid in dict.fromkeys(report_ids):
         reason, payload = _skip_reason(db_path, rid)
@@ -69,7 +69,7 @@ def select(db_path, report_ids=None, force=False):
 
 def estimate(selected, client=None):
     """Input tokens of the selected reports (token-counting endpoint) and a cost range."""
-    version = ai_prompts.latest_version()
+    version = ai_prompts.latest_version(ai_summary.FUNCTION)
     client = client or ai_client.make_client()
 
     def count(payload):

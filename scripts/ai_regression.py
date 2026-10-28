@@ -79,7 +79,8 @@ def check_numbers(payload, output):
 def output_texts(function, output):
     if function == ai_edit.FUNCTION:
         texts = [i[k] for i in output["items"] for k in report_render.AI_ITEM_KEYS]
-        return texts + [n["text"] for n in output["notes"]]
+        return texts + [n["text"] for n in output["notes"]] + [
+            r for s in output.get("sections", []) for r in s["recommendations"]]
     return [output["overall_risk"]["strengths"], output["overall_risk"]["improvements"],
             output["conclusion"]]
 
@@ -186,7 +187,7 @@ def example_addresses(version=None):
     """Normalized addresses of the reports the version's examples come from."""
     found = set()
     for function in ai_prompts.FUNCTIONS:
-        for example in ai_prompts.load_examples(function, version):
+        for example in ai_prompts.load_examples(function, ai_prompts.version_for(function, version)):
             source = example.get("_source", "")
             addresses = _SOURCE_ADDRESS.findall(source)
             if not addresses and re.search(r"\bDC\b", source):
@@ -258,8 +259,9 @@ def run_report(client, db_path, report_id, version, model):
         return {**record, **{fn: {"input": None, "output": None,
                                   "checks": [("response", f"{type(e).__name__}: {e}")]}
                              for fn in ("edit", "summary")}}
-    output, error = call(client, ai_edit.FUNCTION, payload, version, model)
-    checks = [("response", error)] if error else edit_checks(payload, output, version)
+    edit_version = ai_prompts.version_for(ai_edit.FUNCTION, version)
+    output, error = call(client, ai_edit.FUNCTION, payload, edit_version, model)
+    checks = [("response", error)] if error else edit_checks(payload, output, edit_version)
     record["edit"] = {"input": payload, "output": output, "checks": checks}
     if error or any(e for _name, e in checks[:2]):
         record["summary"] = {"input": None, "output": None,
@@ -271,8 +273,9 @@ def run_report(client, db_path, report_id, version, model):
         record["summary"] = {"input": None, "output": None,
                              "checks": [("response", f"{type(e).__name__}: {e}")]}
         return record
-    output, error = call(client, ai_summary.FUNCTION, payload, version, model)
-    checks = [("response", error)] if error else summary_checks(payload, output, version)
+    summary_version = ai_prompts.version_for(ai_summary.FUNCTION, version)
+    output, error = call(client, ai_summary.FUNCTION, payload, summary_version, model)
+    checks = [("response", error)] if error else summary_checks(payload, output, summary_version)
     record["summary"] = {"input": payload, "output": output, "checks": checks}
     return record
 
@@ -300,7 +303,7 @@ def main(argv=None, client=None):
     parser.add_argument("--out", default=os.path.join(ROOT, "export"))
     args = parser.parse_args(argv)
 
-    version = args.version or ai_prompts.latest_version()
+    version = args.version or ai_prompts.versions()[-1]
     try:
         client = client or ai_client.make_client()
     except ai_client.AIDisabledError as e:

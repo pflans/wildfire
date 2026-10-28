@@ -2,7 +2,9 @@
 
 Each version lives in its own directory (`v1/`, `v2/`, ...) and holds the prompt files,
 `style-guide.md`, `schemas/` and `examples/` together. A released version is never edited
-in place; changes go in a new version directory. See `v1/README.md` for the assembly rules.
+in place; changes go in a new version directory. A version may hold only some functions
+(`v2/` has only the edit); each function uses the latest version that has its prompt file.
+See `v1/README.md` for the assembly rules.
 """
 import json
 import re
@@ -13,20 +15,36 @@ PROMPTS_DIR = Path(__file__).parent
 FUNCTIONS = {"edit-findings": "edit", "summary": "summary"}
 
 
-def versions() -> list[str]:
-    """Released versions, oldest first."""
-    found = [p.name for p in PROMPTS_DIR.iterdir() if p.is_dir() and re.fullmatch(r"v\d+", p.name)]
+def versions(function: str | None = None) -> list[str]:
+    """Released versions, oldest first; with a function, those that have its prompt."""
+    found = [
+        p.name for p in PROMPTS_DIR.iterdir()
+        if p.is_dir() and re.fullmatch(r"v\d+", p.name)
+        and (function is None or (p / f"{function}.prompt.md").exists())
+    ]
     return sorted(found, key=lambda v: int(v[1:]))
 
 
-def latest_version() -> str:
-    return versions()[-1]
+def latest_version(function: str) -> str:
+    """The version a function runs with: the latest that has its prompt."""
+    return version_for(function)
 
 
-def _version_dir(version: str | None) -> Path:
-    version = version or latest_version()
+def version_for(function: str, release: str | None = None) -> str:
+    """The version of a function in a release: the latest version up to `release` (default:
+    all) that has its prompt. In release v2 the summary is v1's."""
+    _check_function(function)
+    upto = int(release[1:]) if release else None
+    found = [v for v in versions(function) if upto is None or int(v[1:]) <= upto]
+    if not found:
+        raise ValueError(f"no {function} prompt in release {release!r}")
+    return found[-1]
+
+
+def _version_dir(version: str | None, function: str) -> Path:
+    version = version or latest_version(function)
     path = PROMPTS_DIR / version
-    if version not in versions():
+    if version not in versions(function):
         raise ValueError(f"unknown prompt version {version!r}")
     return path
 
@@ -39,14 +57,14 @@ def _check_function(function: str) -> None:
 def load_schema(function: str, kind: str, version: str | None = None) -> dict:
     """The `input` or `output` JSON schema for a function."""
     _check_function(function)
-    path = _version_dir(version) / "schemas" / f"{function}.{kind}.schema.json"
+    path = _version_dir(version, function) / "schemas" / f"{function}.{kind}.schema.json"
     return json.loads(path.read_text())
 
 
 def load_examples(function: str, version: str | None = None) -> list[dict]:
     """Example files for a function, in file name order, each with `input` and `output`."""
     _check_function(function)
-    paths = sorted((_version_dir(version) / "examples").glob(f"{FUNCTIONS[function]}-*.json"))
+    paths = sorted((_version_dir(version, function) / "examples").glob(f"{FUNCTIONS[function]}-*.json"))
     return [json.loads(p.read_text()) for p in paths]
 
 
@@ -66,7 +84,7 @@ def load_prompt(function: str, version: str | None = None) -> str:
     """The assembled system prompt: the text after the prompt file's `---` line, with the
     style guide and rendered examples filled in. Defaults to the latest version."""
     _check_function(function)
-    vdir = _version_dir(version)
+    vdir = _version_dir(version, function)
     text = (vdir / f"{function}.prompt.md").read_text()
     parts = re.split(r"^---[ \t]*$", text, flags=re.MULTILINE)
     if len(parts) < 2:
