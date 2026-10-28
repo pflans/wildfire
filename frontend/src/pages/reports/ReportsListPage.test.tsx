@@ -474,7 +474,10 @@ describe("row actions and states", () => {
     );
     renderApp("/reports");
     expect(await screen.findByText("No reports yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to batches" })).toHaveAttribute("href", "/batches");
+    expect(screen.getByRole("link", { name: "Go to projects" })).toHaveAttribute(
+      "href",
+      "/batches",
+    );
   });
 
   it("shows No reports match with a way to clear the filter", async () => {
@@ -533,7 +536,7 @@ describe("top bar", () => {
     const user = userEvent.setup();
     await screen.findByRole("link", { name: "1 Aspen Rd" });
     await screen.findByRole("option", { name: "Summit Park" });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Batch" }), "Summit Park");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Project" }), "Summit Park");
     expect(router.state.location.search).toBe("?status=failed&batch=3");
   });
 });

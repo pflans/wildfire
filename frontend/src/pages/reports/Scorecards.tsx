@@ -63,7 +63,7 @@ export function Scorecards({ counts, state, batchName, onSelect }: Props) {
           card.key === "all"
             ? batchName
               ? `in ${batchName}`
-              : "across all batches"
+              : "across all projects"
             : card.key === "ready"
               ? counts && all > 0
                 ? `${Math.round(((n ?? 0) / all) * 100)}% of reports`

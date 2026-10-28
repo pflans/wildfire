@@ -9,7 +9,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 const NAV = [
   { to: "/reports", label: "Reports", icon: "i-report" },
-  { to: "/batches", label: "Batches", icon: "i-layers" },
+  { to: "/batches", label: "Projects", icon: "i-layers" },
 ];
 
 function initials(name: string): string {

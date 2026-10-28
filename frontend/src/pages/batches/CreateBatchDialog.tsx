@@ -58,7 +58,7 @@ export function CreateBatchDialog({ onClose }: Props) {
 
   async function submit() {
     if (!name.trim()) {
-      setError("Enter a batch name.");
+      setError("Enter a project name.");
       return;
     }
     let selection: { objectids: number[] } | { source: string };
@@ -110,7 +110,7 @@ export function CreateBatchDialog({ onClose }: Props) {
           void submit();
         }}
       >
-        <h2 id="create-batch-title">New batch</h2>
+        <h2 id="create-batch-title">New project</h2>
         <div className="card-body">
           <div>
             <label className="lbl" htmlFor="batch-name">
@@ -195,7 +195,7 @@ export function CreateBatchDialog({ onClose }: Props) {
               ) : (
                 <p className="field-help">
                   Point layers in the ArcGIS org with the Eagle Cove HA fields (ParcelID,
-                  UTAddPtID). The batch imports every feature.
+                  UTAddPtID). The project imports every feature.
                 </p>
               )}
             </div>
@@ -244,7 +244,7 @@ export function CreateBatchDialog({ onClose }: Props) {
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={busy}>
-            Create batch
+            Create project
           </button>
         </div>
       </form>

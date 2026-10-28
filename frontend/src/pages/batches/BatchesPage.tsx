@@ -40,7 +40,7 @@ export function BatchesPage() {
   return (
     <>
       <div className="page-header">
-        <h1>Batches</h1>
+        <h1>Projects</h1>
         <span className="spacer"></span>
         <button
           type="button"
@@ -49,14 +49,14 @@ export function BatchesPage() {
           title={NEW_BATCH_ENABLED ? undefined : "Not available yet"}
           onClick={() => setCreating(true)}
         >
-          <span className="i i-add sm" aria-hidden="true"></span>New batch
+          <span className="i i-add sm" aria-hidden="true"></span>New project
         </button>
       </div>
       {error && (
         <div className="banner bad" role="alert">
           <span className="i i-error" aria-hidden="true"></span>
           <div className="body">
-            <b>Could not load batches.</b> {error}
+            <b>Could not load projects.</b> {error}
           </div>
           <div className="acts">
             <button type="button" className="btn text" onClick={() => setReload((n) => n + 1)}>
@@ -68,11 +68,11 @@ export function BatchesPage() {
       {batches?.length === 0 && (
         <section className="card">
           <div className="card-body empty">
-            <h2>No batches yet</h2>
+            <h2>No projects yet</h2>
             <p className="muted">
               {NEW_BATCH_ENABLED
-                ? "Use New batch to import the Eagle Cove layer or choose properties."
-                : "The Eagle Mountain and Deer Crest batches appear here once the app starts."}
+                ? "Use New project to import the Eagle Cove layer or choose properties."
+                : "The Eagle Mountain and Deer Crest projects appear here once the app starts."}
             </p>
           </div>
         </section>
@@ -85,7 +85,7 @@ export function BatchesPage() {
           <table className="tbl">
             <thead>
               <tr>
-                <th>Batch</th>
+                <th>Project</th>
                 <th>Profile</th>
                 <th className="num">Reports</th>
                 <th>Progress</th>

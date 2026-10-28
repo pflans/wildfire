@@ -39,7 +39,7 @@ export function MapPanel({
   const [failedPreview, setFailedPreview] = useState<string | null>(null);
   const { map } = report;
   const off = disabled || busy;
-  const defaultName = report.batch_id != null ? "batch default" : "default";
+  const defaultName = report.batch_id != null ? "project default" : "default";
   // Without a zoom override the effective zoom is the default.
   // The settings in the URL make the browser fetch a new preview whenever they change.
   const { show_parcels: parcels, show_footprints: footprints, zoom } = map.effective;

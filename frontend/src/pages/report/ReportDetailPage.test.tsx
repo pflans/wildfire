@@ -125,7 +125,7 @@ describe("report detail", () => {
     expect(details.getByText(formatDateTime("2026-10-10T14:59:00+00:00"))).toBeInTheDocument();
     expect(details.getByText("SS-102")).toBeInTheDocument();
     expect(details.getByText("B-0410")).toBeInTheDocument();
-    expect(details.getByRole("link", { name: "Batch 2" })).toHaveAttribute("href", "/batches/2");
+    expect(details.getByRole("link", { name: "Project 2" })).toHaveAttribute("href", "/batches/2");
     // The AI summary is in the editor only.
     expect(screen.queryByRole("region", { name: "AI summary" })).toBeNull();
   });

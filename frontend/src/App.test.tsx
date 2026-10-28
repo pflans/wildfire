@@ -24,15 +24,15 @@ describe("app shell", () => {
     mockFetch(() => jsonResponse(healthy));
     renderApp("/batches");
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "Batches" })).toHaveClass("active");
+    expect(within(nav).getByRole("link", { name: "Projects" })).toHaveClass("active");
     expect(within(nav).getByRole("link", { name: "Reports" })).not.toHaveClass("active");
   });
 
   it("navigates with the rail", async () => {
     mockFetch(() => jsonResponse(healthy));
     renderApp("/reports");
-    await userEvent.click(screen.getByRole("link", { name: "Batches" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Batches" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Projects" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Projects" })).toBeInTheDocument();
   });
 
   it("has no Jobs page until it is built (#94)", () => {
@@ -93,7 +93,7 @@ describe("app shell", () => {
     expect(screen.queryByRole("menu", { name: "Help" })).not.toBeInTheDocument();
 
     await user.click(button);
-    await user.click(screen.getByRole("heading", { level: 1, name: "Batches" }));
+    await user.click(screen.getByRole("heading", { level: 1, name: "Projects" }));
     expect(screen.queryByRole("menu", { name: "Help" })).not.toBeInTheDocument();
     expect(button).toHaveAttribute("aria-expanded", "false");
   });

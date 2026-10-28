@@ -275,7 +275,8 @@ export function ReportsListPage() {
           <div className="card-body empty">
             <h2>No reports yet</h2>
             <p className="muted">
-              Create a batch to start generating reports. <Link to="/batches">Go to batches</Link>
+              Create a project to start generating reports.{" "}
+              <Link to="/batches">Go to projects</Link>
             </p>
           </div>
         </section>
@@ -286,7 +287,7 @@ export function ReportsListPage() {
               counts={counts}
               state={state}
               batchName={
-                state.batch != null ? (batchNames[state.batch] ?? `batch ${state.batch}`) : null
+                state.batch != null ? (batchNames[state.batch] ?? `project ${state.batch}`) : null
               }
               onSelect={(statuses: Status[]) => changeFilters({ statuses })}
             />

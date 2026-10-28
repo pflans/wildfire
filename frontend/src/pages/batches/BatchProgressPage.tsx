@@ -129,13 +129,13 @@ export function BatchProgressPage() {
     return (
       <>
         <div className="crumbs">
-          <Link to="/batches">Batches</Link>
+          <Link to="/batches">Projects</Link>
         </div>
         {error ? (
           <div className="banner bad" role="alert">
             <span className="i i-error" aria-hidden="true"></span>
             <div className="body">
-              <b>Could not load batch {id}.</b> {error}
+              <b>Could not load project {id}.</b> {error}
             </div>
             <div className="acts">
               <button type="button" className="btn text" onClick={() => setTick((t) => t + 1)}>
@@ -160,7 +160,7 @@ export function BatchProgressPage() {
   return (
     <>
       <div className="crumbs">
-        <Link to="/batches">Batches</Link>
+        <Link to="/batches">Projects</Link>
         <span className="i xs i-right" aria-hidden="true"></span>
         <span>{batch.name}</span>
       </div>
@@ -212,7 +212,7 @@ export function BatchProgressPage() {
           <span className="i i-sync sm" aria-hidden="true"></span>Generate all reports
         </button>
         <a className="btn primary" href={`/api/v1/batches/${batch.id}/export`} download>
-          Download batch zip
+          Download project zip
         </a>
       </div>
 
@@ -324,7 +324,7 @@ export function BatchProgressPage() {
               <span className="i i-error" aria-hidden="true"></span>Failed
             </span>
             <span className="small muted">
-              The rest of the batch keeps running. Retry now or after it finishes.
+              The rest of the project keeps running. Retry now or after it finishes.
             </span>
             <span className="spacer"></span>
             <button type="button" className="btn sm" disabled={busy} onClick={retryAll}>
@@ -404,7 +404,7 @@ export function BatchProgressPage() {
                 </label>
                 <p className="field-help">
                   {drafts === 0
-                    ? "No drafts left. Every report in the batch will be generated again."
+                    ? "No drafts left. Every report in the project will be generated again."
                     : "Skips reports that were already generated. Clear to regenerate them too."}
                 </p>
               </div>

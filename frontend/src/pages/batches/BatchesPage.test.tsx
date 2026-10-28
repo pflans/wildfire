@@ -93,16 +93,16 @@ describe("New batch", () => {
     flags.newBatch = false;
     mockApi();
     renderApp("/batches");
-    expect(await screen.findByRole("button", { name: "New batch" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "New project" })).toBeDisabled();
   });
 
   it("creates a batch from objectids without a profile and opens it", async () => {
     const posted = mockApi();
     const { router } = renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
     await userEvent.type(screen.getByLabelText("Objectids"), "101, 102");
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
 
     await waitFor(() =>
       expect(posted).toEqual([{ name: "Oct run", objectids: [101, 102], template: "home" }]),
@@ -114,13 +114,13 @@ describe("New batch", () => {
   it("sends the chosen template and Prepared for", async () => {
     const posted = mockApi();
     renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     expect(screen.getByLabelText("Template")).toHaveValue("home");
     await userEvent.type(screen.getByLabelText("Name"), "Lots");
     await userEvent.type(screen.getByLabelText("Objectids"), "101");
     await userEvent.selectOptions(screen.getByLabelText("Template"), "Vacant land");
     await userEvent.type(screen.getByLabelText("Prepared for"), " Deer Crest HOA ");
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
 
     await waitFor(() =>
       expect(posted).toEqual([
@@ -134,10 +134,10 @@ describe("New batch", () => {
       jsonResponse({ error: { code: "conflict", message: "Batch name already exists." } }, 409),
     );
     renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
     await userEvent.type(screen.getByLabelText("Objectids"), "-1");
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Batch name already exists.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -146,15 +146,15 @@ describe("New batch", () => {
   it("rejects objectids that are not numbers or repeat", async () => {
     const posted = mockApi();
     renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
     await userEvent.type(screen.getByLabelText("Objectids"), "101, abc");
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not an objectid: abc");
 
     await userEvent.clear(screen.getByLabelText("Objectids"));
     await userEvent.type(screen.getByLabelText("Objectids"), "101\n101");
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Objectids must be unique.");
     expect(posted).toEqual([]);
   });
@@ -162,17 +162,17 @@ describe("New batch", () => {
   it("requires a name", async () => {
     const posted = mockApi();
     renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a batch name.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a project name.");
     expect(posted).toEqual([]);
   });
 
   it("imports a compatible ArcGIS layer and opens the batch", async () => {
     const posted = mockApi();
     const { router } = renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "HA2");
     await userEvent.click(screen.getByLabelText("Import an ArcGIS layer"));
     expect(screen.queryByLabelText("Objectids")).not.toBeInTheDocument();
@@ -184,7 +184,7 @@ describe("New batch", () => {
       "Deer Crest / Lots",
     ]);
     await userEvent.selectOptions(select, "Deer Crest / Lots");
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
 
     await waitFor(() =>
       expect(posted).toEqual([
@@ -202,7 +202,7 @@ describe("New batch", () => {
         : jsonResponse({ data: [] }),
     );
     renderApp("/batches");
-    await userEvent.click(await screen.findByRole("button", { name: "New batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "HA2");
     await userEvent.click(screen.getByLabelText("Import an ArcGIS layer"));
     expect(await screen.findByText(/Not configured\./)).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe("New batch", () => {
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("option", { name: "No compatible layers" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose a layer to import.");
     expect(posted).toEqual([]);
   });

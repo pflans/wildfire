@@ -49,16 +49,16 @@ export function BatchPicker() {
   return (
     <div className="scope">
       <label className="k" htmlFor="batch-picker">
-        Batch
+        Project
       </label>
       <select
         id="batch-picker"
-        aria-label="Batch"
+        aria-label="Project"
         value={current == null ? "" : String(current)}
         onChange={(event) => choose(event.target.value)}
       >
-        <option value="">All batches</option>
-        {!known && <option value={String(current)}>Batch {current}</option>}
+        <option value="">All projects</option>
+        {!known && <option value={String(current)}>Project {current}</option>}
         {batches.map((b) => (
           <option key={b.id} value={String(b.id)}>
             {b.name}

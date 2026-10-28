@@ -413,10 +413,10 @@ export function ReportDetailPage() {
               </dd>
               <dt>Source synced</dt>
               <dd>{formatDateTime(report.source_synced_at)}</dd>
-              <dt>Batch</dt>
+              <dt>Project</dt>
               <dd>
                 {report.batch_id != null ? (
-                  <Link to={`/batches/${report.batch_id}`}>Batch {report.batch_id}</Link>
+                  <Link to={`/batches/${report.batch_id}`}>Project {report.batch_id}</Link>
                 ) : (
                   "—"
                 )}
