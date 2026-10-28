@@ -9,7 +9,9 @@ ARCGIS_TOKEN_URL = f"{ARCGIS_SHARING_URL}/oauth2/token"
 
 ARCGIS_CLIENT_ID = os.environ["ARCGIS_CLIENT_ID"]
 ARCGIS_CLIENT_SECRET = os.environ["ARCGIS_CLIENT_SECRET"]
-ARCGIS_FEATURE_LAYER_URL = os.environ["ARCGIS_FEATURE_LAYER_URL"]
+# Only the legacy single-layer resync (resync=true on a default-source report) reads this. Batches
+# sync from their own source layers, so it can stay unset.
+ARCGIS_FEATURE_LAYER_URL = os.environ.get("ARCGIS_FEATURE_LAYER_URL")
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
 DATABASE = os.environ.get("DATABASE", "wildfire.db")
 STORAGE_DIR = os.environ.get("STORAGE_DIR", "storage")
@@ -101,15 +103,15 @@ EAGLE_COVE_RELATED_LAYERS = [
     )),
 ]
 # Field Maps layers for the "locations of concern" on the reference map: treatment polygons
-# and hazard markers (with photo attachments). Same ArcGIS org as ARCGIS_FEATURE_LAYER_URL,
-# so they're queried with the ARCGIS_CLIENT_ID/SECRET token.
+# and hazard markers (with photo attachments). Same ArcGIS org as the batch source layers, so
+# they're queried with the ARCGIS_CLIENT_ID/SECRET token (an app token only sees its own org).
 CONCERN_POLYGONS_LAYER_URL = os.environ.get(
     "CONCERN_POLYGONS_LAYER_URL",
-    "https://services7.arcgis.com/ZAT56KjJmAM1sHEH/arcgis/rest/services/Recommended_Treatment/FeatureServer/25",
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/Recommended_Treatment/FeatureServer/25",
 )
 CONCERN_MARKERS_LAYER_URL = os.environ.get(
     "CONCERN_MARKERS_LAYER_URL",
-    "https://services7.arcgis.com/ZAT56KjJmAM1sHEH/arcgis/rest/services/Hazards/FeatureServer/27",
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/Observations/FeatureServer/27",
 )
 
 # AI edit and summary functions (ai_client.py). The app runs with AI off when there is no

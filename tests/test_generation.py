@@ -167,6 +167,15 @@ def test_progress_stages_with_resync(client, path, root, rid, fakes, monkeypatch
     assert done["stage"] == "done" and done["completed"] == done["total"] == 4
 
 
+def test_resync_without_feature_layer_url_fails_the_job(client, path, root, rid, fakes, monkeypatch):
+    monkeypatch.setattr(generation.config, "ARCGIS_FEATURE_LAYER_URL", None)
+    jid = enqueue(client, rid, resync=True)
+    run(path, root)
+    j = job(path, jid)
+    assert j["status"] == "failed" and "ARCGIS_FEATURE_LAYER_URL" in j["error"]
+    fakes.arcgis_client.fetch_all_features.assert_not_called()
+
+
 def test_compute_notes_do_not_cause_retry(client, path, root, rid, monkeypatch):
     fake_services(monkeypatch, streetview_fails=True)
     jid = enqueue(client, rid)

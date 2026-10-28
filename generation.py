@@ -63,6 +63,8 @@ class JobContext:
 
 
 def _resync(objectid, ctx):
+    if not config.ARCGIS_FEATURE_LAYER_URL:
+        raise GenerationError("ARCGIS_FEATURE_LAYER_URL is not set; it is needed to resync a report.")
     token = arcgis_client.get_access_token(config.ARCGIS_CLIENT_ID, config.ARCGIS_CLIENT_SECRET)
     result = arcgis_client.fetch_all_features(
         token, config.ARCGIS_FEATURE_LAYER_URL, max_records=1, where=f"OBJECTID={int(objectid)}"
