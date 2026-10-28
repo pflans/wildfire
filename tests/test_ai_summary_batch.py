@@ -100,7 +100,7 @@ def rids(path, root):
     for rid, input_hash in ((ids[0], None), (ids[1], "old")):
         payload = ai_summary.current_input(path, rid)
         result = ai_client.AIResult(
-            output=summarize(payload), prompt_version=ai_prompts.latest_version(),
+            output=summarize(payload), prompt_version=ai_prompts.latest_version("summary"),
             model=config.AI_MODEL, user_message="{}", input_tokens=1, output_tokens=1,
             cache_read_tokens=0, cache_write_tokens=0)
         db.store_ai_summary(path, rid, result, input_hash or ai_inputs.input_hash(payload),

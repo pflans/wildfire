@@ -39,6 +39,7 @@ function makeView(overrides: Partial<View> = {}): View {
         },
       ],
       notes: [{ id: "n1", ...aiField("note:n1", "Gutters clean.", "Gutters clean.") }],
+      sections: [],
     },
     ...overrides,
   };

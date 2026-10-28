@@ -102,6 +102,29 @@ def _items(report):
     ]
 
 
+def section_boxes(attrs, report, profile="default"):
+    """{section id: [recommendation]} of the report's section Recommendations boxes, as the
+    report lists them: the section's edited text (#212), else what its item scores trigger."""
+    edited = report_fields.section_texts(report)
+    triggered = report_builder.triggered_recommendations(attrs, profile)
+    return {
+        SECTIONS[component]: (report_builder.text_lines(edited[component])
+                              if component in edited else recommendations)
+        for component, recommendations in triggered.items()
+    }
+
+
+def _sections(attrs, report, profile, template):
+    """The boxes with recommendations, in report order. Only home reports have boxes."""
+    if template != "home":
+        return []
+    return [
+        {"id": section, "recommendations": recommendations}
+        for section, recommendations in section_boxes(attrs, report, profile).items()
+        if recommendations
+    ]
+
+
 def _notes(attrs):
     return [
         {"id": field, "text": attrs[field].strip()}
@@ -110,9 +133,9 @@ def _notes(attrs):
     ]
 
 
-def build_edit_input(attrs, report, profile="default", overrides=None):
-    """The edit-findings payload: scores (with total and band), slope, checklist, items and
-    notes. Scores are read-only context for the AI."""
+def build_edit_input(attrs, report, profile="default", overrides=None, template="home"):
+    """The edit-findings payload: scores (with total and band), slope, checklist, items,
+    notes and section Recommendations boxes. Scores are read-only context for the AI."""
     attrs, report = _applied(attrs, report, overrides)
     return {
         "scores": {**_scores(attrs), "total": _total(attrs), "band": rating_band(attrs)},
@@ -120,6 +143,7 @@ def build_edit_input(attrs, report, profile="default", overrides=None):
         "checklist": [{**entry, "present": True} for entry in _checklist(attrs, profile)],
         "items": _items(report),
         "notes": _notes(attrs),
+        "sections": _sections(attrs, report, profile, template),
     }
 
 

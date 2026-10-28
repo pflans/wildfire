@@ -1,0 +1,206 @@
+{
+  "_source": "Report DC 10230 N Summit View Dr (Phase 1). Output is the published wording; input is a constructed rougher draft of the same content. Sections: zone_1's second bullet is a constructed assessor edit of the box; the other bullets are the app's standard text, returned unchanged.",
+  "input": {
+    "scores": {
+      "site_access": 1,
+      "structural": 1,
+      "zone_1": 6,
+      "zone_2": 5,
+      "zone_3": 3,
+      "total": 16,
+      "band": "Moderate"
+    },
+    "slope": "10-20°",
+    "checklist": [
+      {
+        "section": "structural",
+        "item": "Vents lack 1/8\" inch metal screening",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Bark mulch or other combustible ground cover present",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "present": true,
+        "severity": "Moderate",
+        "points": 2
+      },
+      {
+        "section": "zone_1",
+        "item": "Shrubs or tall grass located beneath eaves or windows",
+        "present": true,
+        "severity": "High",
+        "points": 3
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Significant ladder fuels present (shrubs beneath tree canopies)",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Standing dead or visibly declining trees present",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Heavy dead or woody material present",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Continuous vegetation without openings present",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Standing dead or visibly declining trees present",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_3",
+        "item": "Tree crowns lack adequate horizontal spacing",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      }
+    ],
+    "items": [
+      {
+        "id": "P1",
+        "type": "polygon",
+        "number": 1,
+        "finding": "There is a dense mix of hardwoods in this area with ladder fuels and not much spacing under the canopy. This makes the vegetation continuous both ways and the defensible space less effective.",
+        "recommendation": "Thin out the hardwoods so there are openings and more space between the groups. Take out the ladder fuels under the canopy and thin the dense understory so it still looks natural."
+      },
+      {
+        "id": "M2",
+        "type": "marker",
+        "number": 2,
+        "finding": "Two conifers are within 5 feet of the house which puts fuel right next to the home and could let embers or flames get to it.",
+        "recommendation": "Trim the limbs on the conifers so they clear the house and keep 5 feet between the trees and the home. If you cant get the clearance just take out one or both of them."
+      },
+      {
+        "id": "M3",
+        "type": "marker",
+        "number": 3,
+        "finding": "Aspen leaning real bad near the house, its a hazard and adds fuel by the defensible space.",
+        "recommendation": "take down the leaning aspen"
+      }
+    ],
+    "notes": [
+      {
+        "id": "N1",
+        "text": "rock siding all around, backyard has good space bc of the ski run next to it"
+      }
+    ],
+    "sections": [
+      {
+        "id": "zone_1",
+        "recommendations": [
+          "Replace combustible mulch in the first 0–5 feet with noncombustible ground cover such as gravel, rock, or hardscape.",
+          "pull the junipers out from under the windows and put rock there instead"
+        ]
+      },
+      {
+        "id": "zone_2",
+        "recommendations": [
+          "Remove or thin shrubs beneath tree canopies and limb lower branches as needed to increase vertical clearance between surface vegetation and tree crowns.",
+          "Thin trees to increase crown spacing and reduce canopy continuity."
+        ]
+      },
+      {
+        "id": "zone_3",
+        "recommendations": [
+          "Create openings through selective removal and clumping of vegetation to reduce horizontal fuel continuity while maintaining a natural appearance."
+        ]
+      }
+    ]
+  },
+  "output": {
+    "items": [
+      {
+        "id": "P1",
+        "type": "polygon",
+        "number": 1,
+        "finding": "A dense mix of hardwood vegetation is present in this area. Ladder fuels and limited spacing beneath the canopy create continuous vegetation both horizontally and vertically, increasing fuel continuity and reducing the effectiveness of defensible space.",
+        "recommendation": "Selectively thin the mixed hardwood vegetation to create openings and improve spacing between vegetation groups. Remove ladder fuels beneath the canopy, reduce dense understory growth, and maintain a more open, natural looking arrangement to limit horizontal and vertical fuel continuity."
+      },
+      {
+        "id": "M2",
+        "type": "marker",
+        "number": 2,
+        "finding": "Two conifers are located within 5 feet of the structure, placing combustible vegetation in close proximity to the home and increasing potential exposure to ember ignition and flame contact.",
+        "recommendation": "Trim conifer limbs to provide adequate clearance from the structure, and maintain at least 5 feet of separation from the home. If adequate clearance cannot be maintained, consider removing one or both conifers."
+      },
+      {
+        "id": "M3",
+        "type": "marker",
+        "number": 3,
+        "finding": "A heavily leaning aspen is present near the home, creating a potential structural hazard and increasing combustible vegetation near the defensible space area.",
+        "recommendation": "Remove the heavily leaning aspen to reduce potential hazard and improve defensible space conditions near the home."
+      }
+    ],
+    "notes": [
+      {
+        "id": "N1",
+        "text": "The home has rock siding throughout, and the adjacent ski run contributes to good defensible space in the backyard."
+      }
+    ],
+    "sections": [
+      {
+        "id": "zone_1",
+        "recommendations": [
+          "Replace combustible mulch in the first 0–5 feet with noncombustible ground cover such as gravel, rock, or hardscape.",
+          "Remove the junipers from beneath the windows and replace them with rock."
+        ]
+      },
+      {
+        "id": "zone_2",
+        "recommendations": [
+          "Remove or thin shrubs beneath tree canopies and limb lower branches as needed to increase vertical clearance between surface vegetation and tree crowns.",
+          "Thin trees to increase crown spacing and reduce canopy continuity."
+        ]
+      },
+      {
+        "id": "zone_3",
+        "recommendations": [
+          "Create openings through selective removal and clumping of vegetation to reduce horizontal fuel continuity while maintaining a natural appearance."
+        ]
+      }
+    ],
+    "flags": []
+  }
+}

@@ -290,7 +290,7 @@ def _run_ai(job, ctx, function, payload, check, accept=None):
     job and saves nothing."""
     force = bool(json.loads(job["payload_json"] or "{}").get("force"))
     input_hash = ai_inputs.input_hash(payload)
-    version = ai_prompts.latest_version()
+    version = ai_prompts.latest_version(function)
     latest = db.latest_ai_result(ctx.db_path, job["report_id"], function, version,
                                  config.AI_MODEL)
     if not force and latest is not None and latest["input_hash"] == input_hash:
@@ -347,7 +347,7 @@ def ai_summary_batch(job, ctx):
     if "message_batch_id" not in payload:
         ctx.progress("select", 0, 1)
         selected, skipped = ai_batch.select(ctx.db_path, payload["report_ids"], payload["force"])
-        state = {"skipped": skipped, "prompt_version": ai_prompts.latest_version(),
+        state = {"skipped": skipped, "prompt_version": ai_prompts.latest_version(ai_summary.FUNCTION),
                  "after_result_id": db.max_ai_result_id(ctx.db_path),
                  "input_hashes": {str(rid): ai_inputs.input_hash(p) for rid, p in selected.items()}}
         if not selected:

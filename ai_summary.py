@@ -33,9 +33,9 @@ def current_input(db_path, report_id):
         raise db.ConflictError(f"Report {report_id} has no version yet; generate it first.")
     row = db.get_version(db_path, report_id, summary["current_version"])
     _summary, attrs, report, _lat = report_render.version_values(db_path, report_id, row)
-    attrs, report = report_render.apply_ai_fields(db.list_ai_fields(db_path, report_id),
-                                                  attrs, report)
     profile = db.get_effective_profile(db_path, report_id)
+    attrs, report = report_render.apply_ai_fields(db.list_ai_fields(db_path, report_id),
+                                                  attrs, report, profile)
     items = ai_inputs.build_edit_input(attrs, report, profile)["items"]
     return ai_inputs.build_summary_input(attrs, report, items, profile)
 

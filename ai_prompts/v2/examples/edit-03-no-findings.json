@@ -1,0 +1,83 @@
+{
+  "_source": "Report DC 3416 W Snowtop Ct (Phase 1): no polygons or markers. Note wording is the published wording; input note is a constructed rougher draft. Sections: the app's standard text, returned unchanged.",
+  "input": {
+    "scores": {
+      "site_access": 1,
+      "structural": 0,
+      "zone_1": 1,
+      "zone_2": 1,
+      "zone_3": 0,
+      "total": 3,
+      "band": "Low"
+    },
+    "slope": "<10°",
+    "checklist": [
+      {
+        "section": "site_access",
+        "item": "Nearest re hydrant is not clearly visible.",
+        "present": true,
+        "severity": null,
+        "points": 1
+      },
+      {
+        "section": "zone_1",
+        "item": "Combustible landscaping vegetation present",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      },
+      {
+        "section": "zone_2",
+        "item": "Landscape vegetation dense and continuous",
+        "present": true,
+        "severity": "Low",
+        "points": 1
+      }
+    ],
+    "items": [],
+    "notes": [
+      {
+        "id": "N1",
+        "text": "property is in great shape, nice irrigated lawn, masonry patio, steel siding, and they used gravel instead of bark mulch"
+      }
+    ],
+    "sections": [
+      {
+        "id": "site_access",
+        "recommendations": [
+          "Ensure the nearest fire hydrant is clearly marked and visible from the street for responding fire crews."
+        ]
+      },
+      {
+        "id": "zone_1",
+        "recommendations": [
+          "Remove or relocate flammable landscaping vegetation and replace with noncombustible ground cover or low growing, well spaced plants."
+        ]
+      }
+    ]
+  },
+  "output": {
+    "items": [],
+    "notes": [
+      {
+        "id": "N1",
+        "text": "The property is in good overall condition from a wildfire perspective, with significant defensible space provided by the well maintained irrigated lawn, masonry patio, steel siding, and use of gravel in place of bark mulch."
+      }
+    ],
+    "sections": [
+      {
+        "id": "site_access",
+        "recommendations": [
+          "Ensure the nearest fire hydrant is clearly marked and visible from the street for responding fire crews."
+        ]
+      },
+      {
+        "id": "zone_1",
+        "recommendations": [
+          "Remove or relocate flammable landscaping vegetation and replace with noncombustible ground cover or low growing, well spaced plants."
+        ]
+      }
+    ],
+    "flags": []
+  }
+}

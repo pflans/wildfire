@@ -145,7 +145,7 @@ def result_from(response, function: str, version: str, payload: dict) -> AIResul
 def run(function: str, payload: dict, *, version: str | None = None,
         client: anthropic.Anthropic | None = None, model: str | None = None) -> AIResult:
     """Send one report to an AI function and return its validated output with provenance."""
-    version = version or ai_prompts.latest_version()
+    version = version or ai_prompts.latest_version(function)
     check_input(payload, function, version)
     params = request_params(function, payload, version, model)
     client = client or make_client()

@@ -3,8 +3,9 @@ and the review of a result (original vs polished text per field).
 
 The edit polishes text only. Scores, severities and Y/N values go to the AI as read-only
 context and are never read back from its output; accepting a result writes text fields only.
-Field names follow db.accept_ai_result: "item:<id>:finding", "item:<id>:recommendation" and
-"note:<id>".
+Field names follow db.accept_ai_result: "item:<id>:finding", "item:<id>:recommendation",
+"note:<id>" and "section:<id>:recommendations" (a section's bullets, one per line, #213).
+Results of prompt v1 have no sections.
 """
 import json
 import re
@@ -28,7 +29,12 @@ def current_input(db_path, report_id):
         raise db.ConflictError(f"Report {report_id} has no version yet; generate it first.")
     row = db.get_version(db_path, report_id, summary["current_version"])
     _summary, attrs, report, _lat = report_render.version_values(db_path, report_id, row)
-    return ai_inputs.build_edit_input(attrs, report, db.get_effective_profile(db_path, report_id))
+    return ai_inputs.build_edit_input(attrs, report, db.get_effective_profile(db_path, report_id),
+                                      template=summary["template"])
+
+
+def section_field(section_id):
+    return f"section:{section_id}:recommendations"
 
 
 def check_round_trip(payload, output):
@@ -39,6 +45,11 @@ def check_round_trip(payload, output):
             "response items differ from the items sent (id, type, number and order must match)")
     if [n["id"] for n in output["notes"]] != [n["id"] for n in payload["notes"]]:
         raise ai_client.AIResponseError("response notes differ from the notes sent")
+    key = lambda section: (section["id"], len(section["recommendations"]))
+    if [key(s) for s in output.get("sections", [])] != [key(s) for s in payload.get("sections", [])]:
+        raise ai_client.AIResponseError(
+            "response sections differ from the sections sent (id, order and number of "
+            "recommendations must match)")
 
 
 def _numbers(text):
@@ -55,6 +66,11 @@ def check_facts(payload, output):
     ] + [
         (f"note {before['id']}", before["text"], after["text"])
         for before, after in zip(payload["notes"], output["notes"])
+    ] + [
+        (f"section {before['id']} recommendation {n}", original, polished)
+        for before, after in zip(payload.get("sections", []), output.get("sections", []))
+        for n, (original, polished) in enumerate(
+            zip(before["recommendations"], after["recommendations"]), 1)
     ]
     for where, original, polished in pairs:
         if not original.strip() and polished.strip():
@@ -74,6 +90,9 @@ def result_fields(result):
             fields[f"item:{before['id']}:{key}"] = (before[key], after[key])
     for before, after in zip(sent["notes"], output["notes"]):
         fields[f"note:{before['id']}"] = (before["text"], after["text"])
+    for before, after in zip(sent.get("sections", []), output.get("sections", [])):
+        fields[section_field(before["id"])] = (
+            "\n".join(before["recommendations"]), "\n".join(after["recommendations"]))
     return fields
 
 
@@ -110,4 +129,8 @@ def review(result, rows, current_hash):
             for item in sent["items"]
         ],
         "notes": [{"id": note["id"], **view(f"note:{note['id']}")} for note in sent["notes"]],
+        "sections": [
+            {"id": section["id"], "recommendations": view(section_field(section["id"]))}
+            for section in sent.get("sections", [])
+        ],
     }

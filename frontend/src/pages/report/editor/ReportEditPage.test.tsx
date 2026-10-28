@@ -524,6 +524,7 @@ describe("report text", () => {
           },
         ],
         notes: [],
+        sections: [],
       },
     };
     const { requests } = await openEditor();
