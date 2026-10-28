@@ -276,6 +276,63 @@ describe("AI edit panel", () => {
     mockApi(view);
     await renderPanel();
 
-    expect(screen.getByText(/The findings or notes changed after this edit/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/The findings, notes or section recommendations changed after this edit/),
+    ).toBeInTheDocument();
+  });
+
+  it("reviews each section's recommendations: AI text over the original, accept and a flag link", async () => {
+    const view = makeView();
+    const result = view.result as Schemas["AIEditResult"];
+    result.sections = [
+      {
+        id: "zone_1",
+        recommendations: aiField(
+          "section:zone_1:recommendations",
+          "pull the junipers\nRake.",
+          "Remove the junipers.\nRake.",
+        ),
+      },
+    ];
+    result.flags = [{ id: "zone_1", issue: "Zone 1 has no mulch item." }];
+    const onLoad = vi.fn();
+    const { posts } = mockApi(view, makeView());
+    await renderPanel(vi.fn(), { onLoad });
+
+    const zone = screen.getByRole("region", { name: "Zone 1 recommendations" });
+    expect(within(zone).getByRole("heading", { name: "Zone 1" })).toBeInTheDocument();
+    const field = within(zone).getByRole("group", { name: "Recommendations" });
+    expect(field).toHaveTextContent("AI textRemove the junipers.");
+    expect(field).toHaveTextContent("Originalpull the junipers");
+    const flags = screen.getByRole("group", { name: "Flags" });
+    expect(within(flags).getByRole("link", { name: "Zone 1 recommendations" })).toHaveAttribute(
+      "href",
+      "#ai-edit-zone_1",
+    );
+    expect(onLoad).toHaveBeenCalledWith(view);
+
+    await userEvent.click(within(field).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({
+      body: { result_id: 7, fields: ["section:zone_1:recommendations"] },
+    });
+  });
+
+  it("accepts pending section recommendations with Accept all", async () => {
+    const view = makeView();
+    (view.result as Schemas["AIEditResult"]).sections = [
+      {
+        id: "structural",
+        recommendations: aiField("section:structural:recommendations", "seal gaps", "Seal gaps."),
+      },
+    ];
+    const { posts } = mockApi(view, makeView());
+    await renderPanel();
+
+    await userEvent.click(screen.getByRole("button", { name: "Accept all" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]!.body).toMatchObject({
+      fields: expect.arrayContaining(["section:structural:recommendations"]),
+    });
   });
 });
