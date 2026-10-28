@@ -16,6 +16,7 @@ import marshmallow as ma
 from marshmallow import fields, validate as v
 
 import report_builder
+from locations_of_concern import with_default_recommendations
 from report_builder import ATTRIBUTE_LABELS
 
 
@@ -77,13 +78,11 @@ def _spec(name, label, origin, field, kind, **kwargs):
 
 def default_recommendations(locations):
     """The vacant land Recommendations text before any edit: one paragraph per location of
-    concern. The polygon layer has no recommendation field, so polygons start from their
-    findings (fuel type and notes)."""
+    concern with a recommendation. Polygons have their fuel type's standard one."""
     paragraphs = []
-    for location in locations or []:
-        key = "findings" if location.get("kind") == "polygon" else "recommendations"
-        if location.get(key):
-            paragraphs.append(f"{location['label']} \u2013 {location[key]}")
+    for location in with_default_recommendations(locations):
+        if location.get("recommendations"):
+            paragraphs.append(f"{location['label']} \u2013 {location['recommendations']}")
     return "\n\n".join(paragraphs) or None
 
 

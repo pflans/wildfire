@@ -8,6 +8,7 @@ import pytest
 
 import db
 import report_builder
+import locations_of_concern
 import report_fields
 import report_render
 from scripts.generate_fixture_report import ATTRIBUTES as FIXTURE_ATTRS
@@ -17,8 +18,8 @@ LAT, LON = 40.6612, -111.5208
 FIRES = [{"distance_mi": 1.4, "name": "Fixture Canyon", "year": 2018, "acres": 412.5},
          {"distance_mi": 3.9, "name": None, "year": None, "acres": None}]
 CONCERNS = [
-    {"kind": "polygon", "label": "A", "findings": "Dense oak brush.", "recommendations": None,
-     "photos": ["concern_1_1.jpg", "concern_1_2.jpg"]},
+    {"kind": "polygon", "label": "A", "fuel_type": "GO", "findings": "Dense oak brush.",
+     "recommendations": None, "photos": ["concern_1_1.jpg", "concern_1_2.jpg"]},
     {"kind": "marker", "label": "1", "findings": None, "recommendations": "Move firewood.",
      "photos": []},
 ]
@@ -127,14 +128,24 @@ def test_version_bundle_renders_the_batch_template(tmp_path):
     assert html.count('class="page ') == 3
     assert "Site Conditions and Mitigation Recommendations" in html
     # Findings from the locations of concern, leaving out blanks; Recommendations default to
-    # the polygon findings and the marker recommendations.
+    # the polygon's fuel type recommendation and the marker recommendations.
     assert "<strong>A</strong> &ndash; Dense oak brush." in html
     assert "&ndash; —" not in html
-    assert ">A \u2013 Dense oak brush.</p>" in html and ">1 \u2013 Move firewood.</p>" in html
+    assert ">A \u2013 Selectively thin the Gambel oak to create openings" in html
+    assert ">1 \u2013 Move firewood.</p>" in html
     assert "Property Owner:" not in html and "Existing Lot Conditions" not in html
     for home_only in ("HAZARD RATING:", "Assessment Results</h2>", "Check List</h2>",
                       "</span>Building Footprint"):
         assert home_only not in html
+
+
+def test_polygon_recommendation_from_its_fuel_type():
+    report = report_render.version_report_view(_data("images/"))
+    assert report["locations_of_concern"][0]["recommendations"] == (
+        locations_of_concern.POLYGON_RECOMMENDATIONS["GO"])
+    html = report_render.render_html(report_render.build_context(FIXTURE_ATTRS, report))
+    assert f"<td>{locations_of_concern.POLYGON_RECOMMENDATIONS['GO']}</td>" in html
+    assert "<td>Move firewood.</td>" in html
 
 
 def _lot_html(overrides):

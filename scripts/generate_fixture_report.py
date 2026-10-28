@@ -59,7 +59,7 @@ LOCATIONS_OF_CONCERN = [
     {
         "kind": "polygon",
         "geometry": _polygon((-34, 14), (-14, 18), (-12, 30), (-32, 30)),
-        "findings": "Fuel type: Gamble Oak. Dense oak brush within 30 feet of the northwest corner "
+        "findings": "Fuel type: Gambel Oak. Dense oak brush within 30 feet of the northwest corner "
                     "of the house, with dead stems and leaf litter under the canopy.",
         "recommendations": None,
         "photo_colors": [(86, 112, 60), (120, 98, 64)],

@@ -4,6 +4,7 @@ import pytest
 from marshmallow import ValidationError
 
 import report_builder
+import locations_of_concern
 import report_fields
 from report_builder import ATTRIBUTE_LABELS
 
@@ -79,7 +80,8 @@ def test_default_recommendations_from_the_locations_of_concern():
          "recommendations": "Move it."},
     ]
     assert report_fields.default_recommendations(locations) == (
-        "Polygon 1 \u2013 Fuel type: Gamble Oak. Dense.\n\nMarker 3 \u2013 Move it.")
+        "Polygon 1 \u2013 " + locations_of_concern.POLYGON_RECOMMENDATIONS["GO"]
+        + "\n\nMarker 3 \u2013 Move it.")
     assert report_fields.default_recommendations([]) is None
     row = {"locations_of_concern_json": '[{"kind": "marker", "label": "Marker 1", '
                                         '"recommendations": "Rake."}]'}
