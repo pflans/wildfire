@@ -6,6 +6,7 @@ import { SummaryPanel } from "../SummaryPanel";
 import { addressOf, errorMessage, formatDateTime } from "../../../lib/format";
 import { AIEditPanel } from "../ai/AIEditPanel";
 import { CoverPanel } from "./CoverPanel";
+import { MapPanel } from "./MapPanel";
 import { FieldRow } from "./FieldRow";
 import { groupFields, isChange, parseField, type Field } from "./fields";
 
@@ -417,6 +418,17 @@ export function ReportEditPage() {
             disabled={archived || busy}
             onUpdated={(updated, text) => {
               setLoad({ kind: "ok", report: updated });
+              setNotice(null);
+              setSnack({ text, regenerate: true });
+            }}
+          />
+          <MapPanel
+            report={load.report}
+            disabled={archived || busy}
+            onUpdated={(map, text) => {
+              setLoad((prev) =>
+                prev.kind === "ok" ? { ...prev, report: { ...prev.report, map } } : prev,
+              );
               setNotice(null);
               setSnack({ text, regenerate: true });
             }}

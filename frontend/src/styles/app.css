@@ -695,3 +695,17 @@ button.chip {
   margin: var(--s1) 0 0;
   white-space: pre-wrap;
 }
+
+/* Reference map panel (#135) under the cover panel. */
+.map-panel .check + div,
+.map-panel .input + .field-help + div {
+  margin-top: var(--s1);
+}
+.map-panel .check + div {
+  margin-left: calc(16px + var(--s3));
+}
+.map-source {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
