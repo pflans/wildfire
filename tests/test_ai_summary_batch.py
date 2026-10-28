@@ -12,7 +12,7 @@ import ai_prompts
 import ai_summary
 import config
 import db
-from batches_support import (  # noqa: F401  (fixtures)
+from projects_support import (  # noqa: F401  (fixtures)
     api_app, client, err, job_result, job_row, path, root, storage_dir,
 )
 from jobs_support import run

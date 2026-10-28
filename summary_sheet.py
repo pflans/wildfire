@@ -1,6 +1,6 @@
 """The Eagle Cove summary sheet. Flask-free; never imports `app`.
 
-The 'batch_summary' job builds it from a batch's committed report data (latest version
+The 'project_summary' job builds it from a project's committed report data (latest version
 snapshot with its overrides applied, else the synced feature). layer_summary builds the same
 sheet from a live fetch of the HA layer, for scripts/generate_eagle_cove_summary.py.
 """
@@ -197,7 +197,7 @@ def render(rows, related_counts, title="Eagle Cove"):
 
 def layer_summary(progress=None):
     """The summary sheet for the whole live Eagle Cove HA layer, as (html, rows). Used by
-    scripts/generate_eagle_cove_summary.py; the batch job reads its rows from the database."""
+    scripts/generate_eagle_cove_summary.py; the project job reads its rows from the database."""
     token = wildwood_token(arcgis_client)
     features = arcgis_client.fetch_all_features(
         token, config.EAGLE_COVE_HA_LAYER_URL, where="1=1"
@@ -213,15 +213,15 @@ def layer_summary(progress=None):
     return render(rows, related_counts), rows
 
 
-def batch_summary(job, ctx):
-    """Handler for 'batch_summary' jobs. Returns the job's result dict."""
-    batch_id = job["batch_id"]
+def project_summary(job, ctx):
+    """Handler for 'project_summary' jobs. Returns the job's result dict."""
+    project_id = job["project_id"]
 
     ctx.progress("related", 0, 1)
     # The related layers are Eagle Mountain's, keyed on its BuildingIDs: other layers (Deer
-    # Crest, #128) get no related-count columns and are titled with the batch name.
-    layer = db.get_batch_source_layer(ctx.db_path, batch_id)
-    title, related_counts = db.get_batch(ctx.db_path, batch_id)["name"], {}
+    # Crest, #128) get no related-count columns and are titled with the project name.
+    layer = db.get_project_source_layer(ctx.db_path, project_id)
+    title, related_counts = db.get_project(ctx.db_path, project_id)["name"], {}
     if layer is None or layer[0] == db.EAGLE_COVE_LAYER_KEY:
         try:
             token = wildwood_token(arcgis_client)
@@ -231,7 +231,7 @@ def batch_summary(job, ctx):
 
     source_rows = [
         {**s, "attrs": report_fields.apply(s["overrides"], s["attrs"])[0]}
-        for s in db.list_batch_summary_rows(ctx.db_path, batch_id)
+        for s in db.list_project_summary_rows(ctx.db_path, project_id)
     ]
     total = len(source_rows)
     ctx.progress("rows", 0, total)
@@ -243,7 +243,7 @@ def batch_summary(job, ctx):
     with open(os.path.join(ctx.staging, "summary.html"), "w", encoding="utf-8") as f:
         f.write(html)
 
-    relpath = storage.summary_relpath(batch_id, job["id"])
+    relpath = storage.summary_relpath(project_id, job["id"])
     result = {
         "file": "summary.html",
         "url": storage.asset_url(relpath, "summary.html"),
@@ -251,10 +251,10 @@ def batch_summary(job, ctx):
         "pending": sum(1 for s in source_rows if not s["has_version"]),
         "thumbnails_missing": sum(1 for r in rows if not r["thumbnail_data_uri"]),
     }
-    db.complete_batch_job(
+    db.complete_project_job(
         ctx.db_path, job["id"], job["worker_id"], result,
         finalize_storage=lambda: storage.promote_summary(
-            ctx.storage_root, ctx.staging, batch_id, job["id"]
+            ctx.storage_root, ctx.staging, project_id, job["id"]
         ),
     )
     return result

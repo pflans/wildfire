@@ -27,13 +27,13 @@ def create_app(test_config=None):
         SECRET_KEY=config.FLASK_SECRET_KEY,
         DATABASE=config.DATABASE,
         STORAGE_DIR=config.STORAGE_DIR,
-        DEFAULT_BATCHES=config.DEFAULT_BATCHES,
+        DEFAULT_PROJECTS=config.DEFAULT_PROJECTS,
     )
     if test_config:
         app.config.update(test_config)
 
     db.init_db(app.config["DATABASE"])
-    db.ensure_default_batches(app.config["DATABASE"], app.config["DEFAULT_BATCHES"])
+    db.ensure_default_projects(app.config["DATABASE"], app.config["DEFAULT_PROJECTS"])
 
     # The old single-property page lived here; the report management app replaces it.
     app.add_url_rule("/", view_func=index)
@@ -44,7 +44,7 @@ def create_app(test_config=None):
                      merge_slashes=False)
 
     api.init_app(app)
-    # The report management app's frontend build, at /reports, /batches, /login.
+    # The report management app's frontend build, at /reports, /projects, /login.
     spa.register(app)
     return app
 

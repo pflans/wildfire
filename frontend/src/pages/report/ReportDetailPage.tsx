@@ -415,8 +415,8 @@ export function ReportDetailPage() {
               <dd>{formatDateTime(report.source_synced_at)}</dd>
               <dt>Project</dt>
               <dd>
-                {report.batch_id != null ? (
-                  <Link to={`/batches/${report.batch_id}`}>Project {report.batch_id}</Link>
+                {report.project_id != null ? (
+                  <Link to={`/projects/${report.project_id}`}>Project {report.project_id}</Link>
                 ) : (
                   "—"
                 )}

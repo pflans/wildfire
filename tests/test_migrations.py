@@ -32,7 +32,7 @@ LEGACY_12 = [
 ]
 SHAPES = {"7col": LEGACY_7, "12col": LEGACY_12, "14col": LEGACY_14}
 ALL_TABLES = [
-    "features", "property_reports_legacy", "batches", "reports", "report_versions",
+    "features", "property_reports_legacy", "projects", "reports", "report_versions",
     "report_overrides", "audit_events", "jobs", "schema_migrations", "source_layers",
     "ai_results", "ai_fields",
 ]
@@ -125,7 +125,7 @@ def test_fresh_init_db_creates_all_tables_and_migration_rows(tmp_path):
         (1, "baseline"), (2, "report_versions"), (3, "version_overrides"),
         (4, "cover_image"), (5, "source_layers"), (6, "batch_template"), (7, "map_layers"),
         (8, "batch_prepared_for"), (9, "eagle_cove_ha2"), (10, "ai_results"),
-            (11, "version_lookup_failures"), (12, "map_zoom")]
+            (11, "version_lookup_failures"), (12, "map_zoom"), (13, "projects")]
 
 
 def test_fresh_legacy_table_is_empty_with_the_14_columns(tmp_path):
@@ -135,7 +135,7 @@ def test_fresh_legacy_table_is_empty_with_the_14_columns(tmp_path):
     cols = [r["name"] for r in _rows(path, "PRAGMA table_info(property_reports_legacy)")]
     assert cols == [n for n, _ in LEGACY_14]
     assert _rows(path, "SELECT COUNT(*) FROM property_reports_legacy")[0][0] == 0
-    for name in ("reports", "report_versions", "audit_events", "jobs", "batches"):
+    for name in ("reports", "report_versions", "audit_events", "jobs", "projects"):
         assert _rows(path, f"SELECT COUNT(*) FROM {name}")[0][0] == 0
 
 
@@ -214,7 +214,7 @@ def test_legacy_backfill_reports_versions_and_get_report(tmp_path, shape):
     for r in reports:
         generated_at = expected[r["objectid"]]["generated_at"]
         assert r["status"] == "ready"
-        assert r["batch_id"] is None
+        assert r["project_id"] is None
         assert r["profile"] is None
         assert r["created_at"] == generated_at
         assert r["updated_at"] == generated_at
@@ -301,7 +301,7 @@ def test_init_db_three_times_equals_once_on_fresh_db(tmp_path):
     path = str(tmp_path / "fresh.db")
     db.init_db(path)
     once = _snapshot(path)
-    assert len(once["schema_migrations"]) == 12
+    assert len(once["schema_migrations"]) == 13
 
     db.init_db(path)
     db.init_db(path)
@@ -369,7 +369,7 @@ def test_concurrent_init_db_on_fresh_file(tmp_path, round_):
         (1, "baseline"), (2, "report_versions"), (3, "version_overrides"),
         (4, "cover_image"), (5, "source_layers"), (6, "batch_template"), (7, "map_layers"),
         (8, "batch_prepared_for"), (9, "eagle_cove_ha2"), (10, "ai_results"),
-            (11, "version_lookup_failures"), (12, "map_zoom")]
+            (11, "version_lookup_failures"), (12, "map_zoom"), (13, "projects")]
     assert "property_reports" not in _table_names(path)
 
 
@@ -382,7 +382,7 @@ def test_concurrent_init_db_on_legacy_file_with_data(tmp_path, round_):
 
     assert errors == []
     rows = _rows(path, "SELECT version FROM schema_migrations ORDER BY version")
-    assert [r[0] for r in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    assert [r[0] for r in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     assert _rows(path, "SELECT COUNT(*) FROM reports")[0][0] == len(expected)
     assert _rows(path, "SELECT COUNT(*) FROM report_versions")[0][0] == len(expected)
     assert _rows(path, "SELECT COUNT(*) FROM audit_events")[0][0] == len(expected)
@@ -434,13 +434,13 @@ def test_failing_migration_rolls_back_and_keeps_earlier_ones(tmp_path, monkeypat
         conn.execute("ALTER TABLE reports ADD COLUMN doomed_col TEXT")
         raise RuntimeError("migration exploded")
 
-    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (13, "boom", boom)])
+    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (14, "boom", boom)])
 
     with pytest.raises(RuntimeError, match="exploded"):
         db.init_db(path)
 
     rows = _rows(path, "SELECT version FROM schema_migrations ORDER BY version")
-    assert [r[0] for r in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    assert [r[0] for r in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     assert "doomed" not in _table_names(path)
     cols = {r["name"] for r in _rows(path, "PRAGMA table_info(reports)")}
     assert "doomed_col" not in cols
@@ -460,11 +460,11 @@ def test_failing_migration_leaves_no_row_even_if_it_fails_after_other_pending(tm
         conn.execute("CREATE TABLE doomed (x INTEGER)")
         raise ValueError("nope")
 
-    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (13, "boom", boom)])
+    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, (14, "boom", boom)])
     with pytest.raises(ValueError):
         db.init_db(path)
 
-    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations")] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations")] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     assert "doomed" not in _table_names(path)
 
 
@@ -504,7 +504,7 @@ def test_database_newer_than_code_raises(tmp_path):
     with pytest.raises(Exception):
         db.init_db(path)
 
-    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 999]
+    assert [r[0] for r in _rows(path, "SELECT version FROM schema_migrations ORDER BY version")] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 999]
 
 
 # --- jobs table ------------------------------------------------------------
@@ -516,12 +516,12 @@ def jobs_db(tmp_path):
     return path
 
 
-def _add_job(path, status="queued", report_id=None, batch_id=None, type_="generate"):
+def _add_job(path, status="queued", report_id=None, project_id=None, type_="generate"):
     conn = db.get_connection(path)
     try:
         conn.execute(
-            "INSERT INTO jobs (type, report_id, batch_id, status, created_at) VALUES (?, ?, ?, ?, 'x')",
-            (type_, report_id, batch_id, status),
+            "INSERT INTO jobs (type, report_id, project_id, status, created_at) VALUES (?, ?, ?, ?, 'x')",
+            (type_, report_id, project_id, status),
         )
         conn.commit()
     finally:
@@ -552,27 +552,27 @@ def test_active_jobs_for_different_reports_are_allowed(jobs_db):
     _add_job(jobs_db, "queued", report_id=r2)
 
 
-def test_two_active_batch_level_jobs_for_same_batch_raise(jobs_db):
-    b = db.create_batch(jobs_db, "b")
-    _add_job(jobs_db, "queued", batch_id=b, type_="batch")
+def test_two_active_project_level_jobs_for_same_project_raise(jobs_db):
+    b = db.create_project(jobs_db, "b")
+    _add_job(jobs_db, "queued", project_id=b, type_="project")
     with pytest.raises(sqlite3.IntegrityError):
-        _add_job(jobs_db, "running", batch_id=b, type_="batch")
+        _add_job(jobs_db, "running", project_id=b, type_="project")
 
 
-def test_finished_batch_job_plus_new_queued_batch_job_is_allowed(jobs_db):
-    b = db.create_batch(jobs_db, "b")
-    _add_job(jobs_db, "succeeded", batch_id=b, type_="batch")
-    _add_job(jobs_db, "queued", batch_id=b, type_="batch")
+def test_finished_project_job_plus_new_queued_project_job_is_allowed(jobs_db):
+    b = db.create_project(jobs_db, "b")
+    _add_job(jobs_db, "succeeded", project_id=b, type_="project")
+    _add_job(jobs_db, "queued", project_id=b, type_="project")
 
 
-def test_per_report_jobs_sharing_a_batch_are_allowed(jobs_db):
-    b = db.create_batch(jobs_db, "b")
-    r1 = db.create_report(jobs_db, 1, batch_id=b)
-    r2 = db.create_report(jobs_db, 2, batch_id=b)
-    _add_job(jobs_db, "queued", report_id=r1, batch_id=b)
-    _add_job(jobs_db, "queued", report_id=r2, batch_id=b)
-    # and a batch-level job alongside them
-    _add_job(jobs_db, "queued", batch_id=b, type_="batch")
+def test_per_report_jobs_sharing_a_project_are_allowed(jobs_db):
+    b = db.create_project(jobs_db, "b")
+    r1 = db.create_report(jobs_db, 1, project_id=b)
+    r2 = db.create_report(jobs_db, 2, project_id=b)
+    _add_job(jobs_db, "queued", report_id=r1, project_id=b)
+    _add_job(jobs_db, "queued", report_id=r2, project_id=b)
+    # and a project-level job alongside them
+    _add_job(jobs_db, "queued", project_id=b, type_="project")
 
 
 def test_invalid_job_status_raises(jobs_db):
@@ -617,11 +617,11 @@ def test_batch_template_defaults_to_home_for_existing_batches(tmp_path, monkeypa
     conn.close()
     monkeypatch.undo()
     db.init_db(path)
-    assert [tuple(r) for r in _rows(path, "SELECT name, template FROM batches")] == [("Old", "home")]
+    assert [tuple(r) for r in _rows(path, "SELECT name, template FROM projects")] == [("Old", "home")]
     with pytest.raises(sqlite3.IntegrityError):
         conn = db.get_connection(path)
         try:
-            conn.execute("UPDATE batches SET template = 'mansion'")
+            conn.execute("UPDATE projects SET template = 'mansion'")
         finally:
             conn.close()
 
@@ -630,7 +630,12 @@ def test_ai_results_added_to_an_existing_database(tmp_path, monkeypatch):
     path = str(tmp_path / "ai.db")
     monkeypatch.setattr(migrations, "MIGRATIONS", migrations.MIGRATIONS[:9])
     db.init_db(path)
-    report_id = db.create_report(path, 101)
+    conn = sqlite3.connect(path)
+    report_id = conn.execute(
+        "INSERT INTO reports (objectid, status, created_at, updated_at) VALUES (101, 'draft', 'x', 'x')"
+    ).lastrowid
+    conn.commit()
+    conn.close()
     monkeypatch.undo()
     db.init_db(path)
 
@@ -653,3 +658,44 @@ def test_ai_results_added_to_an_existing_database(tmp_path, monkeypatch):
             conn.execute(insert, (report_id + 1, "summary"))
     finally:
         conn.close()
+
+
+def test_batches_become_projects_in_an_existing_database(tmp_path, monkeypatch):
+    path = str(tmp_path / "projects.db")
+    monkeypatch.setattr(migrations, "MIGRATIONS", migrations.MIGRATIONS[:12])
+    db.init_db(path)
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO batches (name, profile, created_at) VALUES ('Old', 'default', 'x')")
+    conn.execute("INSERT INTO reports (objectid, batch_id, status, created_at, updated_at) "
+                 "VALUES (101, 1, 'draft', 'x', 'x')")
+    conn.execute("INSERT INTO jobs (type, batch_id, status, created_at) "
+                 "VALUES ('sync_batch_source', 1, 'succeeded', 'x')")
+    conn.execute("INSERT INTO jobs (type, batch_id, status, created_at) "
+                 "VALUES ('batch_summary', 1, 'queued', 'x')")
+    conn.execute("INSERT INTO audit_events (occurred_at, action, entity_type, entity_id, batch_id) "
+                 "VALUES ('x', 'batch.created', 'batch', 1, 1)")
+    conn.commit()
+    conn.close()
+    monkeypatch.undo()
+
+    db.init_db(path)
+
+    tables = _table_names(path)
+    assert "projects" in tables and "batches" not in tables
+    assert db.get_project(path, 1)["name"] == "Old"
+    assert [tuple(r) for r in _rows(path, "SELECT objectid, project_id FROM reports")] == [(101, 1)]
+    assert [r["type"] for r in _rows(path, "SELECT type FROM jobs ORDER BY id")] == [
+        "sync_project_source", "project_summary"]
+    # Audit events are append-only: the old event keeps its action, under the new column.
+    assert [tuple(r) for r in _rows(path, "SELECT action, project_id FROM audit_events")] == [
+        ("batch.created", 1)]
+    fks = {tuple(r)[2] for t in ("reports", "jobs", "audit_events")
+           for r in _rows(path, f"PRAGMA foreign_key_list({t})")}
+    assert "batches" not in fks and "projects" in fks
+    indexes = {r[0] for r in _rows(path, "SELECT name FROM sqlite_master WHERE type='index'")}
+    assert {"reports_project_id_idx", "audit_events_project_idx",
+            "jobs_one_active_per_project"} <= indexes
+    assert not any("batch" in name for name in indexes)
+    # The one-active-job-per-project index still holds after the rename.
+    with pytest.raises(sqlite3.IntegrityError):
+        _add_job(path, "running", project_id=1, type_="project_summary")

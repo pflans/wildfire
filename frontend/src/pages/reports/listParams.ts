@@ -35,7 +35,7 @@ export interface ListState {
   statuses: Status[];
   /** "Show archived": adds archived to the statuses (or all six when none are selected). */
   archived: boolean;
-  batch: number | null;
+  project: number | null;
   risk: string | null;
   scoreMin: number | null;
   scoreMax: number | null;
@@ -48,7 +48,7 @@ export const DEFAULT_STATE: ListState = {
   q: "",
   statuses: [],
   archived: false,
-  batch: null,
+  project: null,
   risk: null,
   scoreMin: null,
   scoreMax: null,
@@ -58,7 +58,7 @@ export const DEFAULT_STATE: ListState = {
 };
 
 export type FilterPatch = Partial<
-  Pick<ListState, "q" | "statuses" | "archived" | "batch" | "risk" | "scoreMin" | "scoreMax">
+  Pick<ListState, "q" | "statuses" | "archived" | "project" | "risk" | "scoreMin" | "scoreMax">
 >;
 
 function positiveInt(raw: string | null): number | null {
@@ -94,7 +94,7 @@ export function parseListParams(params: URLSearchParams): ListState {
     q: (params.get("q") ?? "").trim(),
     statuses: canonicalStatuses((params.get("status") ?? "").split(",").map((s) => s.trim())),
     archived: params.get("archived") === "1",
-    batch: positiveInt(params.get("batch")),
+    project: positiveInt(params.get("project")),
     risk: params.get("risk")?.trim() || null,
     scoreMin,
     scoreMax,
@@ -110,7 +110,7 @@ export function toSearchParams(state: ListState): URLSearchParams {
   if (state.q) params.set("q", state.q);
   if (state.statuses.length) params.set("status", state.statuses.join(","));
   if (state.archived) params.set("archived", "1");
-  if (state.batch != null) params.set("batch", String(state.batch));
+  if (state.project != null) params.set("project", String(state.project));
   if (state.risk) params.set("risk", state.risk);
   if (state.scoreMin != null) params.set("score_min", String(state.scoreMin));
   if (state.scoreMax != null) params.set("score_max", String(state.scoreMax));
@@ -133,7 +133,7 @@ export function apiStatuses(state: ListState): Status[] | undefined {
 export interface CountsQuery {
   q?: string;
   status?: string;
-  batch_id?: number;
+  project_id?: number;
   risk_rate?: string;
   total_score_min?: number;
   total_score_max?: number;
@@ -151,7 +151,7 @@ export function toCountsQuery(state: ListState): CountsQuery {
   if (state.q) query.q = state.q;
   const statuses = apiStatuses(state);
   if (statuses) query.status = statuses.join(",");
-  if (state.batch != null) query.batch_id = state.batch;
+  if (state.project != null) query.project_id = state.project;
   if (state.risk) query.risk_rate = state.risk;
   if (state.scoreMin != null) query.total_score_min = state.scoreMin;
   if (state.scoreMax != null) query.total_score_max = state.scoreMax;
@@ -177,7 +177,7 @@ export function hasFilters(state: ListState): boolean {
     state.q !== "" ||
     state.statuses.length > 0 ||
     state.archived ||
-    state.batch != null ||
+    state.project != null ||
     state.risk != null ||
     state.scoreMin != null ||
     state.scoreMax != null
@@ -190,14 +190,14 @@ export function filterKey(state: ListState): string {
     state.q,
     state.statuses,
     state.archived,
-    state.batch,
+    state.project,
     state.risk,
     state.scoreMin,
     state.scoreMax,
   ]);
 }
 
-/** Clear every filter (the batch too), keeping the sort and page size. */
+/** Clear every filter (the project too), keeping the sort and page size. */
 export function clearedFilters(state: ListState): ListState {
   return { ...DEFAULT_STATE, sort: state.sort, perPage: state.perPage };
 }

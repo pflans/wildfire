@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse, renderApp } from "../../test/render";
 
-const flags = vi.hoisted(() => ({ newBatch: true }));
+const flags = vi.hoisted(() => ({ newProject: true }));
 vi.mock("./flags", () => ({
-  get NEW_BATCH_ENABLED() {
-    return flags.newBatch;
+  get NEW_PROJECT_ENABLED() {
+    return flags.newProject;
   },
 }));
 
@@ -52,7 +52,7 @@ const LAYERS = {
   ],
 };
 
-/** Fake the API; return the bodies sent to POST /api/v1/batches. */
+/** Fake the API; return the bodies sent to POST /api/v1/projects. */
 function mockApi(
   create: () => Response = () => jsonResponse(CREATED, 201),
   layers: () => Response = () => jsonResponse(LAYERS),
@@ -61,20 +61,20 @@ function mockApi(
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input as Request;
     const path = new URL(request.url).pathname;
-    if (request.method === "POST" && path === "/api/v1/batches") {
+    if (request.method === "POST" && path === "/api/v1/projects") {
       posted.push(await request.json());
       return create();
     }
-    if (path === "/api/v1/batches") return jsonResponse(EMPTY_PAGE);
+    if (path === "/api/v1/projects") return jsonResponse(EMPTY_PAGE);
     if (path === "/api/v1/arcgis/layers") return layers();
-    if (path === "/api/v1/batches/7") return jsonResponse(CREATED);
-    if (path === "/api/v1/batches/7/progress") {
+    if (path === "/api/v1/projects/7") return jsonResponse(CREATED);
+    if (path === "/api/v1/projects/7/progress") {
       return jsonResponse({
         counts: CREATED.counts,
         total: 0,
         done: false,
         active_jobs: 1,
-        batch_jobs: { sync_batch_source: null, batch_summary: null },
+        project_jobs: { sync_project_source: null, project_summary: null },
         failures: [],
       });
     }
@@ -85,20 +85,20 @@ function mockApi(
 
 afterEach(() => {
   vi.restoreAllMocks();
-  flags.newBatch = true;
+  flags.newProject = true;
 });
 
-describe("New batch", () => {
+describe("New project", () => {
   it("is greyed out while turned off", async () => {
-    flags.newBatch = false;
+    flags.newProject = false;
     mockApi();
-    renderApp("/batches");
+    renderApp("/projects");
     expect(await screen.findByRole("button", { name: "New project" })).toBeDisabled();
   });
 
-  it("creates a batch from objectids without a profile and opens it", async () => {
+  it("creates a project from objectids without a profile and opens it", async () => {
     const posted = mockApi();
-    const { router } = renderApp("/batches");
+    const { router } = renderApp("/projects");
     await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
     await userEvent.type(screen.getByLabelText("Objectids"), "101, 102");
@@ -107,13 +107,13 @@ describe("New batch", () => {
     await waitFor(() =>
       expect(posted).toEqual([{ name: "Oct run", objectids: [101, 102], template: "home" }]),
     );
-    await waitFor(() => expect(router.state.location.pathname).toBe("/batches/7"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/projects/7"));
     expect(screen.queryByLabelText("Profile")).not.toBeInTheDocument();
   });
 
   it("sends the chosen template and Prepared for", async () => {
     const posted = mockApi();
-    renderApp("/batches");
+    renderApp("/projects");
     await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     expect(screen.getByLabelText("Template")).toHaveValue("home");
     await userEvent.type(screen.getByLabelText("Name"), "Lots");
@@ -131,21 +131,21 @@ describe("New batch", () => {
 
   it("shows the API error and stays open", async () => {
     mockApi(() =>
-      jsonResponse({ error: { code: "conflict", message: "Batch name already exists." } }, 409),
+      jsonResponse({ error: { code: "conflict", message: "Project name already exists." } }, 409),
     );
-    renderApp("/batches");
+    renderApp("/projects");
     await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
     await userEvent.type(screen.getByLabelText("Objectids"), "-1");
     await userEvent.click(screen.getByRole("button", { name: "Create project" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Batch name already exists.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Project name already exists.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("rejects objectids that are not numbers or repeat", async () => {
     const posted = mockApi();
-    renderApp("/batches");
+    renderApp("/projects");
     await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "Oct run");
     await userEvent.type(screen.getByLabelText("Objectids"), "101, abc");
@@ -161,7 +161,7 @@ describe("New batch", () => {
 
   it("requires a name", async () => {
     const posted = mockApi();
-    renderApp("/batches");
+    renderApp("/projects");
     await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.click(screen.getByRole("button", { name: "Create project" }));
 
@@ -169,9 +169,9 @@ describe("New batch", () => {
     expect(posted).toEqual([]);
   });
 
-  it("imports a compatible ArcGIS layer and opens the batch", async () => {
+  it("imports a compatible ArcGIS layer and opens the project", async () => {
     const posted = mockApi();
-    const { router } = renderApp("/batches");
+    const { router } = renderApp("/projects");
     await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "HA2");
     await userEvent.click(screen.getByLabelText("Import an ArcGIS layer"));
@@ -191,7 +191,7 @@ describe("New batch", () => {
         { name: "HA2", source: "https://example.test/DC/FeatureServer/0", template: "home" },
       ]),
     );
-    await waitFor(() => expect(router.state.location.pathname).toBe("/batches/7"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/projects/7"));
   });
 
   it("shows a layer list error, retries, and needs a layer", async () => {
@@ -201,7 +201,7 @@ describe("New batch", () => {
         ? jsonResponse({ error: { code: "service_unavailable", message: "Not configured." } }, 503)
         : jsonResponse({ data: [] }),
     );
-    renderApp("/batches");
+    renderApp("/projects");
     await userEvent.click(await screen.findByRole("button", { name: "New project" }));
     await userEvent.type(screen.getByLabelText("Name"), "HA2");
     await userEvent.click(screen.getByLabelText("Import an ArcGIS layer"));

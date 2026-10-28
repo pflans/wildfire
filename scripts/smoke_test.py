@@ -1,8 +1,8 @@
 """End-to-end smoke test of a running deployment (web app plus worker), over HTTP.
 
-Creates the Eagle Cove batch, waits for its sync job, generates one report, and downloads
+Creates the Eagle Cove project, waits for its sync job, generates one report, and downloads
 its PDF. Run it against a throwaway database: an Eagle Cove property can only be in one
-batch, so on a database that already has the Eagle Cove batch the new one comes up empty.
+project, so on a database that already has the Eagle Cove project the new one comes up empty.
 
     python scripts/smoke_test.py http://localhost:5050
 """
@@ -59,18 +59,18 @@ def run(base, timeout_s=600, session=None):
     name = f"Smoke test {datetime.now(timezone.utc).isoformat(timespec='seconds')}"
     wait_until_up(session, base, 60)
 
-    batch = _check(session.post(f"{base}/api/v1/batches",
+    project = _check(session.post(f"{base}/api/v1/projects",
                                 json={"name": name, "source": "eagle_cove_ha"}), 201).json()
-    print(f"created batch {batch['id']}; waiting for sync job {batch['active_job']['id']}")
-    wait_for_job(session, base, batch["active_job"]["id"], timeout_s)
+    print(f"created project {project['id']}; waiting for sync job {project['active_job']['id']}")
+    wait_for_job(session, base, project["active_job"]["id"], timeout_s)
 
     reports = _check(session.get(f"{base}/api/v1/reports",
-                                 params={"batch_id": batch["id"], "per_page": 1, "sort": "id"}),
+                                 params={"project_id": project["id"], "per_page": 1, "sort": "id"}),
                        200).json()
     if not reports["data"]:
-        raise SmokeError(f"batch {batch['id']} has no reports after its sync")
+        raise SmokeError(f"project {project['id']} has no reports after its sync")
     report_id = reports["data"][0]["id"]
-    print(f"batch has {reports['meta']['total']} reports; generating report {report_id}")
+    print(f"project has {reports['meta']['total']} reports; generating report {report_id}")
 
     job = _check(session.post(f"{base}/api/v1/reports/{report_id}/regenerate", json={}), 202).json()
     wait_for_job(session, base, job["id"], timeout_s)

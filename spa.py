@@ -10,7 +10,8 @@ import os
 from flask import abort, current_app, send_from_directory
 
 DEFAULT_DIST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend", "dist")
-CLIENT_ROUTES = ("reports", "batches", "login")
+# "batches" is the old name of "projects"; the client redirects it so old links still work.
+CLIENT_ROUTES = ("reports", "projects", "batches", "login")
 ROOT_FILES = (
     "favicon.svg", "favicon.ico", "apple-touch-icon.png", "site.webmanifest",
     "wildfire-shield-192.png", "wildfire-shield-512.png",

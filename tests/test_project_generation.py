@@ -1,4 +1,4 @@
-"""Eagle Cove import (sync_batch_source) and Eagle Cove report generation (#10), driven through
+"""Eagle Cove import (sync_project_source) and Eagle Cove report generation (#10), driven through
 worker.run_once with every external service faked."""
 import json
 import os
@@ -10,9 +10,9 @@ import config
 import db
 import generation
 import report_builder
-from batches_support import (  # noqa: F401  (fixtures)
+from projects_support import (  # noqa: F401  (fixtures)
     FOOTPRINT_GEOM, HA_LAYER_URL, PARCEL_GEOM, api_app, client, fakes, ha_feature, ha_response,
-    job_result, job_row, new_ec_batch, path, post_batch, root, seed_default_feature,
+    job_result, job_row, new_ec_project, path, post_project, root, seed_default_feature,
     seed_ec_features, storage_dir, wildwood,
 )
 from jobs_support import BUFFER, actions, run, seed_report, sql, staging_dirs, versions
@@ -27,18 +27,18 @@ def three_features():
 
 
 def start_sync(client):
-    resp = post_batch(client, name="Eagle Cove", source="eagle_cove_ha")
+    resp = post_project(client, name="Eagle Cove", source="eagle_cove_ha")
     assert resp.status_code == 201, resp.get_data(as_text=True)
     return resp.get_json()["id"], resp.get_json()["active_job"]["id"]
 
 
-def resync(client, batch_id):
-    resp = client.post(f"/api/v1/batches/{batch_id}/sync")
+def resync(client, project_id):
+    resp = client.post(f"/api/v1/projects/{project_id}/sync")
     assert resp.status_code == 202, resp.get_data(as_text=True)
     return resp.get_json()["id"]
 
 
-# --- sync_batch_source -------------------------------------------------------------------------
+# --- sync_project_source -------------------------------------------------------------------------
 
 def test_sync_imports_negated_features_without_touching_colliding_default(
         client, path, root, fakes):
@@ -48,7 +48,7 @@ def test_sync_imports_negated_features_without_touching_colliding_default(
     rep_before = [tuple(r) for r in sql(path, "SELECT * FROM reports WHERE objectid=2")]
     fakes.arcgis_client.fetch_all_features.return_value = ha_response(three_features())
 
-    batch_id, sync_id = start_sync(client)
+    project_id, sync_id = start_sync(client)
     assert run(path, root) == sync_id
 
     job = job_row(path, sync_id)
@@ -66,28 +66,28 @@ def test_sync_imports_negated_features_without_touching_colliding_default(
         assert json.loads(row["attributes"]) == source["attributes"]
         geom = source["geometry"]
         assert (row["lat"], row["lon"]) == ((geom["y"], geom["x"]) if geom else (None, None))
-    reports = sql(path, "SELECT objectid, status, batch_id FROM reports WHERE objectid < 0 "
+    reports = sql(path, "SELECT objectid, status, project_id FROM reports WHERE objectid < 0 "
                         "ORDER BY objectid DESC")
-    assert [tuple(r) for r in reports] == [(-1, "draft", batch_id), (-2, "draft", batch_id),
-                                            (-3, "draft", batch_id)]
+    assert [tuple(r) for r in reports] == [(-1, "draft", project_id), (-2, "draft", project_id),
+                                            (-3, "draft", project_id)]
     # the default-layer feature and report at objectid 2 are byte-for-byte unchanged
     assert [tuple(r) for r in sql(path, "SELECT * FROM features WHERE objectid=2")] == feat_before
     assert [tuple(r) for r in sql(path, "SELECT * FROM reports WHERE objectid=2")] == rep_before
-    assert sql(path, "SELECT batch_id FROM reports WHERE id=?", (default_rid,))[0][0] is None
-    assert [e["action"] for e in db.list_audit_events(path, batch_id=batch_id)
-            if e["action"] == "batch.synced"] == ["batch.synced"]
+    assert sql(path, "SELECT project_id FROM reports WHERE id=?", (default_rid,))[0][0] is None
+    assert [e["action"] for e in db.list_audit_events(path, project_id=project_id)
+            if e["action"] == "project.synced"] == ["project.synced"]
 
 
 def test_resync_updates_attributes_without_new_reports_and_lists_missing(client, path, root, fakes):
     fakes.arcgis_client.fetch_all_features.return_value = ha_response(three_features())
-    batch_id, first = start_sync(client)
+    project_id, first = start_sync(client)
     run(path, root)
     reports_before = [tuple(r) for r in sql(path, "SELECT * FROM reports ORDER BY id")]
 
     changed = three_features()
     changed[0]["attributes"]["risk_rate"] = "Extreme"
     fakes.arcgis_client.fetch_all_features.return_value = ha_response(changed)
-    second = resync(client, batch_id)
+    second = resync(client, project_id)
     run(path, root)
     result = job_result(path, second)
     assert result["created"] == 0 and result["updated"] == 3 and result["missing"] == []
@@ -98,7 +98,7 @@ def test_resync_updates_attributes_without_new_reports_and_lists_missing(client,
 
     # feature 3 disappears from the layer: listed as missing, report untouched
     fakes.arcgis_client.fetch_all_features.return_value = ha_response(changed[:2])
-    third = resync(client, batch_id)
+    third = resync(client, project_id)
     run(path, root)
     result = job_result(path, third)
     assert result["missing"] == [-3] and result["updated"] == 2 and result["created"] == 0
@@ -120,17 +120,17 @@ def test_sync_skips_features_without_positive_integer_id_and_flags_duplicates(
     assert result["duplicate_building_ids"] == ["2-1"]
 
 
-def test_sync_leaves_reports_of_other_batches_alone_and_lists_conflicts(client, path, root, fakes):
-    other = db.create_batch(path, "other", profile="eagle_cove")
+def test_sync_leaves_reports_of_other_projects_alone_and_lists_conflicts(client, path, root, fakes):
+    other = db.create_project(path, "other", profile="eagle_cove")
     seed_ec_features(path, [ha_feature(1, "2-1", risk_rate="OTHER")])
-    rid = db.create_report(path, -1, batch_id=other)
+    rid = db.create_report(path, -1, project_id=other)
     before = [tuple(r) for r in sql(path, "SELECT * FROM features WHERE objectid=-1")]
     fakes.arcgis_client.fetch_all_features.return_value = ha_response(three_features())
-    batch_id, jid = start_sync(client)
+    project_id, jid = start_sync(client)
     run(path, root)
     result = job_result(path, jid)
     assert result["conflicts"] == [rid] and result["created"] == 2
-    assert sql(path, "SELECT batch_id FROM reports WHERE id=?", (rid,))[0][0] == other
+    assert sql(path, "SELECT project_id FROM reports WHERE id=?", (rid,))[0][0] == other
     assert [tuple(r) for r in sql(path, "SELECT * FROM features WHERE objectid=-1")] == before
 
 
@@ -164,14 +164,14 @@ def test_runtime_error_from_arcgis_client_is_permanent(client, path, root, fakes
 def test_connection_error_is_retried_then_succeeds(client, path, root, fakes):
     fakes.arcgis_client.fetch_all_features.side_effect = [
         requests.ConnectionError("down"), ha_response(three_features())]
-    batch_id, jid = start_sync(client)
+    project_id, jid = start_sync(client)
     assert run(path, root) == jid
     assert job_row(path, jid)["status"] == "queued"
     assert run(path, root) == jid
     job = job_row(path, jid)
     assert job["status"] == "succeeded" and job["attempts"] == 2
     assert fakes.arcgis_client.fetch_all_features.call_count == 2
-    assert sql(path, "SELECT COUNT(*) FROM reports WHERE batch_id=?", (batch_id,))[0][0] == 3
+    assert sql(path, "SELECT COUNT(*) FROM reports WHERE project_id=?", (project_id,))[0][0] == 3
 
 
 def test_sync_leaves_no_staging_directory(client, path, root, fakes):
@@ -185,13 +185,13 @@ def test_sync_leaves_no_staging_directory(client, path, root, fakes):
 
 @pytest.fixture
 def ec(client, path, root, fakes):
-    """A synced Eagle Cove batch with draft reports -1, -2, -3 (-3 has no point)."""
+    """A synced Eagle Cove project with draft reports -1, -2, -3 (-3 has no point)."""
     fakes.arcgis_client.fetch_all_features.return_value = ha_response(three_features())
-    batch_id, _ = start_sync(client)
+    project_id, _ = start_sync(client)
     run(path, root)
     rid = {r[0]: r[1] for r in sql(path, "SELECT objectid, id FROM reports")}
     fakes.arcgis_client.reset_mock()
-    return batch_id, rid
+    return project_id, rid
 
 
 def regenerate(client, path, root, report_id):
@@ -251,7 +251,7 @@ def test_null_point_fails_with_locate_error(client, path, root, ec, fakes):
 
 
 def test_missing_ha_feature_row_fails_pointing_at_sync(client, path, root, ec):
-    batch_id, rid = ec
+    project_id, rid = ec
     sql(path, "DELETE FROM features WHERE objectid=-1")
     jid = regenerate(client, path, root, rid[-1])
     job = job_row(path, jid)
@@ -277,8 +277,8 @@ def test_missing_parcel_id_attribute_goes_straight_to_point_in_polygon(
         client, path, root, fakes, wildwood):
     feat = ha_feature(9, "3-1")
     feat["attributes"]["ParcelID"] = None
-    batch_id = new_ec_batch(client, path, features=[feat])
-    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE batch_id=?", (batch_id,))]
+    project_id = new_ec_project(client, path, features=[feat])
+    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE project_id=?", (project_id,))]
     resp = client.post(f"/api/v1/reports/{rid}/regenerate")
     run(path, root)
     fakes.geometry.find_feature_by_property.assert_not_called()
@@ -290,8 +290,8 @@ def test_blank_parcel_id_falls_back_to_the_nearest_parcel(client, path, root, fa
     # BuildingID 1-1 has ParcelID " " and its point lies outside every parcel.
     feat = ha_feature(9, "1-1")
     feat["attributes"]["ParcelID"] = " "
-    batch_id = new_ec_batch(client, path, features=[feat])
-    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE batch_id=?", (batch_id,))]
+    project_id = new_ec_project(client, path, features=[feat])
+    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE project_id=?", (project_id,))]
     fakes.geometry.find_containing_feature.return_value = None
     fakes.geometry.find_nearest_feature.return_value = {"geometry": PARCEL_GEOM}
     jid = regenerate(client, path, root, rid)
@@ -310,8 +310,8 @@ def test_no_parcel_still_succeeds_using_footprint_near_the_point(
         client, path, root, fakes, wildwood, monkeypatch, parcel_id, note):
     feat = ha_feature(9, "1-1")
     feat["attributes"]["ParcelID"] = parcel_id
-    batch_id = new_ec_batch(client, path, features=[feat])
-    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE batch_id=?", (batch_id,))]
+    project_id = new_ec_project(client, path, features=[feat])
+    (rid,) = [r[0] for r in sql(path, "SELECT id FROM reports WHERE project_id=?", (project_id,))]
     fakes.geometry.find_feature_by_property.return_value = None
     fakes.geometry.find_containing_feature.return_value = None
     fakes.geometry.find_nearest_feature.return_value = None

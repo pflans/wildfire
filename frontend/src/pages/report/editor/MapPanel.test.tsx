@@ -26,7 +26,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     id: 4,
     objectid: 410,
     address: "PARK CITY | 9828 N SummitView Dr",
-    batch_id: 2,
+    project_id: 2,
     profile: "eagle_cove",
     template: "home",
     status: "ready",
@@ -190,9 +190,9 @@ describe("reference map panel", () => {
     expect(panel.getAllByText("Uses the project default")).toHaveLength(2);
   });
 
-  it("says default for a report without a batch", async () => {
+  it("says default for a report without a project", async () => {
     const { panel } = await openPanel(
-      makeReport({ batch_id: null, map: makeMap({ show_parcels: false }) }),
+      makeReport({ project_id: null, map: makeMap({ show_parcels: false }) }),
     );
 
     expect(panel.getByRole("option", { name: "18 (default)" })).toBeInTheDocument();

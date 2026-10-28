@@ -2,11 +2,11 @@
 from flask import Flask, request
 from flask_smorest import Api as SmorestApi
 
-from api import ai, arcgis, batches, errors, health, info, jobs, properties, reports
+from api import ai, arcgis, errors, health, info, jobs, projects, properties, reports
 
 API_PREFIX = "/api/v1"
 API_PATH_PREFIX = "/api/"
-BLUEPRINTS = (health.blp, info.blp, properties.blp, reports.blp, jobs.blp, batches.blp, arcgis.blp,
+BLUEPRINTS = (health.blp, info.blp, properties.blp, reports.blp, jobs.blp, projects.blp, arcgis.blp,
               ai.blp, ai.batch_blp)
 
 DEFAULT_CONFIG = {

@@ -47,10 +47,10 @@ class ReportSummarySchema(ma.Schema):
     assessor = ma.fields.Raw(allow_none=True)
     assess_date = ma.fields.Raw(
         allow_none=True, metadata={"description": "Assessment date, epoch milliseconds as in the source layer"})
-    batch_id = ma.fields.Integer(allow_none=True)
+    project_id = ma.fields.Integer(allow_none=True)
     profile = ma.fields.String(required=True, metadata={"description": "Effective profile"})
     template = ma.fields.String(
-        required=True, metadata={"description": "The batch's report template; home without a batch"})
+        required=True, metadata={"description": "The project's report template; home without a project"})
     status = ma.fields.String(required=True)
     current_version = ma.fields.Integer(allow_none=True)
     generated_at = ma.fields.String(allow_none=True, metadata={"description": "Latest version's generation time"})
@@ -178,7 +178,7 @@ class AuditEventSchema(ma.Schema):
     entity_type = ma.fields.String(required=True)
     entity_id = ma.fields.Integer(allow_none=True)
     report_id = ma.fields.Integer(allow_none=True)
-    batch_id = ma.fields.Integer(allow_none=True)
+    project_id = ma.fields.Integer(allow_none=True)
     details = ma.fields.Dict(allow_none=True)
 
 
@@ -189,7 +189,7 @@ class _ReportFilterFields:
     status = ma.fields.String(metadata={
         "description": f"Comma-separated statuses ({', '.join(db.STATUSES)}). Default: all except archived",
     })
-    batch_id = ma.fields.Integer()
+    project_id = ma.fields.Integer()
     risk_rate = ma.fields.String(metadata={"description": "Case-insensitive match on the effective rating"})
     total_score_min = ma.fields.Float(metadata={"description": "Inclusive"})
     total_score_max = ma.fields.Float(metadata={"description": "Inclusive"})
@@ -327,7 +327,7 @@ class RegenerateSchema(ma.Schema):
 class RegenerateReportsSchema(ma.Schema):
     report_ids = ma.fields.List(
         ma.fields.Integer(), required=True, validate=ma.validate.Length(min=1, max=1000),
-        metadata={"description": "Reports to regenerate, from any batches (max 1000)"},
+        metadata={"description": "Reports to regenerate, from any projects (max 1000)"},
     )
     resync = StrictBoolean(
         load_default=False,
@@ -457,7 +457,7 @@ def list_reports(args):
     sort = parse_sort(args["sort"], SORT_FIELDS, DEFAULT_SORT)
     statuses = _split_statuses(args["status"]) if args.get("status") else None
     rows, total = db.list_reports_page(
-        database(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
+        database(), q=args.get("q"), statuses=statuses, project_id=args.get("project_id"),
         risk_rate=args.get("risk_rate"), total_score_min=args.get("total_score_min"),
         total_score_max=args.get("total_score_max"), generated_from=args.get("generated_from"),
         generated_to=args.get("generated_to"), sort=sort, limit=args["per_page"],
@@ -478,7 +478,7 @@ def list_reports(args):
 def count_reports(args):
     statuses = _split_statuses(args["status"]) if args.get("status") else None
     body = db.count_reports(
-        database(), q=args.get("q"), statuses=statuses, batch_id=args.get("batch_id"),
+        database(), q=args.get("q"), statuses=statuses, project_id=args.get("project_id"),
         risk_rate=args.get("risk_rate"), total_score_min=args.get("total_score_min"),
         total_score_max=args.get("total_score_max"), generated_from=args.get("generated_from"),
         generated_to=args.get("generated_to"),

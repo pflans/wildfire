@@ -2,8 +2,8 @@
 
     python scripts/generate_eagle_cove_summary.py [--output export/eagle_cove_summary.html]
 
-A thin wrapper over summary_sheet.layer_summary. In the app, POST /api/v1/batches/{id}/summary
-builds the same sheet from a batch's report data.
+A thin wrapper over summary_sheet.layer_summary. In the app, POST /api/v1/projects/{id}/summary
+builds the same sheet from a project's report data.
 """
 import argparse
 import os

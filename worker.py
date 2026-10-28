@@ -129,8 +129,8 @@ def run_once(db_path, storage_root, worker_id, *, timeout_s, retry_base_s, heart
             db.fail_job(db_path, job_id, worker_id, f"unknown job type {job['type']}")
             return job_id
         if job["report_id"] is None:
-            staging = storage.batch_staging_dir(
-                storage_root, job["batch_id"] or 0, job_id, job["attempts"]
+            staging = storage.project_staging_dir(
+                storage_root, job["project_id"] or 0, job_id, job["attempts"]
             )
         else:
             staging = storage.staging_dir(storage_root, job["report_id"], job_id, job["attempts"])

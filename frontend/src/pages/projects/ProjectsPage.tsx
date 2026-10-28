@@ -2,17 +2,17 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { errorMessage, formatDateTime } from "../../lib/format";
-import { BatchBar } from "./BatchBar";
-import { CreateBatchDialog } from "./CreateBatchDialog";
-import { NEW_BATCH_ENABLED } from "./flags";
+import { ProjectBar } from "./ProjectBar";
+import { CreateProjectDialog } from "./CreateProjectDialog";
+import { NEW_PROJECT_ENABLED } from "./flags";
 
-type Batch = Schemas["Batch"];
+type Project = Schemas["Project"];
 
 const PROFILES: Record<string, string> = { default: "Default", eagle_cove: "Eagle Cove" };
 
-/** Every batch, newest first, with its status counts. Each row opens the batch progress page. */
-export function BatchesPage() {
-  const [batches, setBatches] = useState<Batch[] | null>(null);
+/** Every project, newest first, with its status counts. Each row opens the project progress page. */
+export function ProjectsPage() {
+  const [projects, setProjects] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -20,14 +20,14 @@ export function BatchesPage() {
   useEffect(() => {
     const controller = new AbortController();
     api
-      .GET("/api/v1/batches", {
+      .GET("/api/v1/projects", {
         params: { query: { per_page: 100, sort: "-created_at" } },
         signal: controller.signal,
       })
       .then(unwrap)
       .then(
         (page) => {
-          setBatches(page.data);
+          setProjects(page.data);
           setError(null);
         },
         (e: unknown) => {
@@ -45,8 +45,8 @@ export function BatchesPage() {
         <button
           type="button"
           className="btn primary"
-          disabled={!NEW_BATCH_ENABLED}
-          title={NEW_BATCH_ENABLED ? undefined : "Not available yet"}
+          disabled={!NEW_PROJECT_ENABLED}
+          title={NEW_PROJECT_ENABLED ? undefined : "Not available yet"}
           onClick={() => setCreating(true)}
         >
           <span className="i i-add sm" aria-hidden="true"></span>New project
@@ -65,22 +65,22 @@ export function BatchesPage() {
           </div>
         </div>
       )}
-      {batches?.length === 0 && (
+      {projects?.length === 0 && (
         <section className="card">
           <div className="card-body empty">
             <h2>No projects yet</h2>
             <p className="muted">
-              {NEW_BATCH_ENABLED
+              {NEW_PROJECT_ENABLED
                 ? "Use New project to import the Eagle Cove layer or choose properties."
                 : "The Eagle Mountain and Deer Crest projects appear here once the app starts."}
             </p>
           </div>
         </section>
       )}
-      {batches == null && !error && (
+      {projects == null && !error && (
         <div className="loadbar" role="progressbar" aria-label="Loading" />
       )}
-      {batches != null && batches.length > 0 && (
+      {projects != null && projects.length > 0 && (
         <section className="card">
           <table className="tbl">
             <thead>
@@ -93,17 +93,17 @@ export function BatchesPage() {
               </tr>
             </thead>
             <tbody>
-              {batches.map((b) => (
+              {projects.map((b) => (
                 <tr key={b.id}>
                   <td>
-                    <Link className="addr" to={`/batches/${b.id}`}>
+                    <Link className="addr" to={`/projects/${b.id}`}>
                       {b.name}
                     </Link>
                   </td>
                   <td>{PROFILES[b.profile] ?? b.profile}</td>
                   <td className="num">{b.report_count}</td>
                   <td style={{ minWidth: 200 }}>
-                    <BatchBar counts={b.counts} total={b.report_count} />
+                    <ProjectBar counts={b.counts} total={b.report_count} />
                     <span className="sub" style={{ marginTop: 4 }}>
                       {b.counts.ready ?? 0} ready
                       {(b.counts.failed ?? 0) > 0 && <>, {b.counts.failed} failed</>}
@@ -119,7 +119,7 @@ export function BatchesPage() {
           </table>
         </section>
       )}
-      {creating && <CreateBatchDialog onClose={() => setCreating(false)} />}
+      {creating && <CreateProjectDialog onClose={() => setCreating(false)} />}
     </>
   );
 }

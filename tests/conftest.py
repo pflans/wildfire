@@ -9,9 +9,9 @@ os.environ.setdefault("AZURE_MAPS_KEY", "test-azure-maps-key")
 os.environ.setdefault("GOOGLE_MAPS_KEY", "test-google-maps-key")
 os.environ.setdefault("GPXZ_API_KEY", "test-gpxz-key")
 # Fresh databases store this as the Eagle Cove HA source layer (key 0, migration 5), so it must
-# match batches_support.HA_LAYER_URL.
+# match projects_support.HA_LAYER_URL.
 os.environ["EAGLE_COVE_HA_LAYER_URL"] = "https://example.test/ha/FeatureServer/0"
 # Tests use the faked ARCGIS client credentials, not a real API key from .env.
 os.environ["ARCGIS_API_KEY"] = ""
-# Tests start from an empty batch list; test_default_batches covers the startup batches.
-os.environ["DEFAULT_BATCHES"] = "0"
+# Tests start from an empty project list; test_default_projects covers the startup projects.
+os.environ["DEFAULT_PROJECTS"] = "0"

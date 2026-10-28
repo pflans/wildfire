@@ -6,7 +6,7 @@ snapshot ("attributes"), nowhere ("annotation", internal notes with no source va
 the report's own text ("report": shown in the report, with a source value only when `default`
 builds one from the version), a polygon's or marker's text in the version ("location", see
 location_fields), a section's Recommendations box ("section", see SECTION_FIELDS), or the AI summary ("ai": text the AI wrote, stored in ai_fields
-rather than as overrides, see SUMMARY_FIELDS). `templates` limits a field to reports with those batch templates.
+rather than as overrides, see SUMMARY_FIELDS). `templates` limits a field to reports with those project templates.
 Override field names are the bare registry names; version columns and attribute names
 never collide.
 """
@@ -255,7 +255,7 @@ _ANY_ITEM = {name: spec for specs in ITEM_FIELDS.values() for name, spec in spec
 
 
 def for_template(template, specs=None):
-    """The registry fields (or the given specs) a report with this batch template has."""
+    """The registry fields (or the given specs) a report with this project template has."""
     return {
         name: spec for name, spec in (FIELDS if specs is None else specs).items()
         if spec.templates is None or template in spec.templates
@@ -263,7 +263,7 @@ def for_template(template, specs=None):
 
 
 def fields_for(profile, template="home", version_row=None):
-    """The fields a report of this profile and batch template can override: its FIELDS, then
+    """The fields a report of this profile and project template can override: its FIELDS, then
     its item scores in report order, the texts of the version's polygons and markers, and its
     section Recommendations boxes."""
     sections = SECTION_FIELDS.get(profile, SECTION_FIELDS["default"])

@@ -10,7 +10,7 @@ import config
 import db
 import generation
 import report_render
-from batches_support import (  # noqa: F401  (fixtures)
+from projects_support import (  # noqa: F401  (fixtures)
     api_app, client, err, job_result, job_row, path, root, storage_dir,
 )
 from jobs_support import run, sql
@@ -188,8 +188,8 @@ def test_hand_edit_through_the_report_fields(client, path, root, rid, ai):
 def test_prompt_and_run_errors(client, path, root, rid, ai, monkeypatch):
     err(client.get(SUMMARY.format(rid) + "/prompt"), 404)
     err(client.get(SUMMARY.format(rid + 1)), 404)
-    batch_id = db.create_batch(path, "Lots", template="vacant_land")
-    sql(path, "UPDATE reports SET batch_id = ? WHERE id = ?", (batch_id, rid))
+    project_id = db.create_project(path, "Lots", template="vacant_land")
+    sql(path, "UPDATE reports SET project_id = ? WHERE id = ?", (project_id, rid))
     err(client.post(SUMMARY.format(rid)), 409)  # only home reports have a summary
     monkeypatch.setattr(config, "AI_ENABLED", False)
     err(client.post(SUMMARY.format(rid)), 503)

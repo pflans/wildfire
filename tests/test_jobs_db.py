@@ -68,9 +68,9 @@ def test_enqueue_missing_and_archived(path, rid):
 
 
 def test_enqueue_resync_non_default_profile(path, root):
-    batch = db.create_batch(path, "ec", profile="eagle_cove")
+    project = db.create_project(path, "ec", profile="eagle_cove")
     db.upsert_features(path, "OBJECTID", [{"attributes": {"OBJECTID": 5}, "geometry": {"x": 1, "y": 2}}], "t")
-    r = db.create_report(path, 5, batch_id=batch)
+    r = db.create_report(path, 5, project_id=project)
     with pytest.raises(db.ConflictError) as exc:
         db.enqueue_regeneration(path, r, resync=True)
     assert not isinstance(exc.value, db.ActiveJobError)

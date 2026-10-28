@@ -3,24 +3,24 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { errorMessage } from "../../lib/format";
 import { TEMPLATES, type Template } from "./templates";
 
-type Batch = Schemas["Batch"];
+type Project = Schemas["Project"];
 
 interface Props {
-  batch: Batch;
-  onSaved: (batch: Batch) => void;
+  project: Project;
+  onSaved: (project: Project) => void;
 }
 
-/** The batch's report template and Prepared for. Reports render on read, so a change shows in
+/** The project's report template and Prepared for. Reports render on read, so a change shows in
  * the next preview or export without regenerating. */
-export function BatchSettings({ batch, onSaved }: Props) {
-  const [template, setTemplate] = useState(batch.template as Template);
-  const [preparedFor, setPreparedFor] = useState(batch.prepared_for ?? "");
+export function ProjectSettings({ project, onSaved }: Props) {
+  const [template, setTemplate] = useState(project.template as Template);
+  const [preparedFor, setPreparedFor] = useState(project.prepared_for ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const changes = {
-    ...(template !== batch.template && { template }),
-    ...(preparedFor.trim() !== (batch.prepared_for ?? "") && {
+    ...(template !== project.template && { template }),
+    ...(preparedFor.trim() !== (project.prepared_for ?? "") && {
       prepared_for: preparedFor.trim() || null,
     }),
   };
@@ -32,8 +32,8 @@ export function BatchSettings({ batch, onSaved }: Props) {
     try {
       onSaved(
         unwrap(
-          await api.PATCH("/api/v1/batches/{batch_id}", {
-            params: { path: { batch_id: batch.id } },
+          await api.PATCH("/api/v1/projects/{project_id}", {
+            params: { path: { project_id: project.id } },
             body: changes,
           }),
         ),
@@ -61,11 +61,11 @@ export function BatchSettings({ batch, onSaved }: Props) {
       <div className="card-body">
         <div className="row" style={{ alignItems: "flex-start" }}>
           <div style={{ flex: 1 }}>
-            <label className="lbl" htmlFor="batch-settings-template">
+            <label className="lbl" htmlFor="project-settings-template">
               Template
             </label>
             <select
-              id="batch-settings-template"
+              id="project-settings-template"
               className="input"
               value={template}
               onChange={(event) => setTemplate(event.target.value as Template)}
@@ -78,11 +78,11 @@ export function BatchSettings({ batch, onSaved }: Props) {
             </select>
           </div>
           <div style={{ flex: 2 }}>
-            <label className="lbl" htmlFor="batch-settings-prepared-for">
+            <label className="lbl" htmlFor="project-settings-prepared-for">
               Prepared for
             </label>
             <input
-              id="batch-settings-prepared-for"
+              id="project-settings-prepared-for"
               className="input"
               maxLength={200}
               placeholder="Deer Crest Master Association"

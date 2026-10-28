@@ -98,10 +98,10 @@ def test_version_bundle_uses_the_effective_profile(tmp_path):
     path, root = str(tmp_path / "r.db"), str(tmp_path / "storage")
     db.init_db(path)
     attrs = {"BuildingID": "2-1", "UTAddPtID": "PARK CITY | 1 EAGLE COVE DR", "st_roof_intact": 0}
-    batch_id = db.create_batch(path, "EC", profile="eagle_cove")
+    project_id = db.create_project(path, "EC", profile="eagle_cove")
     report_id = _seed_version(path, root, -1, attrs)
     conn = db.get_connection(path)
-    conn.execute("UPDATE reports SET batch_id = ? WHERE id = ?", (batch_id, report_id))
+    conn.execute("UPDATE reports SET project_id = ? WHERE id = ?", (project_id, report_id))
     conn.commit()
     conn.close()
     data = _data("images/")
@@ -110,14 +110,14 @@ def test_version_bundle_uses_the_effective_profile(tmp_path):
     assert _version_html(attrs, data, "eagle_cove") != _version_html(attrs, data, "default")
 
 
-def test_version_bundle_renders_the_batch_template(tmp_path):
+def test_version_bundle_renders_the_project_template(tmp_path):
     path, root = str(tmp_path / "r.db"), str(tmp_path / "storage")
     db.init_db(path)
-    batch_id = db.create_batch(path, "Lots", template="vacant_land")
-    db.update_batch(path, batch_id, {"prepared_for": "Deer Crest Master Association"})
+    project_id = db.create_project(path, "Lots", template="vacant_land")
+    db.update_project(path, project_id, {"prepared_for": "Deer Crest Master Association"})
     report_id = _seed_version(path, root, 7, FIXTURE_ATTRS)
     conn = db.get_connection(path)
-    conn.execute("UPDATE reports SET batch_id = ? WHERE id = ?", (batch_id, report_id))
+    conn.execute("UPDATE reports SET project_id = ? WHERE id = ?", (project_id, report_id))
     conn.commit()
     conn.close()
 
