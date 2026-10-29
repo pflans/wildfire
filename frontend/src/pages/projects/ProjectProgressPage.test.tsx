@@ -7,7 +7,7 @@ type Json = Record<string, unknown>;
 
 const COUNTS = { draft: 0, queued: 2, generating: 1, ready: 5, failed: 2, archived: 1 };
 
-function batch(extra: Json = {}): Json {
+function project(extra: Json = {}): Json {
   return {
     id: 3,
     name: "Eagle Cove 2026",
@@ -29,7 +29,7 @@ function progress(extra: Json = {}): Json {
     total: 10,
     done: false,
     active_jobs: 3,
-    batch_jobs: { sync_batch_source: null, batch_summary: null },
+    project_jobs: { sync_project_source: null, project_summary: null },
     failures: [
       {
         report_id: 21,
@@ -71,16 +71,16 @@ function mockApi(handle: (call: Call) => unknown): Call[] {
   return calls;
 }
 
-function defaults(b: Json = batch(), p: Json = progress()) {
+function defaults(b: Json = project(), p: Json = progress()) {
   return (call: Call): unknown => {
-    if (call.path === "/api/v1/batches")
+    if (call.path === "/api/v1/projects")
       return { data: [b], meta: { page: 1, per_page: 100, total: 1, total_pages: 1 } };
-    if (call.path === "/api/v1/batches/3") return b;
-    if (call.path === "/api/v1/batches/3/progress") return p;
-    if (call.path === "/api/v1/batches/3/retry-failed")
+    if (call.path === "/api/v1/projects/3") return b;
+    if (call.path === "/api/v1/projects/3/progress") return p;
+    if (call.path === "/api/v1/projects/3/retry-failed")
       return jsonResponse(
         {
-          batch_id: 3,
+          project_id: 3,
           enqueued: [
             { report_id: 21, job_id: 900 },
             { report_id: 22, job_id: 901 },
@@ -91,9 +91,9 @@ function defaults(b: Json = batch(), p: Json = progress()) {
       );
     if (call.path === "/api/v1/reports/21/regenerate")
       return jsonResponse({ id: 902, status: "queued" }, 202);
-    if (call.path === "/api/v1/batches/3/sync")
+    if (call.path === "/api/v1/projects/3/sync")
       return jsonResponse({ id: 904, status: "queued" }, 202);
-    if (call.path === "/api/v1/batches/3/summary")
+    if (call.path === "/api/v1/projects/3/summary")
       return jsonResponse({ id: 903, status: "queued" }, 202);
     return undefined;
   };
@@ -103,21 +103,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("BatchesPage", () => {
-  it("lists batches with counts and links to their progress", async () => {
+describe("ProjectsPage", () => {
+  it("lists projects with counts and links to their progress", async () => {
     mockApi(defaults());
-    renderApp("/batches");
+    renderApp("/projects");
     const link = await screen.findByRole("link", { name: "Eagle Cove 2026" });
-    expect(link).toHaveAttribute("href", "/batches/3");
+    expect(link).toHaveAttribute("href", "/projects/3");
     expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
     expect(screen.getByText(/5 ready, 2 failed, 3 in progress/)).toBeInTheDocument();
   });
 });
 
-describe("BatchProgressPage", () => {
+describe("ProjectProgressPage", () => {
   it("shows counts by status and the failures", async () => {
     mockApi(defaults());
-    renderApp("/batches/3");
+    renderApp("/projects/3");
     expect(await screen.findByRole("heading", { name: "Eagle Cove 2026" })).toBeInTheDocument();
     const cards = within(screen.getByRole("region", { name: "Progress" }));
     expect(cards.getByText("Ready").nextSibling).toHaveTextContent("5");
@@ -135,10 +135,10 @@ describe("BatchProgressPage", () => {
 
   it("retries all failures, or one", async () => {
     const calls = mockApi(defaults());
-    renderApp("/batches/3");
+    renderApp("/projects/3");
     await userEvent.click(await screen.findByRole("button", { name: "Retry 2 failed" }));
     expect(await screen.findByText("Queued 2 of 2 failed reports.")).toBeInTheDocument();
-    expect(calls).toContainEqual({ method: "POST", path: "/api/v1/batches/3/retry-failed" });
+    expect(calls).toContainEqual({ method: "POST", path: "/api/v1/projects/3/retry-failed" });
 
     const row = screen.getByRole("link", { name: "9850 N SummitView Dr" }).closest("tr")!;
     await userEvent.click(within(row).getByRole("button", { name: "Retry" }));
@@ -148,33 +148,33 @@ describe("BatchProgressPage", () => {
 
   it("syncs the source layer once report jobs are done", async () => {
     const done = progress({ done: true, active_jobs: 0, failures: [] });
-    const calls = mockApi(defaults(batch(), done));
-    renderApp("/batches/3");
+    const calls = mockApi(defaults(project(), done));
+    renderApp("/projects/3");
     const source = within(await screen.findByRole("group", { name: "Source layer" }));
     expect(source.getByText("Not synced yet")).toBeInTheDocument();
     await userEvent.click(source.getByRole("button", { name: "Sync from ArcGIS" }));
     expect(await screen.findByText(/^Syncing from ArcGIS\./)).toBeInTheDocument();
-    expect(calls).toContainEqual({ method: "POST", path: "/api/v1/batches/3/sync" });
+    expect(calls).toContainEqual({ method: "POST", path: "/api/v1/projects/3/sync" });
   });
 
   it("disables the sync while report jobs run and shows a failed sync", async () => {
     mockApi(
       defaults(
-        batch(),
+        project(),
         progress({
-          batch_jobs: {
-            sync_batch_source: {
+          project_jobs: {
+            sync_project_source: {
               id: 5,
               status: "failed",
               error: "ArcGIS token expired",
               finished_at: "2026-10-11T09:00:00+00:00",
             },
-            batch_summary: null,
+            project_summary: null,
           },
         }),
       ),
     );
-    renderApp("/batches/3");
+    renderApp("/projects/3");
     const source = within(await screen.findByRole("group", { name: "Source layer" }));
     expect(source.getByText("Last sync failed: ArcGIS token expired")).toBeInTheDocument();
     expect(source.getByRole("button", { name: "Sync from ArcGIS" })).toBeDisabled();
@@ -182,12 +182,12 @@ describe("BatchProgressPage", () => {
 
   it("generates the summary sheet and links to it once it exists", async () => {
     const calls = mockApi(defaults());
-    renderApp("/batches/3");
+    renderApp("/projects/3");
     const summary = within(await screen.findByRole("region", { name: "Summary sheet" }));
     expect(summary.getByText("Not generated yet")).toBeInTheDocument();
     await userEvent.click(summary.getByRole("button", { name: "Generate summary sheet" }));
     await waitFor(() =>
-      expect(calls).toContainEqual({ method: "POST", path: "/api/v1/batches/3/summary" }),
+      expect(calls).toContainEqual({ method: "POST", path: "/api/v1/projects/3/summary" }),
     );
   });
 
@@ -195,9 +195,9 @@ describe("BatchProgressPage", () => {
     const done = progress({
       done: true,
       failures: [],
-      batch_jobs: {
-        sync_batch_source: null,
-        batch_summary: {
+      project_jobs: {
+        sync_project_source: null,
+        project_summary: {
           id: 903,
           status: "succeeded",
           error: null,
@@ -205,19 +205,22 @@ describe("BatchProgressPage", () => {
         },
       },
     });
-    mockApi(defaults(batch({ summary_url: "/files/batches/3/summary.html" }), done));
-    renderApp("/batches/3");
+    mockApi(defaults(project({ summary_url: "/files/projects/3/summary.html" }), done));
+    renderApp("/projects/3");
     const summary = within(await screen.findByRole("region", { name: "Summary sheet" }));
     expect(summary.getByRole("link", { name: "Open" })).toHaveAttribute(
       "href",
-      "/files/batches/3/summary.html",
+      "/files/projects/3/summary.html",
     );
     const view = summary.getByRole("link", { name: "View PDF" });
-    expect(view).toHaveAttribute("href", "/api/v1/batches/3/summary?format=pdf&disposition=inline");
+    expect(view).toHaveAttribute(
+      "href",
+      "/api/v1/projects/3/summary?format=pdf&disposition=inline",
+    );
     expect(view).toHaveAttribute("target", "_blank");
     expect(summary.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
       "href",
-      "/api/v1/batches/3/summary?format=pdf",
+      "/api/v1/projects/3/summary?format=pdf",
     );
     expect(screen.queryByRole("region", { name: "Failures" })).not.toBeInTheDocument();
     expect(screen.queryByText("Running")).not.toBeInTheDocument();
@@ -226,14 +229,14 @@ describe("BatchProgressPage", () => {
   it("offers to regenerate every report when no drafts are left", async () => {
     const regenerate = defaults();
     const calls = mockApi((call) =>
-      call.path === "/api/v1/batches/3/regenerate"
+      call.path === "/api/v1/projects/3/regenerate"
         ? jsonResponse(
-            { batch_id: 3, enqueued: [{ report_id: 30, job_id: 910 }], skipped: [] },
+            { project_id: 3, enqueued: [{ report_id: 30, job_id: 910 }], skipped: [] },
             202,
           )
         : regenerate(call),
     );
-    renderApp("/batches/3");
+    renderApp("/projects/3");
     await userEvent.click(await screen.findByRole("button", { name: "Generate all reports" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByRole("heading", { name: "Generate 10 reports?" })).toBeInTheDocument();
@@ -241,21 +244,21 @@ describe("BatchProgressPage", () => {
     expect(dialog.getByLabelText("Only draft reports")).toBeDisabled();
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(calls).not.toContainEqual({ method: "POST", path: "/api/v1/batches/3/regenerate" });
+    expect(calls).not.toContainEqual({ method: "POST", path: "/api/v1/projects/3/regenerate" });
   });
 
   it("sends statuses=[draft] when only drafts are chosen, and nothing extra otherwise", async () => {
     const withDrafts = { ...COUNTS, draft: 4 };
-    const base = defaults(batch({ counts: withDrafts }), progress({ counts: withDrafts }));
+    const base = defaults(project({ counts: withDrafts }), progress({ counts: withDrafts }));
     const bodies: unknown[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const request = input as Request;
       const path = new URL(request.url).pathname;
-      if (request.method === "POST" && path === "/api/v1/batches/3/regenerate") {
+      if (request.method === "POST" && path === "/api/v1/projects/3/regenerate") {
         bodies.push(await request.json());
         return jsonResponse(
           {
-            batch_id: 3,
+            project_id: 3,
             enqueued: [{ report_id: 30, job_id: 910 }],
             skipped: [{ report_id: 31, reason: "active_job" }],
           },
@@ -265,7 +268,7 @@ describe("BatchProgressPage", () => {
       const result = base({ method: request.method, path });
       return result instanceof Response ? result : jsonResponse(result ?? {});
     });
-    renderApp("/batches/3");
+    renderApp("/projects/3");
 
     await userEvent.click(await screen.findByRole("button", { name: "Generate all reports" }));
     let dialog = within(screen.getByRole("dialog"));
@@ -291,17 +294,17 @@ describe("BatchProgressPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const request = input as Request;
       const path = new URL(request.url).pathname;
-      if (request.method === "PATCH" && path === "/api/v1/batches/3") {
+      if (request.method === "PATCH" && path === "/api/v1/projects/3") {
         const body = (await request.json()) as Json;
         bodies.push(body);
         if (fail)
           return jsonResponse({ error: { code: "unprocessable", message: "Too long." } }, 422);
-        return jsonResponse(batch({ template: "vacant_land", prepared_for: "Deer Crest HOA" }));
+        return jsonResponse(project({ template: "vacant_land", prepared_for: "Deer Crest HOA" }));
       }
       const result = base({ method: request.method, path });
       return result instanceof Response ? result : jsonResponse(result ?? {});
     });
-    renderApp("/batches/3");
+    renderApp("/projects/3");
 
     let settings = within(await screen.findByRole("form", { name: "Report settings" }));
     expect(settings.getByLabelText("Template")).toHaveValue("home");
@@ -324,29 +327,29 @@ describe("BatchProgressPage", () => {
 
   it("disables Generate all reports while the source layer syncs", async () => {
     const syncing = progress({
-      batch_jobs: {
-        sync_batch_source: { id: 905, status: "running", error: null, finished_at: null },
-        batch_summary: null,
+      project_jobs: {
+        sync_project_source: { id: 905, status: "running", error: null, finished_at: null },
+        project_summary: null,
       },
     });
-    mockApi(defaults(batch(), syncing));
-    renderApp("/batches/3");
+    mockApi(defaults(project(), syncing));
+    renderApp("/projects/3");
     expect(await screen.findByRole("button", { name: "Generate all reports" })).toBeDisabled();
   });
 
-  it("hides the summary sheet for default-profile batches", async () => {
-    mockApi(defaults(batch({ profile: "default" })));
-    renderApp("/batches/3");
+  it("hides the summary sheet for default-profile projects", async () => {
+    mockApi(defaults(project({ profile: "default" })));
+    renderApp("/projects/3");
     await screen.findByRole("heading", { name: "Eagle Cove 2026" });
     expect(screen.queryByRole("region", { name: "Summary sheet" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Source layer" })).not.toBeInTheDocument();
   });
 
-  it("shows an error when the batch cannot be loaded", async () => {
+  it("shows an error when the project cannot be loaded", async () => {
     mockApi(() =>
-      jsonResponse({ error: { code: "not_found", message: "Batch 3 not found." } }, 404),
+      jsonResponse({ error: { code: "not_found", message: "Project 3 not found." } }, 404),
     );
-    renderApp("/batches/3");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Batch 3 not found.");
+    renderApp("/projects/3");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Project 3 not found.");
   });
 });

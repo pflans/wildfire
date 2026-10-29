@@ -11,7 +11,7 @@ import report_fields
 from report_builder import _total_score
 
 SUMMARY_KEYS = {
-    "id", "objectid", "address", "parcel_id", "building_id", "assessor", "assess_date", "batch_id",
+    "id", "objectid", "address", "parcel_id", "building_id", "assessor", "assess_date", "project_id",
     "profile", "template",
     "status",
     "current_version", "generated_at", "risk_rate", "total_score", "override_count",
@@ -231,21 +231,21 @@ def test_bogus_status_is_422(client):
     error(client.get("/api/v1/reports?status=ready,bogus"), 422, "validation_error")
 
 
-def test_batch_id_filter(client, path):
-    batch = db.create_batch(path, "b1")
+def test_project_id_filter(client, path):
+    project = db.create_project(path, "b1")
     feature(path, 1)
-    in_batch = db.create_report(path, 1, batch_id=batch)
+    in_project = db.create_report(path, 1, project_id=project)
     make(path, 2)
 
-    assert ids(client.get(f"/api/v1/reports?batch_id={batch}")) == [in_batch]
-    item = client.get(f"/api/v1/reports/{in_batch}").get_json()
-    assert item["batch_id"] == batch
+    assert ids(client.get(f"/api/v1/reports?project_id={project}")) == [in_project]
+    item = client.get(f"/api/v1/reports/{in_project}").get_json()
+    assert item["project_id"] == project
 
 
 def test_effective_profile_in_list(client, path):
-    batch = db.create_batch(path, "ec", profile="eagle_cove")
+    project = db.create_project(path, "ec", profile="eagle_cove")
     feature(path, 1)
-    rid = db.create_report(path, 1, batch_id=batch)
+    rid = db.create_report(path, 1, project_id=project)
     assert client.get("/api/v1/reports").get_json()["data"][0]["profile"] == "eagle_cove"
     assert rid
 
@@ -314,7 +314,7 @@ def test_filters_combine(client, path):
     "generated_from=notadate",
     "generated_to=2026-13-45",
     "total_score_min=abc",
-    "batch_id=x",
+    "project_id=x",
     "bogus=1",
 ])
 def test_invalid_list_queries_are_422(client, query):
@@ -455,9 +455,9 @@ def test_sql_total_score_follows_item_scores_like_the_detail(client, path, own_o
     rids = {}
     for i, (name, attrs) in enumerate(ITEM_TOTAL_CASES.items(), start=1):
         if name == "roof_intact":
-            batch = db.create_batch(path, "ec", profile="eagle_cove")
+            project = db.create_project(path, "ec", profile="eagle_cove")
             feature(path, i, **attrs)
-            rids[name] = db.create_report(path, i, batch_id=batch)
+            rids[name] = db.create_report(path, i, project_id=project)
         else:
             rids[name] = make(path, i, attrs)
         assert patch(client, rids[name], {**ITEM_OVERRIDES[name], **(own_override or {})}).status_code == 200
@@ -650,9 +650,9 @@ def test_patch_bool_and_zero_overrides_roundtrip(client, path):
 
 def test_detail_lists_the_profiles_item_scores(client, path):
     rid = make(path, 1, {"st_gutters": 1, "z1_mulch": 2})
-    batch = db.create_batch(path, "ec", profile="eagle_cove")
+    project = db.create_project(path, "ec", profile="eagle_cove")
     feature(path, 2, z1_comb_landscape=3)
-    ec = db.create_report(path, 2, batch_id=batch)
+    ec = db.create_report(path, 2, project_id=project)
 
     fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
     ec_fields = client.get(f"/api/v1/reports/{ec}").get_json()["fields"]
@@ -721,9 +721,9 @@ def test_lot_fields_only_on_vacant_land_reports(client, path):
     concerns = [{"id": "polygon-1", "kind": "polygon", "number": 1, "label": "Polygon 1",
                  "findings": "Fuel type: Aspen."}]
     rid = make(path, 2, locations_of_concern_json=json.dumps(concerns))
-    batch_id = db.create_batch(path, "Lots", template="vacant_land")
+    project_id = db.create_project(path, "Lots", template="vacant_land")
     conn = db.get_connection(path)
-    conn.execute("UPDATE reports SET batch_id = ? WHERE id = ?", (batch_id, rid))
+    conn.execute("UPDATE reports SET project_id = ? WHERE id = ?", (project_id, rid))
     conn.commit()
     conn.close()
     fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
@@ -1013,7 +1013,7 @@ def test_audit_events_paginated_newest_first_parsed_and_scoped(client, path):
     body = resp.get_json()
     data = body["data"]
     assert set(data[0]) == {"id", "occurred_at", "actor", "action", "entity_type", "entity_id",
-                            "report_id", "batch_id", "details"}
+                            "report_id", "project_id", "details"}
     assert [e["id"] for e in data] == sorted((e["id"] for e in data), reverse=True)
     assert {e["report_id"] for e in data} == {rid}
     assert [e["action"] for e in data] == ["override.set", "version.created", "report.created"]
@@ -1137,7 +1137,7 @@ def test_last_error_is_latest_failed_job_only_for_failed_reports(client, path):
 
 @pytest.fixture
 def counted(path):
-    b1 = db.create_batch(path, "B1")
+    b1 = db.create_project(path, "B1")
     r1 = make(path, 1, {"score_z1": 10, "risk_rate": "High"})
     r2 = make(path, 2, {"score_z1": 20, "risk_rate": "high"})
     r3 = make(path, 3, {"score_z1": 30, "risk_rate": "Low"})
@@ -1147,7 +1147,7 @@ def counted(path):
     set_status_raw(path, r3, "failed")
     db.archive_report(path, r6)
     conn = db.get_connection(path)
-    conn.execute("UPDATE reports SET batch_id = ? WHERE id IN (?, ?)", (b1, r1, r3))
+    conn.execute("UPDATE reports SET project_id = ? WHERE id IN (?, ?)", (b1, r1, r3))
     conn.commit()
     conn.close()
     return dict(b1=b1, r1=r1, r2=r2, r3=r3, r4=r4, r5=r5, r6=r6)
@@ -1200,12 +1200,12 @@ def test_counts_risk_filter_ignores_own_dimension_and_merges_case(client, path, 
 
 def test_counts_honour_other_filters_and_match_list_total(client, path, counted):
     for query in (
-        {"q": "ADDR 1"}, {"batch_id": counted["b1"]}, {"total_score_min": 15, "total_score_max": 35},
+        {"q": "ADDR 1"}, {"project_id": counted["b1"]}, {"total_score_min": 15, "total_score_max": 35},
         {"generated_from": "2026-10-05", "generated_to": "2026-10-05"}, {"status": "draft,archived"},
     ):
         listed = client.get("/api/v1/reports", query_string=query).get_json()["meta"]["total"]
         assert counts(client, **query)["total"] == listed, query
-    assert counts(client, batch_id=counted["b1"])["total"] == 2
+    assert counts(client, project_id=counted["b1"])["total"] == 2
     assert counts(client, generated_from="2027-01-01")["total"] == 0
 
 

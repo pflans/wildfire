@@ -14,7 +14,7 @@ function report(id: number, extra: Json = {}): Json {
     building_id: `B-${id}`,
     assessor: "J. Doe",
     assess_date: 1699920000000,
-    batch_id: 1,
+    project_id: 1,
     profile: "default",
     status: "ready",
     current_version: 2,
@@ -83,7 +83,7 @@ function defaults(rows: Json[] = [report(1)], counts: Json = COUNTS) {
   return (call: Call): unknown => {
     if (call.path === "/api/v1/reports") return page(rows, rows.length);
     if (call.path === "/api/v1/reports/counts") return counts;
-    if (call.path === "/api/v1/batches") {
+    if (call.path === "/api/v1/projects") {
       return { data: [{ id: 3, name: "Summit Park" }], meta: {} };
     }
     return {};
@@ -157,12 +157,12 @@ describe("reports list", () => {
 
   it("requests exactly the URL's parameters", async () => {
     const calls = mockApi(defaults());
-    renderApp("/reports?status=failed&batch=3&sort=-generated_at&page=2");
+    renderApp("/reports?status=failed&project=3&sort=-generated_at&page=2");
     await screen.findByRole("link", { name: "1 Aspen Rd" });
     const query = Object.fromEntries(listCalls(calls)[0]!.query);
     expect(query).toEqual({
       status: "failed",
-      batch_id: "3",
+      project_id: "3",
       sort: "-generated_at",
       page: "2",
       per_page: "50",
@@ -474,7 +474,10 @@ describe("row actions and states", () => {
     );
     renderApp("/reports");
     expect(await screen.findByText("No reports yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to batches" })).toHaveAttribute("href", "/batches");
+    expect(screen.getByRole("link", { name: "Go to projects" })).toHaveAttribute(
+      "href",
+      "/projects",
+    );
   });
 
   it("shows No reports match with a way to clear the filter", async () => {
@@ -527,14 +530,14 @@ describe("top bar", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?status=failed&q=elm"));
   });
 
-  it("picks a batch, keeping other params and resetting the page", async () => {
+  it("picks a project, keeping other params and resetting the page", async () => {
     mockApi(defaults());
     const { router } = renderApp("/reports?status=failed&page=2");
     const user = userEvent.setup();
     await screen.findByRole("link", { name: "1 Aspen Rd" });
     await screen.findByRole("option", { name: "Summit Park" });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Batch" }), "Summit Park");
-    expect(router.state.location.search).toBe("?status=failed&batch=3");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Project" }), "Summit Park");
+    expect(router.state.location.search).toBe("?status=failed&project=3");
   });
 });
 

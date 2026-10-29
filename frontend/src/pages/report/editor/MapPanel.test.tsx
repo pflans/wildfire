@@ -26,7 +26,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     id: 4,
     objectid: 410,
     address: "PARK CITY | 9828 N SummitView Dr",
-    batch_id: 2,
+    project_id: 2,
     profile: "eagle_cove",
     template: "home",
     status: "ready",
@@ -84,21 +84,21 @@ async function openPanel(report = makeReport(), answer?: (request: Sent) => Resp
 }
 
 describe("reference map panel", () => {
-  it("shows the effective settings, all using the batch default", async () => {
+  it("shows the effective settings, all using the project default", async () => {
     const { panel } = await openPanel();
 
     expect(panel.getByRole("checkbox", { name: "Show parcels" })).toBeChecked();
     expect(panel.getByRole("checkbox", { name: "Show building footprints" })).toBeChecked();
     expect(panel.getByRole("combobox", { name: "Zoom level" })).toHaveValue("18");
-    expect(panel.getByRole("option", { name: "18 (batch default)" })).toBeInTheDocument();
+    expect(panel.getByRole("option", { name: "18 (project default)" })).toBeInTheDocument();
     expect(panel.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "15",
       "16",
       "17",
-      "18 (batch default)",
+      "18 (project default)",
       "19",
     ]);
-    expect(panel.getAllByText("Uses the batch default")).toHaveLength(3);
+    expect(panel.getAllByText("Uses the project default")).toHaveLength(3);
     expect(panel.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -170,29 +170,29 @@ describe("reference map panel", () => {
       expect(panel.getByRole("combobox", { name: "Zoom level" })).toHaveValue("16"),
     );
     expect(sent()).toEqual([{ zoom: 16 }]);
-    expect(panel.getByRole("option", { name: "18 (batch default)" })).toBeInTheDocument();
+    expect(panel.getByRole("option", { name: "18 (project default)" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Zoom set to 16.");
   });
 
-  it("resets a setting to the batch default", async () => {
+  it("resets a setting to the project default", async () => {
     const { panel, sent } = await openPanel(
       makeReport({ map: makeMap({ zoom: 17, show_parcels: false }) }),
     );
 
-    await userEvent.click(panel.getByRole("button", { name: "Use batch default for zoom" }));
+    await userEvent.click(panel.getByRole("button", { name: "Use project default for zoom" }));
 
     await waitFor(() =>
       expect(panel.getByRole("combobox", { name: "Zoom level" })).toHaveValue("18"),
     );
     expect(sent()).toEqual([{ zoom: null }]);
-    expect(screen.getByRole("status")).toHaveTextContent("Zoom: using the batch default.");
-    expect(panel.getByRole("button", { name: "Use batch default for parcels" })).toBeEnabled();
-    expect(panel.getAllByText("Uses the batch default")).toHaveLength(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Zoom: using the project default.");
+    expect(panel.getByRole("button", { name: "Use project default for parcels" })).toBeEnabled();
+    expect(panel.getAllByText("Uses the project default")).toHaveLength(2);
   });
 
-  it("says default for a report without a batch", async () => {
+  it("says default for a report without a project", async () => {
     const { panel } = await openPanel(
-      makeReport({ batch_id: null, map: makeMap({ show_parcels: false }) }),
+      makeReport({ project_id: null, map: makeMap({ show_parcels: false }) }),
     );
 
     expect(panel.getByRole("option", { name: "18 (default)" })).toBeInTheDocument();
@@ -221,6 +221,6 @@ describe("reference map panel", () => {
 
     expect(panel.getByRole("checkbox", { name: "Show parcels" })).toBeDisabled();
     expect(panel.getByRole("combobox", { name: "Zoom level" })).toBeDisabled();
-    expect(panel.getByRole("button", { name: "Use batch default for zoom" })).toBeDisabled();
+    expect(panel.getByRole("button", { name: "Use project default for zoom" })).toBeDisabled();
   });
 });

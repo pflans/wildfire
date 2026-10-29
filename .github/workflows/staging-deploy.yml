@@ -36,18 +36,18 @@ jobs:
             -t "$IMAGE" .
 
       # Runs the new image on its own empty database before the live containers are touched:
-      # an Eagle Cove property can only be in one batch, so the live database can't host a
-      # fresh Eagle Cove batch. A failure stops the deploy with the old staging still up.
+      # an Eagle Cove property can only be in one project, so the live database can't host a
+      # fresh Eagle Cove project. A failure stops the deploy with the old staging still up.
       - name: End-to-end smoke test on a throwaway stack
         run: |
           docker network create "$SMOKE"
           docker volume create "$SMOKE"
-          # DEFAULT_BATCHES=0: the app would otherwise create an Eagle Mountain batch at startup
-          # that takes the Eagle Cove properties, leaving the smoke test's own batch empty.
+          # DEFAULT_PROJECTS=0: the app would otherwise create an Eagle Mountain project at startup
+          # that takes the Eagle Cove properties, leaving the smoke test's own project empty.
           common=(
             --network "$SMOKE"
             --env-file "$HOST_DIR/.env"
-            -e DEFAULT_BATCHES=0
+            -e DEFAULT_PROJECTS=0
             -e DATABASE=/var/lib/wildfire/wildfire.db
             -e STORAGE_DIR=/var/lib/wildfire/storage
             -v "$SMOKE:/var/lib/wildfire"

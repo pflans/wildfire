@@ -550,7 +550,7 @@ def test_get_report_exposes_legacy_columns_and_new_columns(db_path):
         "fire_station_name": "Station 34", "historical_fires_json": '[{"a": 1}]',
         "site_slope_building_deg": 24.3, "site_slope_parcel_deg": 18.1,
         "locations_of_concern_json": '[{"label": "Marker 1"}]',
-        "status": "ready", "batch_id": None, "profile": None, "version": 1,
+        "status": "ready", "project_id": None, "profile": None, "version": 1,
     }
     for key, value in expected.items():
         assert report[key] == value, key
@@ -644,7 +644,7 @@ def test_create_report_starts_as_draft(db_path):
     conn.close()
     assert row["status"] == "draft"
     assert row["objectid"] == 54023
-    assert row["batch_id"] is None
+    assert row["project_id"] is None
     assert row["profile"] is None
 
 
@@ -782,30 +782,30 @@ def test_set_override_unknown_report_raises_value_error(db_path):
         db.set_override(db_path, 9999, "f", 1)
 
 
-# --- batches / profiles ----------------------------------------------------
+# --- projects / profiles ----------------------------------------------------
 
 @pytest.mark.parametrize("profile", ["default", "eagle_cove"])
-def test_create_batch_accepts_known_profiles(db_path, profile):
-    batch_id = db.create_batch(db_path, f"batch-{profile}", profile=profile)
+def test_create_project_accepts_known_profiles(db_path, profile):
+    project_id = db.create_project(db_path, f"project-{profile}", profile=profile)
     conn = db.get_connection(db_path)
-    row = conn.execute("SELECT * FROM batches WHERE id = ?", (batch_id,)).fetchone()
+    row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
     conn.close()
     assert row["profile"] == profile
-    assert row["name"] == f"batch-{profile}"
+    assert row["name"] == f"project-{profile}"
 
 
-def test_create_batch_defaults_to_default_profile(db_path):
-    batch_id = db.create_batch(db_path, "b")
+def test_create_project_defaults_to_default_profile(db_path):
+    project_id = db.create_project(db_path, "b")
     conn = db.get_connection(db_path)
-    assert conn.execute("SELECT profile FROM batches WHERE id = ?", (batch_id,)).fetchone()[0] == "default"
+    assert conn.execute("SELECT profile FROM projects WHERE id = ?", (project_id,)).fetchone()[0] == "default"
     conn.close()
 
 
-def test_create_batch_rejects_unknown_profile(db_path):
+def test_create_project_rejects_unknown_profile(db_path):
     with pytest.raises(ValueError):
-        db.create_batch(db_path, "b", profile="nonsense")
+        db.create_project(db_path, "b", profile="nonsense")
     conn = db.get_connection(db_path)
-    assert conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 0
     conn.close()
 
 
@@ -814,25 +814,25 @@ def test_create_report_rejects_unknown_profile(db_path):
         db.create_report(db_path, 1, profile="nonsense")
 
 
-def test_duplicate_batch_name_raises_integrity_error(db_path):
-    db.create_batch(db_path, "same")
+def test_duplicate_project_name_raises_integrity_error(db_path):
+    db.create_project(db_path, "same")
     with pytest.raises(sqlite3.IntegrityError):
-        db.create_batch(db_path, "same", profile="eagle_cove")
+        db.create_project(db_path, "same", profile="eagle_cove")
 
 
-def test_create_batch_emits_audit_event_scoped_to_batch(db_path):
-    batch_id = db.create_batch(db_path, "b1", actor="erin")
-    events = db.list_audit_events(db_path, batch_id=batch_id)
+def test_create_project_emits_audit_event_scoped_to_project(db_path):
+    project_id = db.create_project(db_path, "b1", actor="erin")
+    events = db.list_audit_events(db_path, project_id=project_id)
     assert len(events) == 1
     assert events[0]["actor"] == "erin"
-    assert events[0]["batch_id"] == batch_id
+    assert events[0]["project_id"] == project_id
 
 
-def test_effective_profile_prefers_report_then_batch_then_default(db_path):
-    batch_id = db.create_batch(db_path, "b", profile="eagle_cove")
+def test_effective_profile_prefers_report_then_project_then_default(db_path):
+    project_id = db.create_project(db_path, "b", profile="eagle_cove")
 
-    own = db.create_report(db_path, 1, batch_id=batch_id, profile="default")
-    inherited = db.create_report(db_path, 2, batch_id=batch_id)
+    own = db.create_report(db_path, 1, project_id=project_id, profile="default")
+    inherited = db.create_report(db_path, 2, project_id=project_id)
     own_eagle = db.create_report(db_path, 3, profile="eagle_cove")
     neither = db.create_report(db_path, 4)
 
@@ -861,8 +861,8 @@ def test_audit_events_cannot_be_updated_or_deleted(db_path):
 
 
 def test_list_audit_events_ordered_by_id_and_filtered(db_path):
-    batch_id = db.create_batch(db_path, "b")
-    r1 = db.create_report(db_path, 1, batch_id=batch_id)
+    project_id = db.create_project(db_path, "b")
+    r1 = db.create_report(db_path, 1, project_id=project_id)
     r2 = db.create_report(db_path, 2)
     db.set_report_status(db_path, r1, "queued")
     db.set_report_status(db_path, r2, "queued")
@@ -871,10 +871,10 @@ def test_list_audit_events_ordered_by_id_and_filtered(db_path):
     ids = [e["id"] for e in all_events]
     assert ids == sorted(ids)
     assert {e["report_id"] for e in db.list_audit_events(db_path, report_id=r1)} == {r1}
-    batch_events = db.list_audit_events(db_path, batch_id=batch_id)
-    assert {e["batch_id"] for e in batch_events} == {batch_id}
-    assert r1 in {e["report_id"] for e in batch_events}
-    assert r2 not in {e["report_id"] for e in batch_events}
+    project_events = db.list_audit_events(db_path, project_id=project_id)
+    assert {e["project_id"] for e in project_events} == {project_id}
+    assert r1 in {e["report_id"] for e in project_events}
+    assert r2 not in {e["report_id"] for e in project_events}
 
 
 # --- reports API helpers (issue #8) ----------------------------------------

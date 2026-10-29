@@ -2,7 +2,7 @@
 
     python scripts/seed_demo_reports.py --db /tmp/demo.db --count 300
 
-No network access and no API keys. Creates 3 batches, one feature and report per property
+No network access and no API keys. Creates 3 projects, one feature and report per property
 (versions 1 to 3 spread over the 30 days before 2026-10-10, drafts with none), a status mix of
 about 80% ready, 6% failed, 2% queued or generating, 8% draft and 4% archived, failed jobs with
 realistic errors, and overrides on a few reports. Refuses to touch an existing database
@@ -21,7 +21,7 @@ sys.path.insert(0, ROOT)
 import db  # noqa: E402  (needs ROOT on sys.path)
 
 ANCHOR = datetime(2026, 10, 10, 18, 0, tzinfo=timezone.utc)
-BATCHES = ("Eagle Cove 2026", "Summit Park", "Pinebrook")
+PROJECTS = ("Eagle Cove 2026", "Summit Park", "Pinebrook")
 STREETS = (
     "Aspen Ridge Rd", "Pine Cone Ln", "Silver Creek Dr", "Ponderosa Way", "Elk Meadow Ct",
     "Juniper Trail", "Lodgepole Ave", "Cinder Cone Rd", "Spruce Hollow Dr", "Granite Pass",
@@ -56,7 +56,7 @@ def iso(moment):
 def seed(db_path, count, seed_value):
     rng = random.Random(seed_value)
     db.init_db(db_path)
-    batch_ids = [db.create_batch(db_path, name) for name in BATCHES]
+    project_ids = [db.create_project(db_path, name) for name in PROJECTS]
     plan = status_plan(count, rng)
     failed_jobs, overridable = [], []
 
@@ -80,7 +80,7 @@ def seed(db_path, count, seed_value):
                                                 "y": 39.6 + rng.random() / 4}}],
             iso(ANCHOR - timedelta(days=31)),
         )
-        report_id = db.create_report(db_path, n, batch_id=batch_ids[n % len(batch_ids)])
+        report_id = db.create_report(db_path, n, project_id=project_ids[n % len(project_ids)])
 
         if status != "draft":
             versions = rng.randint(1, 3)

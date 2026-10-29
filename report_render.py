@@ -19,7 +19,7 @@ import report_fields
 from locations_of_concern import location_id, with_default_recommendations
 
 TEMPLATE_NAME = "index.html"
-# Template file per batch template (db.TEMPLATES); vacant_land.html extends index.html.
+# Template file per project template (db.TEMPLATES); vacant_land.html extends index.html.
 TEMPLATE_FILES = {"home": TEMPLATE_NAME, "vacant_land": "vacant_land.html"}
 _ROOT = os.path.dirname(os.path.abspath(__file__))
 _TEMPLATES_DIR = os.path.join(_ROOT, "templates")
@@ -131,7 +131,7 @@ def build_context(attrs, report, profile="default", lat=None, pdf_link=None, pre
     report: a version_report_view dict, or None.
     pdf_link: href of a PDF shipped next to index.html; None leaves out the Download PDF
     button.
-    prepared_for: the batch's Prepared for (vacant land cover), or None.
+    prepared_for: the project's Prepared for (vacant land cover), or None.
     ai_summary: {strengths, improvements, conclusion} of the AI summary (home template), or
     None to leave its paragraphs out.
     """

@@ -4,7 +4,7 @@
 
 A thin wrapper over the app's generation path: generation.locate_eagle_cove finds the parcel
 and footprint, report_builder.compute_report the data and images, and report_render renders
-the page with the eagle_cove profile. In the app, an eagle_cove batch does the same per report.
+the page with the eagle_cove profile. In the app, an eagle_cove project does the same per report.
 """
 import argparse
 import json

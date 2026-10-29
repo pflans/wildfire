@@ -46,7 +46,7 @@ group("describe", () => {
       "Generation attempt 1 failed, will retry: timeout",
       "jobs",
     ],
-    ["batch.something_new", null, "batch.something_new", "report"],
+    ["project.something_new", null, "project.something_new", "report"],
   ])("%s %j", (action, details, what, category) => {
     const line = describe(event(action, details));
     expect(line.what).toBe(what);

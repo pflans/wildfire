@@ -10,7 +10,7 @@ Two containers from the same image (`wildfire-staging:latest`):
 | Container | Command | Purpose |
 |---|---|---|
 | `wildfire-staging` | `gunicorn ... app:app` (the image's default) | Web app and API, published on host port 5051 |
-| `wildfire-staging-worker` | `python -m worker` | Runs queued jobs: batch sync, report generation, summary sheets |
+| `wildfire-staging-worker` | `python -m worker` | Runs queued jobs: project sync, report generation, summary sheets |
 
 Both use `--restart unless-stopped`, read the same env file, and share the same mounted
 `state/` directory. SQLite handles the concurrent access; both run on the same host.
@@ -56,13 +56,13 @@ The Summit County parcel file is not in git. The image build downloads it from S
 
 Before it touches the live containers, the deploy starts a web and a worker container
 from the new image with an empty database in a throwaway Docker volume and network.
-`scripts/smoke_test.py` then creates the Eagle Cove batch, waits for its sync, generates
-the batch's first report and downloads its PDF. If any step fails, the deploy stops, the
+`scripts/smoke_test.py` then creates the Eagle Cove project, waits for its sync, generates
+the project's first report and downloads its PDF. If any step fails, the deploy stops, the
 workflow prints the job error and both containers' logs, and the old staging keeps running.
 The throwaway stack is removed either way.
 
 The smoke test cannot use the live database: an Eagle Cove property can only be in one
-batch, so a new Eagle Cove batch there would have no reports. It calls the real ArcGIS,
+project, so a new Eagle Cove project there would have no reports. It calls the real ArcGIS,
 imagery and elevation services, so an outage of one of them also stops the deploy. Rerun
 the workflow once the service is back. To run it by hand against any deployment with a
 fresh database: `python scripts/smoke_test.py http://<host>:<port>`.

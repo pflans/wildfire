@@ -7,7 +7,7 @@ load_dotenv()
 ARCGIS_SHARING_URL = "https://www.arcgis.com/sharing/rest"
 ARCGIS_TOKEN_URL = f"{ARCGIS_SHARING_URL}/oauth2/token"
 
-# Only the legacy single-layer resync (resync=true on a default-source report) reads this. Batches
+# Only the legacy single-layer resync (resync=true on a default-source report) reads this. Projects
 # sync from their own source layers, so it can stay unset.
 ARCGIS_FEATURE_LAYER_URL = os.environ.get("ARCGIS_FEATURE_LAYER_URL")
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
@@ -73,13 +73,13 @@ DEER_CREST_LAYER_URL = os.environ.get(
     "DEER_CREST_LAYER_URL",
     "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/DC_HomeAssesments2/FeatureServer/43",
 )
-# Batches the app creates at startup when no batch has their name: (name, source layer), the
-# source being a layer URL or db.EAGLE_COVE_SOURCE. Each queues a sync_batch_source job.
-# DEFAULT_BATCHES=0 turns this off.
-DEFAULT_BATCHES = [
+# Projects the app creates at startup when no project has their name: (name, source layer), the
+# source being a layer URL or db.EAGLE_COVE_SOURCE. Each queues a sync_project_source job.
+# DEFAULT_PROJECTS=0 turns this off.
+DEFAULT_PROJECTS = [
     ("Eagle Mountain", "eagle_cove_ha"),
     ("Deer Crest", DEER_CREST_LAYER_URL),
-] if os.environ.get("DEFAULT_BATCHES", "1") != "0" else []
+] if os.environ.get("DEFAULT_PROJECTS", "1") != "0" else []
 EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH = os.environ.get(
     "EAGLE_COVE_FOOTPRINTS_GEOJSON_PATH", "data/building_footprints_eagle_cove.geojson"
 )
@@ -101,7 +101,7 @@ EAGLE_COVE_RELATED_LAYERS = [
     )),
 ]
 # Field Maps layers for the "locations of concern" on the reference map: treatment polygons
-# and hazard markers (with photo attachments), in the WildwoodRisk org like the batch source
+# and hazard markers (with photo attachments), in the WildwoodRisk org like the project source
 # layers (arcgis_client.wildwood_token).
 CONCERN_POLYGONS_LAYER_URL = os.environ.get(
     "CONCERN_POLYGONS_LAYER_URL",

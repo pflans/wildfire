@@ -1,11 +1,11 @@
-"""GET /api/v1/arcgis/layers (#109): the org's feature layers, marked compatible when a batch
+"""GET /api/v1/arcgis/layers (#109): the org's feature layers, marked compatible when a project
 can import them. ArcGIS is faked."""
 from unittest.mock import MagicMock
 
 import pytest
 
 import api.arcgis
-from batches_support import api_app, client, err, storage_dir, wildwood  # noqa: F401  (fixtures)
+from projects_support import api_app, client, err, storage_dir, wildwood  # noqa: F401  (fixtures)
 
 ORG = "https://services3.arcgis.com/org/arcgis/rest/services"
 

@@ -413,10 +413,10 @@ export function ReportDetailPage() {
               </dd>
               <dt>Source synced</dt>
               <dd>{formatDateTime(report.source_synced_at)}</dd>
-              <dt>Batch</dt>
+              <dt>Project</dt>
               <dd>
-                {report.batch_id != null ? (
-                  <Link to={`/batches/${report.batch_id}`}>Batch {report.batch_id}</Link>
+                {report.project_id != null ? (
+                  <Link to={`/projects/${report.project_id}`}>Project {report.project_id}</Link>
                 ) : (
                   "—"
                 )}
@@ -458,9 +458,7 @@ export function ReportDetailPage() {
                   </p>
                 </div>
               ) : (
-                <p className="field-help">
-                  Re-sync is not available for this report.
-                </p>
+                <p className="field-help">Re-sync is not available for this report.</p>
               )}
               {report.override_count > 0 && (
                 <p>

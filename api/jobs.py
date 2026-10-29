@@ -1,4 +1,4 @@
-"""Background jobs: status and result of a regeneration, batch sync, summary or AI job."""
+"""Background jobs: status and result of a regeneration, project sync, summary or AI job."""
 import json
 
 import marshmallow as ma
@@ -52,8 +52,8 @@ class JobResultSchema(ma.Schema):
     """Fields by job type; absent keys are omitted.
 
     regenerate_report: version, storage_path, notes, overrides.
-    sync_batch_source: created, updated, conflicts, missing, skipped, duplicate_building_ids.
-    batch_summary: storage_path, file, url, rows, pending, thumbnails_missing.
+    sync_project_source: created, updated, conflicts, missing, skipped, duplicate_building_ids.
+    project_summary: storage_path, file, url, rows, pending, thumbnails_missing.
     ai_edit, ai_summary: result_id, skipped.
     ai_summary_batch: run_report.
     """
@@ -63,28 +63,28 @@ class JobResultSchema(ma.Schema):
         "description": "Lookups that failed softly (the job still succeeded)"})
     overrides = ma.fields.List(ma.fields.String(), metadata={
         "description": "Fields whose saved overrides apply on top of the new data"})
-    file = ma.fields.String(metadata={"description": "Output file name (batch_summary)"})
-    url = ma.fields.String(metadata={"description": "Download URL of the output (batch_summary)"})
-    rows = ma.fields.Integer(metadata={"description": "Summary rows (batch_summary)"})
+    file = ma.fields.String(metadata={"description": "Output file name (project_summary)"})
+    url = ma.fields.String(metadata={"description": "Download URL of the output (project_summary)"})
+    rows = ma.fields.Integer(metadata={"description": "Summary rows (project_summary)"})
     pending = ma.fields.Integer(metadata={
-        "description": "Summary rows whose report has no version yet (batch_summary)"})
+        "description": "Summary rows whose report has no version yet (project_summary)"})
     thumbnails_missing = ma.fields.Integer(metadata={
-        "description": "Summary rows without a thumbnail (batch_summary)"})
-    created = ma.fields.Integer(metadata={"description": "Reports created (sync_batch_source)"})
-    updated = ma.fields.Integer(metadata={"description": "Existing reports whose feature was updated (sync_batch_source)"})
+        "description": "Summary rows without a thumbnail (project_summary)"})
+    created = ma.fields.Integer(metadata={"description": "Reports created (sync_project_source)"})
+    updated = ma.fields.Integer(metadata={"description": "Existing reports whose feature was updated (sync_project_source)"})
     conflicts = ma.fields.List(ma.fields.Integer(), metadata={
-        "description": "Reports in another batch, left untouched (sync_batch_source)"})
+        "description": "Reports in another project, left untouched (sync_project_source)"})
     missing = ma.fields.List(ma.fields.Integer(), metadata={
-        "description": "Objectids of batch reports no longer in the layer (sync_batch_source)"})
+        "description": "Objectids of project reports no longer in the layer (sync_project_source)"})
     skipped = ma.fields.List(ma.fields.Dict(), metadata={
-        "description": "Features not imported, with reason and building_id (sync_batch_source)"})
+        "description": "Features not imported, with reason and building_id (sync_project_source)"})
     result_id = ma.fields.Integer(metadata={"description": "The AI result the job saved or kept (ai_edit, ai_summary)"})
     skipped = ma.fields.Boolean(metadata={
         "description": "The latest result was made from the same input, so the AI was not called (ai_edit, ai_summary)"})
     run_report = ma.fields.Nested(RunReportSchema, metadata={
         "description": "End-of-run report (ai_summary_batch)"})
     duplicate_building_ids = ma.fields.List(ma.fields.String(), metadata={
-        "description": "BuildingIDs that occur on more than one feature (sync_batch_source)"})
+        "description": "BuildingIDs that occur on more than one feature (sync_project_source)"})
 
 
 class JobSchema(ma.Schema):
@@ -93,7 +93,7 @@ class JobSchema(ma.Schema):
     status = ma.fields.String(required=True, metadata={
         "description": "queued, running, succeeded, failed or cancelled"})
     report_id = ma.fields.Integer(allow_none=True)
-    batch_id = ma.fields.Integer(allow_none=True)
+    project_id = ma.fields.Integer(allow_none=True)
     payload = ma.fields.Dict(required=True)
     attempts = ma.fields.Integer(required=True)
     max_attempts = ma.fields.Integer(required=True)
@@ -116,13 +116,13 @@ class EnqueuedSchema(ma.Schema):
 class SkippedSchema(ma.Schema):
     report_id = ma.fields.Integer(required=True)
     reason = ma.fields.String(required=True, metadata={"description": (
-        "not_found, archived, active_job, resync_unsupported or batch_sync_active")})
+        "not_found, archived, active_job, resync_unsupported or project_sync_active")})
     job_id = ma.fields.Integer(allow_none=True, metadata={
         "description": "The active job (reason active_job)"})
 
 
 class BulkEnqueueSchema(ma.Schema):
-    batch_id = ma.fields.Integer(metadata={"description": "Absent for a cross-batch selection"})
+    project_id = ma.fields.Integer(metadata={"description": "Absent for a cross-project selection"})
     enqueued = ma.fields.List(ma.fields.Nested(EnqueuedSchema), required=True)
     skipped = ma.fields.List(ma.fields.Nested(SkippedSchema), required=True)
 
@@ -135,7 +135,7 @@ def job_body(row):
         result = progress.pop("result", None)
     body = {
         k: row[k] for k in (
-            "id", "type", "status", "report_id", "batch_id", "attempts", "max_attempts",
+            "id", "type", "status", "report_id", "project_id", "attempts", "max_attempts",
             "error", "run_after", "heartbeat_at", "created_at", "started_at", "finished_at",
         )
     }

@@ -1,5 +1,5 @@
-/** Ready, failed, generating and queued as shares of a batch's reports; drafts are the rest. */
-export function BatchBar({
+/** Ready, failed, generating and queued as shares of a project's reports; drafts are the rest. */
+export function ProjectBar({
   counts,
   total,
   large = false,

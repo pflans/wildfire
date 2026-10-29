@@ -19,25 +19,25 @@ describe("listParams", () => {
   });
 
   it("round-trips a full query to the API parameters", () => {
-    const state = parse("status=failed&batch=3&sort=-generated_at&page=2");
+    const state = parse("status=failed&project=3&sort=-generated_at&page=2");
     expect(toListQuery(state)).toEqual({
       status: "failed",
-      batch_id: 3,
+      project_id: 3,
       sort: "-generated_at",
       page: 2,
       per_page: 50,
     });
     // sort=-generated_at is the default and is dropped from the URL
-    expect(toSearchParams(state).toString()).toBe("status=failed&batch=3&page=2");
+    expect(toSearchParams(state).toString()).toBe("status=failed&project=3&page=2");
   });
 
   it("drops unknown statuses, sorts and bad numbers", () => {
-    const state = parse("status=bogus,ready&sort=nope&page=0&per_page=7&batch=-2&score_min=abc");
+    const state = parse("status=bogus,ready&sort=nope&page=0&per_page=7&project=-2&score_min=abc");
     expect(state.statuses).toEqual(["ready"]);
     expect(state.sort).toBe("-generated_at");
     expect(state.page).toBe(1);
     expect(state.perPage).toBe(50);
-    expect(state.batch).toBeNull();
+    expect(state.project).toBeNull();
     expect(state.scoreMin).toBeNull();
   });
 

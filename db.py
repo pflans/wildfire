@@ -29,14 +29,14 @@ ITEM_SCORE_FIELDS = {
 INVERTED_ITEM_FIELDS = ("st_roof_intact",)
 
 PROFILES = ("default", "eagle_cove")
-# Report templates a batch can render with; reports without a batch use "home".
+# Report templates a project can render with; reports without a project use "home".
 TEMPLATES = ("home", "vacant_land")
 STATUSES = ("draft", "queued", "generating", "ready", "failed", "archived")
-JOB_TYPES = ("regenerate_report", "sync_batch_source", "batch_summary", "ai_edit", "ai_summary",
+JOB_TYPES = ("regenerate_report", "sync_project_source", "project_summary", "ai_edit", "ai_summary",
              "ai_summary_batch")
 # AI job type -> the AI function it runs.
 AI_JOB_FUNCTIONS = {"ai_edit": "edit-findings", "ai_summary": "summary"}
-BATCH_JOB_TYPES = ("sync_batch_source", "batch_summary")
+PROJECT_JOB_TYPES = ("sync_project_source", "project_summary")
 
 # Q1(b), #108: features of a source layer (an ArcGIS layer with the Eagle Cove HA schema, see
 # source_layers) are stored under -(layer key * LAYER_OID_SPAN + layer OBJECTID), so they never
@@ -107,15 +107,15 @@ class ActiveJobError(ConflictError):
 
 
 class SelectionError(ValueError):
-    """A batch/bulk selection is invalid (HTTP 422); `.details` is the error details dict."""
+    """A project/bulk selection is invalid (HTTP 422); `.details` is the error details dict."""
 
     def __init__(self, message, details=None):
         super().__init__(message)
         self.details = details or {}
 
 
-class BatchConflictError(ConflictError):
-    """Selected reports cannot join the batch; `.report_ids` lists the offending reports."""
+class ProjectConflictError(ConflictError):
+    """Selected reports cannot join the project; `.report_ids` lists the offending reports."""
 
     def __init__(self, message, report_ids=()):
         super().__init__(message)
@@ -178,13 +178,13 @@ def _write_txn(db_path):
         conn.close()
 
 
-def _audit(conn, action, entity_type, entity_id=None, report_id=None, batch_id=None,
+def _audit(conn, action, entity_type, entity_id=None, report_id=None, project_id=None,
            details=None, actor=None):
     conn.execute(
         "INSERT INTO audit_events (occurred_at, actor, action, entity_type, entity_id, "
-        "report_id, batch_id, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "report_id, project_id, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            _now(), actor, action, entity_type, entity_id, report_id, batch_id,
+            _now(), actor, action, entity_type, entity_id, report_id, project_id,
             json.dumps(details) if details is not None else None,
         ),
     )
@@ -306,26 +306,26 @@ def _check_template(template):
         raise ValueError(f"unknown template {template!r}; expected one of {TEMPLATES}")
 
 
-def _insert_batch(conn, name, profile, layer_key, actor, template="home", prepared_for=None):
+def _insert_project(conn, name, profile, layer_key, actor, template="home", prepared_for=None):
     cur = conn.execute(
-        "INSERT INTO batches (name, profile, source_layer_key, template, prepared_for, "
+        "INSERT INTO projects (name, profile, source_layer_key, template, prepared_for, "
         "created_at) VALUES (?, ?, ?, ?, ?, ?)",
         (name, profile, layer_key, template, prepared_for, _now()),
     )
-    batch_id = cur.lastrowid
-    _audit(conn, "batch.created", "batch", batch_id, batch_id=batch_id,
+    project_id = cur.lastrowid
+    _audit(conn, "project.created", "project", project_id, project_id=project_id,
            details={"name": name, "profile": profile, "template": template,
                     "prepared_for": prepared_for}, actor=actor)
-    return batch_id
+    return project_id
 
 
-def create_batch(db_path, name, profile="default", actor=None, template="home"):
-    """Create an empty batch. An eagle_cove batch imports from the Eagle Cove HA layer."""
+def create_project(db_path, name, profile="default", actor=None, template="home"):
+    """Create an empty project. An eagle_cove project imports from the Eagle Cove HA layer."""
     _check_profile(profile)
     _check_template(template)
     layer_key = EAGLE_COVE_LAYER_KEY if profile == "eagle_cove" else None
     with _write_txn(db_path) as conn:
-        return _insert_batch(conn, name, profile, layer_key, actor, template)
+        return _insert_project(conn, name, profile, layer_key, actor, template)
 
 
 def _source_layer_key(conn, url):
@@ -339,37 +339,37 @@ def _source_layer_key(conn, url):
     ).lastrowid
 
 
-def get_batch_source_layer(db_path, batch_id):
-    """(key, url) of the layer the batch imports from, or None. Raises NotFoundError."""
+def get_project_source_layer(db_path, project_id):
+    """(key, url) of the layer the project imports from, or None. Raises NotFoundError."""
     conn = get_connection(db_path)
     try:
-        batch = _require_batch(conn, batch_id)
+        project = _require_project(conn, project_id)
         row = conn.execute(
-            "SELECT key, url FROM source_layers WHERE key = ?", (batch["source_layer_key"],)
+            "SELECT key, url FROM source_layers WHERE key = ?", (project["source_layer_key"],)
         ).fetchone()
     finally:
         conn.close()
     return None if row is None else (row["key"], row["url"])
 
 
-def _create_report(conn, objectid, batch_id=None, profile=None, actor=None):
+def _create_report(conn, objectid, project_id=None, profile=None, actor=None):
     now = _now()
     cur = conn.execute(
-        "INSERT INTO reports (objectid, batch_id, profile, status, created_at, updated_at) "
+        "INSERT INTO reports (objectid, project_id, profile, status, created_at, updated_at) "
         "VALUES (?, ?, ?, 'draft', ?, ?)",
-        (objectid, batch_id, profile, now, now),
+        (objectid, project_id, profile, now, now),
     )
     report_id = cur.lastrowid
     _audit(conn, "report.created", "report", report_id, report_id=report_id,
-           batch_id=batch_id, details={"objectid": objectid}, actor=actor)
+           project_id=project_id, details={"objectid": objectid}, actor=actor)
     return report_id
 
 
-def create_report(db_path, objectid, batch_id=None, profile=None, actor=None):
+def create_report(db_path, objectid, project_id=None, profile=None, actor=None):
     if profile is not None:
         _check_profile(profile)
     with _write_txn(db_path) as conn:
-        return _create_report(conn, objectid, batch_id, profile, actor)
+        return _create_report(conn, objectid, project_id, profile, actor)
 
 
 def set_report_status(db_path, report_id, status, actor=None):
@@ -377,7 +377,7 @@ def set_report_status(db_path, report_id, status, actor=None):
         raise ValueError(f"invalid status {status!r}; expected one of {STATUSES}")
     with _write_txn(db_path) as conn:
         row = conn.execute(
-            "SELECT status, batch_id FROM reports WHERE id = ?", (report_id,)
+            "SELECT status, project_id FROM reports WHERE id = ?", (report_id,)
         ).fetchone()
         if row is None:
             raise NotFoundError(f"no report with id {report_id}")
@@ -386,7 +386,7 @@ def set_report_status(db_path, report_id, status, actor=None):
             (status, _now(), report_id),
         )
         _audit(conn, "report.status_changed", "report", report_id, report_id=report_id,
-               batch_id=row["batch_id"], details={"from": row["status"], "to": status},
+               project_id=row["project_id"], details={"from": row["status"], "to": status},
                actor=actor)
 
 
@@ -408,13 +408,13 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     if missing or extra:
         raise ValueError(f"bad version data: missing {sorted(missing)}, unexpected {sorted(extra)}")
     report = conn.execute(
-        "SELECT id, batch_id FROM reports WHERE objectid = ?", (objectid,)
+        "SELECT id, project_id FROM reports WHERE objectid = ?", (objectid,)
     ).fetchone()
     if report is None:
         report_id = _create_report(conn, objectid, actor=actor)
-        batch_id = None
+        project_id = None
     else:
-        report_id, batch_id = report["id"], report["batch_id"]
+        report_id, project_id = report["id"], report["project_id"]
     version = conn.execute(
         "SELECT COALESCE(MAX(version), 0) + 1 FROM report_versions WHERE report_id = ?",
         (report_id,),
@@ -449,7 +449,7 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
         (now, report_id),
     )
     _audit(conn, "version.created", "report", report_id, report_id=report_id,
-           batch_id=batch_id, details={"version": version, **(extra_details or {})},
+           project_id=project_id, details={"version": version, **(extra_details or {})},
            actor=actor)
     return report_id, version
 
@@ -498,7 +498,7 @@ _REPORT_SELECT = (
     "SELECT r.objectid AS objectid, "
     + ", ".join(f"v.{c} AS {c}" for c in _DATA_COLS)
     + ", r.id AS report_id, v.version AS version, r.status AS status, "
-    "r.batch_id AS batch_id, r.profile AS profile "
+    "r.project_id AS project_id, r.profile AS profile "
     "FROM reports r JOIN report_versions v ON v.report_id = r.id "
 )
 
@@ -538,7 +538,7 @@ def get_version(db_path, report_id, version):
 
 
 def _set_override(conn, report, field, value, actor=None):
-    """Upsert one override inside an open transaction. `report` has id and batch_id."""
+    """Upsert one override inside an open transaction. `report` has id and project_id."""
     report_id = report["id"]
     before = conn.execute(
         "SELECT value_json FROM report_overrides WHERE report_id = ? AND field = ?",
@@ -557,7 +557,7 @@ def _set_override(conn, report, field, value, actor=None):
         (report_id, field, json.dumps(value), actor, now, now),
     )
     _audit(conn, "override.set", "report_override", report_id, report_id=report_id,
-           batch_id=report["batch_id"],
+           project_id=report["project_id"],
            details={
                "field": field,
                "before": json.loads(before["value_json"]) if before else None,
@@ -579,7 +579,7 @@ def _clear_override(conn, report, field, actor=None):
         (report_id, field),
     )
     _audit(conn, "override.cleared", "report_override", report_id, report_id=report_id,
-           batch_id=report["batch_id"],
+           project_id=report["project_id"],
            details={"field": field, "before": json.loads(row["value_json"])},
            actor=actor)
     return True
@@ -587,7 +587,7 @@ def _clear_override(conn, report, field, actor=None):
 
 def _get_report_row(conn, report_id):
     report = conn.execute(
-        "SELECT id, batch_id, status FROM reports WHERE id = ?", (report_id,)
+        "SELECT id, project_id, status FROM reports WHERE id = ?", (report_id,)
     ).fetchone()
     if report is None:
         raise NotFoundError(f"no report with id {report_id}")
@@ -603,7 +603,7 @@ def clear_override(db_path, report_id, field, actor=None):
     with _write_txn(db_path) as conn:
         # Same as before: a missing report simply has nothing to clear.
         report = conn.execute(
-            "SELECT id, batch_id FROM reports WHERE id = ?", (report_id,)
+            "SELECT id, project_id FROM reports WHERE id = ?", (report_id,)
         ).fetchone()
         if report is None:
             return False
@@ -656,7 +656,7 @@ def archive_report(db_path, report_id, actor=None):
             (_now(), report_id),
         )
         _audit(conn, "report.archived", "report", report_id, report_id=report_id,
-               batch_id=report["batch_id"], details={"from": old, "to": "archived"},
+               project_id=report["project_id"], details={"from": old, "to": "archived"},
                actor=actor)
         return True
 
@@ -676,7 +676,7 @@ def restore_report(db_path, report_id, actor=None):
             (new, _now(), report_id),
         )
         _audit(conn, "report.restored", "report", report_id, report_id=report_id,
-               batch_id=report["batch_id"], details={"from": "archived", "to": new},
+               project_id=report["project_id"], details={"from": "archived", "to": new},
                actor=actor)
         return new
 
@@ -686,7 +686,7 @@ def record_export(db_path, report_id, version, fmt, actor=None):
     with _write_txn(db_path) as conn:
         report = _get_report_row(conn, report_id)
         _audit(conn, "report.exported", "report", report_id, report_id=report_id,
-               batch_id=report["batch_id"], details={"version": version, "format": fmt},
+               project_id=report["project_id"], details={"version": version, "format": fmt},
                actor=actor)
 
 
@@ -704,7 +704,7 @@ def get_cover(db_path, report_id):
 
 def _cover_report(conn, report_id):
     report = conn.execute(
-        "SELECT id, batch_id, status, cover_source, cover_upload_path FROM reports WHERE id = ?",
+        "SELECT id, project_id, status, cover_source, cover_upload_path FROM reports WHERE id = ?",
         (report_id,),
     ).fetchone()
     if report is None:
@@ -727,7 +727,7 @@ def set_cover_upload(db_path, report_id, upload_path, details, actor=None):
             "WHERE id = ?", (upload_path, _now(), report_id),
         )
         _audit(conn, "cover.uploaded", "report", report_id, report_id=report_id,
-               batch_id=report["batch_id"],
+               project_id=report["project_id"],
                details={**details, "before": report["cover_source"], "after": "upload"},
                actor=actor)
         return report["cover_upload_path"]
@@ -749,7 +749,7 @@ def set_cover_source(db_path, report_id, source, actor=None):
             (source, _now(), report_id),
         )
         _audit(conn, "cover.selected", "report", report_id, report_id=report_id,
-               batch_id=report["batch_id"],
+               project_id=report["project_id"],
                details={"before": report["cover_source"], "after": source}, actor=actor)
         return True
 
@@ -795,7 +795,7 @@ def set_map_settings(db_path, report_id, changes, actor=None):
     """
     with _write_txn(db_path) as conn:
         report = conn.execute(
-            f"SELECT id, batch_id, status, {_MAP_COLS_SQL} FROM reports WHERE id = ?",
+            f"SELECT id, project_id, status, {_MAP_COLS_SQL} FROM reports WHERE id = ?",
             (report_id,),
         ).fetchone()
         if report is None:
@@ -812,7 +812,7 @@ def set_map_settings(db_path, report_id, changes, actor=None):
             (*changed.values(), _now(), report_id),
         )
         _audit(conn, "map.updated", "report", report_id, report_id=report_id,
-               batch_id=report["batch_id"],
+               project_id=report["project_id"],
                details={"before": {n: before[n] for n in changed}, "after": changed},
                actor=actor)
         return True
@@ -834,7 +834,7 @@ def get_effective_profile(db_path, report_id):
     try:
         row = conn.execute(
             "SELECT r.profile AS rp, b.profile AS bp FROM reports r "
-            "LEFT JOIN batches b ON b.id = r.batch_id WHERE r.id = ?",
+            "LEFT JOIN projects b ON b.id = r.project_id WHERE r.id = ?",
             (report_id,),
         ).fetchone()
     finally:
@@ -844,15 +844,15 @@ def get_effective_profile(db_path, report_id):
     return row["rp"] or row["bp"] or "default"
 
 
-def list_audit_events(db_path, report_id=None, batch_id=None):
+def list_audit_events(db_path, report_id=None, project_id=None):
     query = "SELECT * FROM audit_events"
     clauses, params = [], []
     if report_id is not None:
         clauses.append("report_id = ?")
         params.append(report_id)
-    if batch_id is not None:
-        clauses.append("batch_id = ?")
-        params.append(batch_id)
+    if project_id is not None:
+        clauses.append("project_id = ?")
+        params.append(project_id)
     if clauses:
         query += " WHERE " + " AND ".join(clauses)
     query += " ORDER BY id"
@@ -961,7 +961,7 @@ WITH latest AS (
     WHERE v.version = (SELECT MAX(version) FROM report_versions WHERE report_id = v.report_id)
 ),
 base AS (
-    SELECT r.id AS id, r.objectid AS objectid, r.batch_id AS batch_id,
+    SELECT r.id AS id, r.objectid AS objectid, r.project_id AS project_id,
            COALESCE(r.profile, b.profile, 'default') AS profile,
            COALESCE(b.template, 'home') AS template, b.prepared_for AS prepared_for,
            r.status AS status, r.created_at AS created_at, r.updated_at AS updated_at,
@@ -972,7 +972,7 @@ base AS (
     FROM reports r
     LEFT JOIN latest l ON l.report_id = r.id
     LEFT JOIN features f ON f.objectid = r.objectid
-    LEFT JOIN batches b ON b.id = r.batch_id
+    LEFT JOIN projects b ON b.id = r.project_id
 )
 """
 
@@ -986,7 +986,7 @@ _REPORTS_QUERY = (
     "json_extract(a.attrs, '$.assessor') AS assessor, "
     "COALESCE(json_extract(a.attrs, '$.assess_date'), "
     "json_extract(a.attrs, '$.Assessment_Date')) AS assess_date, "
-    "a.batch_id AS batch_id, a.profile AS profile, a.template AS template, "
+    "a.project_id AS project_id, a.profile AS profile, a.template AS template, "
     "a.prepared_for AS prepared_for, "
     "a.status AS status, "
     "a.current_version AS current_version, a.generated_at AS generated_at, "
@@ -1020,7 +1020,7 @@ def _escape_like(q):
 
 
 def _report_filters(
-    q=None, statuses=None, batch_id=None, risk_rate=None, total_score_min=None,
+    q=None, statuses=None, project_id=None, risk_rate=None, total_score_min=None,
     total_score_max=None, generated_from=None, generated_to=None, *, skip=(),
 ):
     """WHERE clause and params over _REPORTS_QUERY. `skip` names filters to leave out
@@ -1043,9 +1043,9 @@ def _report_filters(
         statuses = list(statuses)
         where.append(f"status IN ({', '.join('?' for _ in statuses)})")
         params += statuses
-    if batch_id is not None:
-        where.append("batch_id = ?")
-        params.append(batch_id)
+    if project_id is not None:
+        where.append("project_id = ?")
+        params.append(project_id)
     if risk_rate is not None and "risk_rate" not in skip:
         where.append("lower(risk_rate) = lower(?)")
         params.append(risk_rate)
@@ -1066,7 +1066,7 @@ def _report_filters(
 
 
 def list_reports_page(
-    db_path, *, q=None, statuses=None, batch_id=None, risk_rate=None,
+    db_path, *, q=None, statuses=None, project_id=None, risk_rate=None,
     total_score_min=None, total_score_max=None, generated_from=None, generated_to=None,
     sort=(("updated_at", True),), limit=25, offset=0,
 ):
@@ -1077,7 +1077,7 @@ def list_reports_page(
     tiebreaker. NULLs sort first ascending and last descending.
     """
     clause, params = _report_filters(
-        q, statuses, batch_id, risk_rate, total_score_min, total_score_max,
+        q, statuses, project_id, risk_rate, total_score_min, total_score_max,
         generated_from, generated_to,
     )
     order = _page_order(sort, REPORT_SORT_COLUMNS, "id")
@@ -1096,7 +1096,7 @@ def list_reports_page(
 
 
 def count_reports(
-    db_path, *, q=None, statuses=None, batch_id=None, risk_rate=None, total_score_min=None,
+    db_path, *, q=None, statuses=None, project_id=None, risk_rate=None, total_score_min=None,
     total_score_max=None, generated_from=None, generated_to=None,
 ):
     """Aggregates for the reports dashboard, from one snapshot.
@@ -1105,7 +1105,7 @@ def count_reports(
     filter; total and avg_total_score apply every filter. Risk ratings that differ only in
     case merge under the most common spelling; unrated reports form a None bucket.
     """
-    args = (q, statuses, batch_id, risk_rate, total_score_min, total_score_max,
+    args = (q, statuses, project_id, risk_rate, total_score_min, total_score_max,
             generated_from, generated_to)
     conn = get_connection(db_path)
     try:
@@ -1156,14 +1156,14 @@ def get_report_summary(db_path, report_id):
 
 # --- Background jobs (D4): the jobs table is the queue; a separate worker process polls it ----
 
-def _set_report_status(conn, report_id, batch_id, new, job_id, actor=None):
+def _set_report_status(conn, report_id, project_id, new, job_id, actor=None):
     """Move a report to `new` inside an open transaction, with a status_changed event."""
     old = conn.execute("SELECT status FROM reports WHERE id = ?", (report_id,)).fetchone()["status"]
     conn.execute(
         "UPDATE reports SET status = ?, updated_at = ? WHERE id = ?", (new, _now(), report_id)
     )
     _audit(conn, "report.status_changed", "report", report_id, report_id=report_id,
-           batch_id=batch_id, details={"from": old, "to": new, "job_id": job_id}, actor=actor)
+           project_id=project_id, details={"from": old, "to": new, "job_id": job_id}, actor=actor)
 
 
 def _fetch_job(conn, job_id):
@@ -1186,11 +1186,11 @@ def get_job(db_path, job_id):
         conn.close()
 
 
-def _active_batch_job(conn, batch_id, type=None):
-    """The queued/running batch-level job (report_id NULL) of the batch, or None."""
-    query = ("SELECT * FROM jobs WHERE batch_id = ? AND report_id IS NULL "
+def _active_project_job(conn, project_id, type=None):
+    """The queued/running project-level job (report_id NULL) of the project, or None."""
+    query = ("SELECT * FROM jobs WHERE project_id = ? AND report_id IS NULL "
              "AND status IN ('queued','running')")
-    params = [batch_id]
+    params = [project_id]
     if type is not None:
         query += " AND type = ?"
         params.append(type)
@@ -1204,9 +1204,9 @@ def _enqueue_regeneration(conn, report_id, resync, actor):
     written before a raise, so callers may catch and continue in the same transaction.
     """
     report = conn.execute(
-        "SELECT r.id AS id, r.objectid AS objectid, r.batch_id AS batch_id, "
+        "SELECT r.id AS id, r.objectid AS objectid, r.project_id AS project_id, "
         "r.status AS status, COALESCE(r.profile, b.profile, 'default') AS profile "
-        "FROM reports r LEFT JOIN batches b ON b.id = r.batch_id WHERE r.id = ?",
+        "FROM reports r LEFT JOIN projects b ON b.id = r.project_id WHERE r.id = ?",
         (report_id,),
     ).fetchone()
     if report is None:
@@ -1215,18 +1215,18 @@ def _enqueue_regeneration(conn, report_id, resync, actor):
         raise _SkipReport(f"Report {report_id} is archived.", "archived")
     if resync and source_of(report["objectid"]) != DEFAULT_SOURCE:
         raise _SkipReport(
-            "Re-sync Eagle Cove reports with POST /batches/{id}/sync.", "resync_unsupported"
+            "Re-sync Eagle Cove reports with POST /projects/{id}/sync.", "resync_unsupported"
         )
     if resync and report["profile"] != "default":
         raise _SkipReport(
             f"Re-sync is only supported for the default profile, not {report['profile']!r}.",
             "resync_unsupported",
         )
-    if report["batch_id"] is not None and _active_batch_job(
-            conn, report["batch_id"], "sync_batch_source") is not None:
+    if report["project_id"] is not None and _active_project_job(
+            conn, report["project_id"], "sync_project_source") is not None:
         raise _SkipReport(
-            f"Batch {report['batch_id']} is syncing its source layer; try again when it finishes.",
-            "batch_sync_active",
+            f"Project {report['project_id']} is syncing its source layer; try again when it finishes.",
+            "project_sync_active",
         )
     active = conn.execute(
         "SELECT * FROM jobs WHERE report_id = ? AND status IN ('queued','running')",
@@ -1239,9 +1239,9 @@ def _enqueue_regeneration(conn, report_id, resync, actor):
     now = _now()
     try:
         cur = conn.execute(
-            "INSERT INTO jobs (type, report_id, batch_id, payload_json, status, created_at) "
+            "INSERT INTO jobs (type, report_id, project_id, payload_json, status, created_at) "
             "VALUES ('regenerate_report', ?, ?, ?, 'queued', ?)",
-            (report_id, report["batch_id"], json.dumps({"resync": bool(resync)}), now),
+            (report_id, report["project_id"], json.dumps({"resync": bool(resync)}), now),
         )
     except sqlite3.IntegrityError:
         active = conn.execute(
@@ -1251,9 +1251,9 @@ def _enqueue_regeneration(conn, report_id, resync, actor):
         raise ActiveJobError(f"Report {report_id} already has an active job.", active)
     job_id = cur.lastrowid
     _audit(conn, "job.enqueued", "job", job_id, report_id=report_id,
-           batch_id=report["batch_id"],
+           project_id=report["project_id"],
            details={"job_id": job_id, "resync": bool(resync)}, actor=actor)
-    _set_report_status(conn, report_id, report["batch_id"], "queued", job_id, actor)
+    _set_report_status(conn, report_id, report["project_id"], "queued", job_id, actor)
     return _fetch_job(conn, job_id)
 
 
@@ -1261,7 +1261,7 @@ def enqueue_regeneration(db_path, report_id, resync=False, actor=None):
     """Queue a regenerate_report job and move the report to 'queued'. Returns the job row.
 
     Raises NotFoundError, ConflictError (archived, resync on a non-default profile or an
-    Eagle Cove report, or the batch is syncing its source) or ActiveJobError (a queued/running
+    Eagle Cove report, or the project is syncing its source) or ActiveJobError (a queued/running
     job exists; `.job` is that row).
     """
     with _write_txn(db_path) as conn:
@@ -1270,10 +1270,10 @@ def enqueue_regeneration(db_path, report_id, resync=False, actor=None):
 
 def _bulk_enqueue(conn, items, actor):
     """items: [(report_id, resync)]. Enqueue each, skipping what cannot be queued."""
-    batch_of = {}
+    project_of = {}
     for report_id, _ in items:
-        row = conn.execute("SELECT batch_id FROM reports WHERE id = ?", (report_id,)).fetchone()
-        batch_of[report_id] = row["batch_id"] if row else None
+        row = conn.execute("SELECT project_id FROM reports WHERE id = ?", (report_id,)).fetchone()
+        project_of[report_id] = row["project_id"] if row else None
     enqueued, skipped = [], []
     for report_id, resync in items:
         try:
@@ -1287,14 +1287,14 @@ def _bulk_enqueue(conn, items, actor):
             skipped.append({"report_id": report_id, "reason": exc.reason})
         else:
             enqueued.append({"report_id": report_id, "job_id": job["id"]})
-    per_batch = {}
+    per_project = {}
     for entry in enqueued:
-        per_batch.setdefault(batch_of[entry["report_id"]], [0, 0])[0] += 1
+        per_project.setdefault(project_of[entry["report_id"]], [0, 0])[0] += 1
     for entry in skipped:
-        per_batch.setdefault(batch_of.get(entry["report_id"]), [0, 0])[1] += 1
-    for batch_id, (count, n_skipped) in per_batch.items():
-        if batch_id is not None:
-            _audit(conn, "batch.regenerate_requested", "batch", batch_id, batch_id=batch_id,
+        per_project.setdefault(project_of.get(entry["report_id"]), [0, 0])[1] += 1
+    for project_id, (count, n_skipped) in per_project.items():
+        if project_id is not None:
+            _audit(conn, "project.regenerate_requested", "project", project_id, project_id=project_id,
                    details={"count": count, "skipped": n_skipped}, actor=actor)
     return {"enqueued": enqueued, "skipped": skipped}
 
@@ -1303,38 +1303,38 @@ def enqueue_bulk_regeneration(db_path, report_ids, resync=False, actor=None):
     """Queue one regenerate_report job per report in a single transaction.
 
     Returns {"enqueued": [{report_id, job_id}], "skipped": [{report_id, reason[, job_id]}]}.
-    Reasons: not_found, archived, active_job, resync_unsupported, batch_sync_active.
+    Reasons: not_found, archived, active_job, resync_unsupported, project_sync_active.
     """
     ids = list(dict.fromkeys(report_ids))
     with _write_txn(db_path) as conn:
         return _bulk_enqueue(conn, [(i, resync) for i in ids], actor)
 
 
-def _require_batch(conn, batch_id):
-    batch = conn.execute("SELECT * FROM batches WHERE id = ?", (batch_id,)).fetchone()
-    if batch is None:
-        raise NotFoundError(f"no batch with id {batch_id}")
-    return batch
+def _require_project(conn, project_id):
+    project = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if project is None:
+        raise NotFoundError(f"no project with id {project_id}")
+    return project
 
 
-def enqueue_batch_regeneration(db_path, batch_id, report_ids=None, statuses=None,
+def enqueue_project_regeneration(db_path, project_id, report_ids=None, statuses=None,
                                resync=False, actor=None):
-    """Bulk-regenerate a batch (or a subset). Targets are resolved and enqueued atomically.
+    """Bulk-regenerate a project (or a subset). Targets are resolved and enqueued atomically.
 
-    Default targets: every non-archived report in the batch. Raises NotFoundError (batch) and
-    SelectionError (`report_ids` outside the batch, or nothing selected).
+    Default targets: every non-archived report in the project. Raises NotFoundError (project) and
+    SelectionError (`report_ids` outside the project, or nothing selected).
     """
     with _write_txn(db_path) as conn:
-        _require_batch(conn, batch_id)
+        _require_project(conn, project_id)
         members = conn.execute(
-            "SELECT id, status FROM reports WHERE batch_id = ? ORDER BY id", (batch_id,)
+            "SELECT id, status FROM reports WHERE project_id = ? ORDER BY id", (project_id,)
         ).fetchall()
         by_id = {r["id"]: r["status"] for r in members}
         if report_ids is not None:
             outside = [i for i in dict.fromkeys(report_ids) if i not in by_id]
             if outside:
                 raise SelectionError(
-                    f"Reports not in batch {batch_id}: {outside}.", {"report_ids": outside}
+                    f"Reports not in project {project_id}: {outside}.", {"report_ids": outside}
                 )
             targets = list(dict.fromkeys(report_ids))
         else:
@@ -1346,19 +1346,19 @@ def enqueue_batch_regeneration(db_path, batch_id, report_ids=None, statuses=None
         return _bulk_enqueue(conn, [(i, resync) for i in targets], actor)
 
 
-def retry_failed_batch(db_path, batch_id, actor=None):
-    """Re-enqueue the batch's failed reports, each with its last job's resync flag.
+def retry_failed_project(db_path, project_id, actor=None):
+    """Re-enqueue the project's failed reports, each with its last job's resync flag.
 
-    Raises NotFoundError (batch) and ConflictError when no report is failed.
+    Raises NotFoundError (project) and ConflictError when no report is failed.
     """
     with _write_txn(db_path) as conn:
-        _require_batch(conn, batch_id)
+        _require_project(conn, project_id)
         failed = conn.execute(
-            "SELECT id FROM reports WHERE batch_id = ? AND status = 'failed' ORDER BY id",
-            (batch_id,),
+            "SELECT id FROM reports WHERE project_id = ? AND status = 'failed' ORDER BY id",
+            (project_id,),
         ).fetchall()
         if not failed:
-            raise ConflictError(f"Batch {batch_id} has no failed reports.")
+            raise ConflictError(f"Project {project_id} has no failed reports.")
         items = []
         for r in failed:
             last = conn.execute(
@@ -1388,7 +1388,7 @@ def claim_next_job(db_path, worker_id, now=None):
         )
         # Only a regeneration changes the report's status; an AI job leaves it ready.
         if job["type"] == "regenerate_report":
-            _set_report_status(conn, job["report_id"], job["batch_id"], "generating", job["id"],
+            _set_report_status(conn, job["report_id"], job["project_id"], "generating", job["id"],
                                actor=WORKER_ACTOR)
         return _fetch_job(conn, job["id"])
 
@@ -1445,7 +1445,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
             raise RuntimeError(f"Job {job_id} produced a version for the wrong report.")
         # _insert_version already set the report 'ready'; record the transition.
         _audit(conn, "report.status_changed", "report", report_id, report_id=report_id,
-               batch_id=job["batch_id"],
+               project_id=job["project_id"],
                details={"from": "generating", "to": "ready", "job_id": job_id}, actor=actor)
         overrides = [
             r["field"] for r in conn.execute(
@@ -1468,7 +1468,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
             (json.dumps(progress), _now(), _now(), job_id),
         )
         if queue_ai_edit and version == 1:
-            _insert_ai_job(conn, "ai_edit", report_id, job["batch_id"], False, actor)
+            _insert_ai_job(conn, "ai_edit", report_id, job["project_id"], False, actor)
         return version
 
 
@@ -1492,9 +1492,9 @@ def _requeue_or_fail(conn, job, error, retry_at, actor=None):
         action, new_report_status = "job.failed", "failed"
         details = {"job_id": job["id"], "attempt": job["attempts"], "error": error}
     _audit(conn, action, "job", job["id"], report_id=job["report_id"],
-           batch_id=job["batch_id"], details=details, actor=actor)
+           project_id=job["project_id"], details=details, actor=actor)
     if job["type"] == "regenerate_report":
-        _set_report_status(conn, job["report_id"], job["batch_id"], new_report_status,
+        _set_report_status(conn, job["report_id"], job["project_id"], new_report_status,
                            job["id"], actor)
     return "queued" if retry else "failed"
 
@@ -1525,55 +1525,55 @@ def sweep_stale_jobs(db_path, stale_before, now=None):
     return swept
 
 
-# --- Batches (#10): creation, batch-level jobs, import, progress, summary rows ------------------
+# --- Projects (#10): creation, project-level jobs, import, progress, summary rows ------------------
 
-def _enqueue_batch_job(conn, batch, type, payload, actor):
-    """Insert a batch-level job (report_id NULL) inside an open write transaction."""
-    if type not in BATCH_JOB_TYPES:
-        raise ValueError(f"not a batch job type: {type!r}")
-    batch_id = batch["id"]
-    if batch["profile"] != "eagle_cove":
+def _enqueue_project_job(conn, project, type, payload, actor):
+    """Insert a project-level job (report_id NULL) inside an open write transaction."""
+    if type not in PROJECT_JOB_TYPES:
+        raise ValueError(f"not a project job type: {type!r}")
+    project_id = project["id"]
+    if project["profile"] != "eagle_cove":
         raise ConflictError(
-            f"Batch {batch_id} has profile {batch['profile']!r}; {type} needs 'eagle_cove'."
+            f"Project {project_id} has profile {project['profile']!r}; {type} needs 'eagle_cove'."
         )
-    active = _active_batch_job(conn, batch_id)
+    active = _active_project_job(conn, project_id)
     if active is not None:
-        raise ActiveJobError(f"Batch {batch_id} already has an active job ({active['id']}).", active)
-    if type == "sync_batch_source":
-        if batch["source_layer_key"] is None:
-            raise ConflictError(f"Batch {batch_id} has no source layer to sync.")
+        raise ActiveJobError(f"Project {project_id} already has an active job ({active['id']}).", active)
+    if type == "sync_project_source":
+        if project["source_layer_key"] is None:
+            raise ConflictError(f"Project {project_id} has no source layer to sync.")
         busy = conn.execute(
-            "SELECT 1 FROM jobs WHERE batch_id = ? AND report_id IS NOT NULL "
-            "AND status IN ('queued','running') LIMIT 1", (batch_id,),
+            "SELECT 1 FROM jobs WHERE project_id = ? AND report_id IS NOT NULL "
+            "AND status IN ('queued','running') LIMIT 1", (project_id,),
         ).fetchone()
         if busy is not None:
             raise ConflictError(
-                f"Batch {batch_id} has report jobs in progress; wait for them before syncing."
+                f"Project {project_id} has report jobs in progress; wait for them before syncing."
             )
     try:
         cur = conn.execute(
-            "INSERT INTO jobs (type, report_id, batch_id, payload_json, status, created_at) "
+            "INSERT INTO jobs (type, report_id, project_id, payload_json, status, created_at) "
             "VALUES (?, NULL, ?, ?, 'queued', ?)",
-            (type, batch_id, json.dumps(payload), _now()),
+            (type, project_id, json.dumps(payload), _now()),
         )
     except sqlite3.IntegrityError:
         raise ActiveJobError(
-            f"Batch {batch_id} already has an active job.", _active_batch_job(conn, batch_id)
+            f"Project {project_id} already has an active job.", _active_project_job(conn, project_id)
         )
     job_id = cur.lastrowid
-    _audit(conn, "job.enqueued", "job", job_id, batch_id=batch_id,
+    _audit(conn, "job.enqueued", "job", job_id, project_id=project_id,
            details={"job_id": job_id, "type": type}, actor=actor)
     return _fetch_job(conn, job_id)
 
 
-def enqueue_batch_job(db_path, batch_id, type, payload, actor=None):
-    """Queue a batch-level job (sync_batch_source or batch_summary). Returns the job row.
+def enqueue_project_job(db_path, project_id, type, payload, actor=None):
+    """Queue a project-level job (sync_project_source or project_summary). Returns the job row.
 
-    Raises NotFoundError, ConflictError (batch is not eagle_cove, or a sync is requested while
-    report jobs are active) or ActiveJobError (another batch-level job is active).
+    Raises NotFoundError, ConflictError (project is not eagle_cove, or a sync is requested while
+    report jobs are active) or ActiveJobError (another project-level job is active).
     """
     with _write_txn(db_path) as conn:
-        return _enqueue_batch_job(conn, _require_batch(conn, batch_id), type, payload, actor)
+        return _enqueue_project_job(conn, _require_project(conn, project_id), type, payload, actor)
 
 
 def _resolve_selection(conn, objectids, report_ids, profile):
@@ -1593,14 +1593,14 @@ def _resolve_selection(conn, objectids, report_ids, profile):
             raise SelectionError("Some objectids have no synced feature.", {"objectids": unknown})
         for oid in ids:
             pairs.append((oid, conn.execute(
-                "SELECT id, objectid, batch_id, status FROM reports WHERE objectid = ?", (oid,)
+                "SELECT id, objectid, project_id, status FROM reports WHERE objectid = ?", (oid,)
             ).fetchone()))
     else:
         ids = list(dict.fromkeys(report_ids))
         missing = []
         for rid in ids:
             row = conn.execute(
-                "SELECT id, objectid, batch_id, status FROM reports WHERE id = ?", (rid,)
+                "SELECT id, objectid, project_id, status FROM reports WHERE id = ?", (rid,)
             ).fetchone()
             if row is None:
                 missing.append(rid)
@@ -1612,31 +1612,31 @@ def _resolve_selection(conn, objectids, report_ids, profile):
     wrong = [oid for oid, _ in pairs if source_of(oid) != wanted]
     if wrong:
         raise SelectionError(
-            f"A {profile!r} batch can only hold {wanted!r} properties.", {"objectids": wrong}
+            f"A {profile!r} project can only hold {wanted!r} properties.", {"objectids": wrong}
         )
     if profile == "eagle_cove" and pairs:
         first = layer_key_of(pairs[0][0])
         other = [oid for oid, _ in pairs if layer_key_of(oid) != first]
         if other:
             raise SelectionError(
-                "An 'eagle_cove' batch can only hold properties of one source layer.",
+                "An 'eagle_cove' project can only hold properties of one source layer.",
                 {"objectids": other},
             )
     return pairs
 
 
-def create_batch_with_reports(db_path, name, profile="default", objectids=None, report_ids=None,
+def create_project_with_reports(db_path, name, profile="default", objectids=None, report_ids=None,
                               source=None, actor=None, template="home", prepared_for=None):
-    """Create a batch and populate it in one transaction. Returns (batch_id, job_row or None).
+    """Create a project and populate it in one transaction. Returns (project_id, job_row or None).
 
     Exactly one of `objectids` (properties with a synced feature; reports are created or
     attached), `report_ids` (existing reports) or `source` (the URL of an Eagle Cove-schema
-    layer, or EAGLE_COVE_SOURCE for the Eagle Cove HA layer; the batch starts empty and a sync_batch_source job is queued) is required. An
-    eagle_cove batch imports from the layer of its properties, else from the Eagle Cove HA
+    layer, or EAGLE_COVE_SOURCE for the Eagle Cove HA layer; the project starts empty and a sync_project_source job is queued) is required. An
+    eagle_cove project imports from the layer of its properties, else from the Eagle Cove HA
     layer.
 
-    Raises SelectionError (unknown or wrong-source ids), BatchConflictError (a report is
-    archived or already in another batch; `.report_ids`), ConflictError (duplicate name).
+    Raises SelectionError (unknown or wrong-source ids), ProjectConflictError (a report is
+    archived or already in another project; `.report_ids`), ConflictError (duplicate name).
     """
     _check_profile(profile)
     _check_template(template)
@@ -1657,59 +1657,59 @@ def create_batch_with_reports(db_path, name, profile="default", objectids=None, 
                 layer_key = layer_key_of(pairs[0][0])
             archived = [r["id"] for _, r in pairs if r is not None and r["status"] == "archived"]
             elsewhere = [r["id"] for _, r in pairs
-                         if r is not None and r["batch_id"] is not None
+                         if r is not None and r["project_id"] is not None
                          and r["status"] != "archived"]
             if archived:
-                raise BatchConflictError("Some reports are archived.", archived)
+                raise ProjectConflictError("Some reports are archived.", archived)
             if elsewhere:
-                raise BatchConflictError("Some reports already belong to another batch.", elsewhere)
+                raise ProjectConflictError("Some reports already belong to another project.", elsewhere)
         try:
-            batch_id = _insert_batch(conn, name, profile, layer_key, actor, template,
+            project_id = _insert_project(conn, name, profile, layer_key, actor, template,
                                      prepared_for)
         except sqlite3.IntegrityError:
-            raise ConflictError(f"A batch named {name!r} already exists.")
+            raise ConflictError(f"A project named {name!r} already exists.")
         if source is not None:
-            batch = _require_batch(conn, batch_id)
-            job = _enqueue_batch_job(conn, batch, "sync_batch_source", {"where": "1=1"}, actor)
-            return batch_id, job
+            project = _require_project(conn, project_id)
+            job = _enqueue_project_job(conn, project, "sync_project_source", {"where": "1=1"}, actor)
+            return project_id, job
         created, attached = [], []
         for oid, row in pairs:
             if row is None:
-                created.append(_create_report(conn, oid, batch_id, None, actor))
+                created.append(_create_report(conn, oid, project_id, None, actor))
             else:
                 conn.execute(
-                    "UPDATE reports SET batch_id = ?, updated_at = ? WHERE id = ?",
-                    (batch_id, _now(), row["id"]),
+                    "UPDATE reports SET project_id = ?, updated_at = ? WHERE id = ?",
+                    (project_id, _now(), row["id"]),
                 )
                 attached.append(row["id"])
-        _audit(conn, "batch.reports_added", "batch", batch_id, batch_id=batch_id,
+        _audit(conn, "project.reports_added", "project", project_id, project_id=project_id,
                details={"report_ids": created + attached, "created": created,
                         "attached": attached}, actor=actor)
-        return batch_id, None
+        return project_id, None
 
 
-def ensure_default_batches(db_path, batches):
-    """Create each (name, source) eagle_cove batch that no batch is named after yet, queueing
-    its sync_batch_source job. Returns the new batch ids."""
+def ensure_default_projects(db_path, projects):
+    """Create each (name, source) eagle_cove project that no project is named after yet, queueing
+    its sync_project_source job. Returns the new project ids."""
     conn = get_connection(db_path)
     try:
-        names = {row["name"] for row in conn.execute("SELECT name FROM batches")}
+        names = {row["name"] for row in conn.execute("SELECT name FROM projects")}
     finally:
         conn.close()
     created = []
-    for name, source in batches:
+    for name, source in projects:
         if name in names:
             continue
         try:
-            batch_id, _ = create_batch_with_reports(db_path, name, "eagle_cove", source=source)
+            project_id, _ = create_project_with_reports(db_path, name, "eagle_cove", source=source)
         except ConflictError:  # another process created it first
             continue
-        created.append(batch_id)
+        created.append(project_id)
     return created
 
 
-def complete_batch_job(db_path, job_id, worker_id, result, finalize_storage=None):
-    """Mark a leased batch-level job succeeded with `result`.
+def complete_project_job(db_path, job_id, worker_id, result, finalize_storage=None):
+    """Mark a leased project-level job succeeded with `result`.
 
     `finalize_storage() -> relpath` (optional) runs under the write lock to move staged files
     into place; its relpath becomes result["storage_path"]. If anything fails the transaction
@@ -1718,7 +1718,7 @@ def complete_batch_job(db_path, job_id, worker_id, result, finalize_storage=None
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
         if job["report_id"] is not None:
-            raise ValueError(f"Job {job_id} is not a batch-level job.")
+            raise ValueError(f"Job {job_id} is not a project-level job.")
         result = dict(result)
         if finalize_storage is not None:
             result["storage_path"] = finalize_storage()
@@ -1731,26 +1731,26 @@ def complete_batch_job(db_path, job_id, worker_id, result, finalize_storage=None
             (json.dumps({"stage": "done", "completed": total, "total": total, "result": result}),
              now, now, job_id),
         )
-        if job["type"] == "batch_summary":
-            _audit(conn, "batch.summary_generated", "batch", job["batch_id"],
-                   batch_id=job["batch_id"], details={"job_id": job_id}, actor=WORKER_ACTOR)
+        if job["type"] == "project_summary":
+            _audit(conn, "project.summary_generated", "project", job["project_id"],
+                   project_id=job["project_id"], details={"job_id": job_id}, actor=WORKER_ACTOR)
 
 
-def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field, synced_at,
+def complete_project_sync(db_path, job_id, worker_id, project_id, features, id_field, synced_at,
                         actor=None):
-    """Import features of the batch's source layer into it and mark the sync job succeeded.
+    """Import features of the project's source layer into it and mark the sync job succeeded.
 
     Each feature with layer OBJECTID n is stored as features.objectid = layer_objectid(key, n)
-    and gets a draft report in the batch unless one exists. Reports of other batches are left alone (listed in
+    and gets a draft report in the project unless one exists. Reports of other projects are left alone (listed in
     `conflicts`; their feature is not touched either). Returns the job result dict.
     """
     with _write_txn(db_path) as conn:
         job = _leased_job(conn, job_id, worker_id)
-        if job["batch_id"] != batch_id or job["report_id"] is not None:
-            raise ValueError(f"Job {job_id} is not the sync job of batch {batch_id}.")
-        layer_key = _require_batch(conn, batch_id)["source_layer_key"]
+        if job["project_id"] != project_id or job["report_id"] is not None:
+            raise ValueError(f"Job {job_id} is not the sync job of project {project_id}.")
+        layer_key = _require_project(conn, project_id)["source_layer_key"]
         if layer_key is None:
-            raise ConflictError(f"Batch {batch_id} has no source layer to sync.")
+            raise ConflictError(f"Project {project_id} has no source layer to sync.")
         created = updated = 0
         conflicts, skipped, seen, building_ids = [], [], set(), []
         for feature in features:
@@ -1769,9 +1769,9 @@ def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field
             if building_id:
                 building_ids.append(building_id)
             report = conn.execute(
-                "SELECT id, batch_id FROM reports WHERE objectid = ?", (objectid,)
+                "SELECT id, project_id FROM reports WHERE objectid = ?", (objectid,)
             ).fetchone()
-            if report is not None and report["batch_id"] not in (None, batch_id):
+            if report is not None and report["project_id"] not in (None, project_id):
                 conflicts.append(report["id"])
                 continue
             geometry = feature.get("geometry") or {}
@@ -1786,19 +1786,19 @@ def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field
                 (objectid, json.dumps(attrs), geometry.get("y"), geometry.get("x"), synced_at),
             )
             if report is None:
-                _create_report(conn, objectid, batch_id, None, actor)
+                _create_report(conn, objectid, project_id, None, actor)
                 created += 1
             else:
-                if report["batch_id"] is None:
+                if report["project_id"] is None:
                     conn.execute(
-                        "UPDATE reports SET batch_id = ?, updated_at = ? WHERE id = ?",
-                        (batch_id, _now(), report["id"]),
+                        "UPDATE reports SET project_id = ?, updated_at = ? WHERE id = ?",
+                        (project_id, _now(), report["id"]),
                     )
                 updated += 1
         missing = [
             r["objectid"] for r in conn.execute(
-                "SELECT objectid FROM reports WHERE batch_id = ? AND objectid < 0 "
-                "AND status != 'archived' ORDER BY objectid DESC", (batch_id,))
+                "SELECT objectid FROM reports WHERE project_id = ? AND objectid < 0 "
+                "AND status != 'archived' ORDER BY objectid DESC", (project_id,))
             if layer_key_of(r["objectid"]) == layer_key and r["objectid"] not in seen
         ]
         counts = {}
@@ -1818,18 +1818,18 @@ def complete_batch_sync(db_path, job_id, worker_id, batch_id, features, id_field
             (json.dumps({"stage": "done", "completed": total, "total": total, "result": result}),
              now, now, job_id),
         )
-        _audit(conn, "batch.synced", "batch", batch_id, batch_id=batch_id,
+        _audit(conn, "project.synced", "project", project_id, project_id=project_id,
                details={"job_id": job_id, "created": created, "updated": updated,
                         "conflicts": len(conflicts), "missing": len(missing),
                         "skipped": len(skipped)}, actor=actor or worker_id)
         return result
 
 
-def _status_counts(conn, batch_id):
+def _status_counts(conn, project_id):
     counts = dict.fromkeys(STATUSES, 0)
     for r in conn.execute(
-            "SELECT status, COUNT(*) AS n FROM reports WHERE batch_id = ? GROUP BY status",
-            (batch_id,)):
+            "SELECT status, COUNT(*) AS n FROM reports WHERE project_id = ? GROUP BY status",
+            (project_id,)):
         counts[r["status"]] = r["n"]
     return counts
 
@@ -1839,11 +1839,11 @@ def _job_result(job):
     return progress.get("result")
 
 
-def _latest_summary_result(conn, batch_id):
-    """The result of the batch's latest succeeded batch_summary job, or None."""
+def _latest_summary_result(conn, project_id):
+    """The result of the project's latest succeeded project_summary job, or None."""
     summary_job = conn.execute(
-        "SELECT * FROM jobs WHERE batch_id = ? AND report_id IS NULL AND type = 'batch_summary' "
-        "AND status = 'succeeded' ORDER BY id DESC LIMIT 1", (batch_id,),
+        "SELECT * FROM jobs WHERE project_id = ? AND report_id IS NULL AND type = 'project_summary' "
+        "AND status = 'succeeded' ORDER BY id DESC LIMIT 1", (project_id,),
     ).fetchone()
     return _job_result(summary_job) if summary_job else None
 
@@ -1853,82 +1853,82 @@ def _source_layer_url(conn, layer_key):
     return None if row is None else row["url"]
 
 
-def _batch_view(conn, batch):
-    counts = _status_counts(conn, batch["id"])
-    summary_url = (_latest_summary_result(conn, batch["id"]) or {}).get("url")
+def _project_view(conn, project):
+    counts = _status_counts(conn, project["id"])
+    summary_url = (_latest_summary_result(conn, project["id"]) or {}).get("url")
     return {
-        "id": batch["id"], "name": batch["name"], "profile": batch["profile"],
-        "source_url": _source_layer_url(conn, batch["source_layer_key"]),
-        "template": batch["template"], "prepared_for": batch["prepared_for"],
-        "created_at": batch["created_at"],
+        "id": project["id"], "name": project["name"], "profile": project["profile"],
+        "source_url": _source_layer_url(conn, project["source_layer_key"]),
+        "template": project["template"], "prepared_for": project["prepared_for"],
+        "created_at": project["created_at"],
         "report_count": sum(v for k, v in counts.items() if k != "archived"),
-        "counts": counts, "active_job": _active_batch_job(conn, batch["id"]),
+        "counts": counts, "active_job": _active_project_job(conn, project["id"]),
         "summary_url": summary_url,
     }
 
 
-def update_batch(db_path, batch_id, changes, actor=None):
-    """Set a batch's template and/or prepared_for (the keys of `changes`), with a
-    batch.updated event listing the fields that changed. Raises NotFoundError."""
+def update_project(db_path, project_id, changes, actor=None):
+    """Set a project's template and/or prepared_for (the keys of `changes`), with a
+    project.updated event listing the fields that changed. Raises NotFoundError."""
     unknown = set(changes) - {"template", "prepared_for"}
     if unknown:
-        raise ValueError(f"unknown batch fields {sorted(unknown)}")
+        raise ValueError(f"unknown project fields {sorted(unknown)}")
     if "template" in changes:
         _check_template(changes["template"])
     with _write_txn(db_path) as conn:
-        batch = conn.execute("SELECT * FROM batches WHERE id = ?", (batch_id,)).fetchone()
-        if batch is None:
-            raise NotFoundError(f"batch {batch_id} not found")
-        changed = {k: {"from": batch[k], "to": v} for k, v in changes.items() if batch[k] != v}
+        project = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        if project is None:
+            raise NotFoundError(f"project {project_id} not found")
+        changed = {k: {"from": project[k], "to": v} for k, v in changes.items() if project[k] != v}
         if not changed:
             return
         # Column names come from the fixed set checked above.
         conn.execute(
-            f"UPDATE batches SET {', '.join(f'{k} = ?' for k in changed)} WHERE id = ?",
-            (*(c["to"] for c in changed.values()), batch_id),
+            f"UPDATE projects SET {', '.join(f'{k} = ?' for k in changed)} WHERE id = ?",
+            (*(c["to"] for c in changed.values()), project_id),
         )
-        _audit(conn, "batch.updated", "batch", batch_id, batch_id=batch_id, details=changed,
+        _audit(conn, "project.updated", "project", project_id, project_id=project_id, details=changed,
                actor=actor)
 
 
-BATCH_SORT_COLUMNS = {"id": "id", "name": "name", "created_at": "created_at"}
+PROJECT_SORT_COLUMNS = {"id": "id", "name": "name", "created_at": "created_at"}
 
 
-def get_batch(db_path, batch_id):
-    """Batch with report counts, its active batch-level job row and summary_url; or None."""
+def get_project(db_path, project_id):
+    """Project with report counts, its active project-level job row and summary_url; or None."""
     conn = get_connection(db_path)
     try:
-        batch = conn.execute("SELECT * FROM batches WHERE id = ?", (batch_id,)).fetchone()
-        return _batch_view(conn, batch) if batch else None
+        project = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        return _project_view(conn, project) if project else None
     finally:
         conn.close()
 
 
-def list_batches_page(db_path, *, sort=(("created_at", True),), limit=25, offset=0):
-    """One page of batch views (as get_batch) plus the total."""
-    order = _page_order(sort, BATCH_SORT_COLUMNS, "id")
+def list_projects_page(db_path, *, sort=(("created_at", True),), limit=25, offset=0):
+    """One page of project views (as get_project) plus the total."""
+    order = _page_order(sort, PROJECT_SORT_COLUMNS, "id")
     conn = get_connection(db_path)
     try:
-        total = conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
+        total = conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
         rows = conn.execute(
-            f"SELECT * FROM batches ORDER BY {order} LIMIT ? OFFSET ?", (limit, offset)
+            f"SELECT * FROM projects ORDER BY {order} LIMIT ? OFFSET ?", (limit, offset)
         ).fetchall()
-        return [_batch_view(conn, b) for b in rows], total
+        return [_project_view(conn, b) for b in rows], total
     finally:
         conn.close()
 
 
-def get_batch_progress(db_path, batch_id):
-    """Status aggregate for a batch: counts, failures with their last job error, batch jobs.
+def get_project_progress(db_path, project_id):
+    """Status aggregate for a project: counts, failures with their last job error, project jobs.
 
     Raises NotFoundError. All reads share one snapshot.
     """
     conn = get_connection(db_path)
     try:
         conn.execute("BEGIN")
-        if conn.execute("SELECT 1 FROM batches WHERE id = ?", (batch_id,)).fetchone() is None:
-            raise NotFoundError(f"no batch with id {batch_id}")
-        counts = _status_counts(conn, batch_id)
+        if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+            raise NotFoundError(f"no project with id {project_id}")
+        counts = _status_counts(conn, project_id)
         failures = []
         for r in conn.execute(
                 "SELECT r.id AS id, r.objectid AS objectid, "
@@ -1936,7 +1936,7 @@ def get_batch_progress(db_path, batch_id):
                 "  (SELECT source_attributes_json FROM report_versions v WHERE v.report_id = r.id "
                 "   ORDER BY v.version DESC LIMIT 1)) AS attrs "
                 "FROM reports r LEFT JOIN features f ON f.objectid = r.objectid "
-                "WHERE r.batch_id = ? AND r.status = 'failed' ORDER BY r.id", (batch_id,)):
+                "WHERE r.project_id = ? AND r.status = 'failed' ORDER BY r.id", (project_id,)):
             job = conn.execute(
                 "SELECT id, error, finished_at FROM jobs WHERE report_id = ? "
                 "AND type = 'regenerate_report' ORDER BY id DESC "
@@ -1950,16 +1950,16 @@ def get_batch_progress(db_path, batch_id):
                 "finished_at": job["finished_at"] if job else None,
             })
         active_jobs = conn.execute(
-            "SELECT COUNT(*) FROM jobs WHERE batch_id = ? AND report_id IS NOT NULL "
-            "AND status IN ('queued','running')", (batch_id,),
+            "SELECT COUNT(*) FROM jobs WHERE project_id = ? AND report_id IS NOT NULL "
+            "AND status IN ('queued','running')", (project_id,),
         ).fetchone()[0]
-        batch_jobs = {}
-        for type in BATCH_JOB_TYPES:
+        project_jobs = {}
+        for type in PROJECT_JOB_TYPES:
             job = conn.execute(
-                "SELECT id, status, error, finished_at FROM jobs WHERE batch_id = ? "
-                "AND report_id IS NULL AND type = ? ORDER BY id DESC LIMIT 1", (batch_id, type),
+                "SELECT id, status, error, finished_at FROM jobs WHERE project_id = ? "
+                "AND report_id IS NULL AND type = ? ORDER BY id DESC LIMIT 1", (project_id, type),
             ).fetchone()
-            batch_jobs[type] = dict(job) if job else None
+            project_jobs[type] = dict(job) if job else None
         conn.execute("COMMIT")
     finally:
         conn.close()
@@ -1967,20 +1967,20 @@ def get_batch_progress(db_path, batch_id):
         "counts": counts,
         "total": sum(v for k, v in counts.items() if k != "archived"),
         "done": counts["queued"] == 0 and counts["generating"] == 0,
-        "failures": failures, "active_jobs": active_jobs, "batch_jobs": batch_jobs,
+        "failures": failures, "active_jobs": active_jobs, "project_jobs": project_jobs,
     }
 
 
-def list_batch_summary_rows(db_path, batch_id):
-    """One row per non-archived report in the batch, for the summary sheet.
+def list_project_summary_rows(db_path, project_id):
+    """One row per non-archived report in the project, for the summary sheet.
 
     attrs is the latest version's source snapshot, else the synced feature's attributes;
     overrides is that version's override snapshot ({} without a version). Raises NotFoundError.
     """
     conn = get_connection(db_path)
     try:
-        if conn.execute("SELECT 1 FROM batches WHERE id = ?", (batch_id,)).fetchone() is None:
-            raise NotFoundError(f"no batch with id {batch_id}")
+        if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+            raise NotFoundError(f"no project with id {project_id}")
         rows = conn.execute(
             "SELECT r.id AS report_id, r.objectid AS objectid, f.lat AS lat, f.lon AS lon, "
             "v.version AS version, v.source_attributes_json AS snapshot, "
@@ -1988,7 +1988,7 @@ def list_batch_summary_rows(db_path, batch_id):
             "LEFT JOIN features f ON f.objectid = r.objectid "
             "LEFT JOIN report_versions v ON v.report_id = r.id AND v.version = "
             "  (SELECT MAX(version) FROM report_versions WHERE report_id = r.id) "
-            "WHERE r.batch_id = ? AND r.status != 'archived' ORDER BY r.id", (batch_id,),
+            "WHERE r.project_id = ? AND r.status != 'archived' ORDER BY r.id", (project_id,),
         ).fetchall()
     finally:
         conn.close()
@@ -2004,15 +2004,15 @@ def list_batch_summary_rows(db_path, batch_id):
     return result
 
 
-def latest_batch_summary(db_path, batch_id):
-    """(storage_path, file) of the batch's latest generated summary sheet, or None.
+def latest_project_summary(db_path, project_id):
+    """(storage_path, file) of the project's latest generated summary sheet, or None.
 
-    Raises NotFoundError for an unknown batch.
+    Raises NotFoundError for an unknown project.
     """
     conn = get_connection(db_path)
     try:
-        _require_batch(conn, batch_id)
-        result = _latest_summary_result(conn, batch_id) or {}
+        _require_project(conn, project_id)
+        result = _latest_summary_result(conn, project_id) or {}
     finally:
         conn.close()
     if not result.get("storage_path") or not result.get("file"):
@@ -2020,15 +2020,15 @@ def latest_batch_summary(db_path, batch_id):
     return result["storage_path"], result["file"]
 
 
-def list_batch_export_rows(db_path, batch_id):
-    """(batch, rows) for the batch export: rows has one entry per non-archived report, by id.
+def list_project_export_rows(db_path, project_id):
+    """(project, rows) for the project export: rows has one entry per non-archived report, by id.
 
     version and storage_path are the latest version's (None without one); attrs is that
     version's source snapshot, else the synced feature's attributes. Raises NotFoundError.
     """
     conn = get_connection(db_path)
     try:
-        batch = _require_batch(conn, batch_id)
+        project = _require_project(conn, project_id)
         rows = conn.execute(
             "SELECT r.id AS report_id, r.objectid AS objectid, v.version AS version, "
             "v.storage_path AS storage_path, v.source_attributes_json AS snapshot, "
@@ -2036,7 +2036,7 @@ def list_batch_export_rows(db_path, batch_id):
             "LEFT JOIN features f ON f.objectid = r.objectid "
             "LEFT JOIN report_versions v ON v.report_id = r.id AND v.version = "
             "  (SELECT MAX(version) FROM report_versions WHERE report_id = r.id) "
-            "WHERE r.batch_id = ? AND r.status != 'archived' ORDER BY r.id", (batch_id,),
+            "WHERE r.project_id = ? AND r.status != 'archived' ORDER BY r.id", (project_id,),
         ).fetchall()
     finally:
         conn.close()
@@ -2047,7 +2047,7 @@ def list_batch_export_rows(db_path, batch_id):
             "report_id": r["report_id"], "objectid": r["objectid"], "version": r["version"],
             "storage_path": r["storage_path"], "attrs": json.loads(raw) if raw else {},
         })
-    return dict(batch), result
+    return dict(project), result
 
 
 # --- AI results and provenance (#169) ---------------------------------------------------------
@@ -2100,7 +2100,7 @@ def _insert_ai_result(conn, report_id, function, result, input_hash, actor):
         ),
     ).lastrowid
     _audit(conn, "ai.run", "ai_result", result_id, report_id=report_id,
-           batch_id=report["batch_id"], actor=actor, details={
+           project_id=report["project_id"], actor=actor, details={
                "function": function, "prompt_version": result.prompt_version,
                "model": result.model, "input_hash": input_hash,
                "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
@@ -2179,7 +2179,7 @@ def _accept_ai_fields(conn, result, fields, actor):
         )
     conn.execute("UPDATE ai_results SET status = 'accepted' WHERE id = ?", (result["id"],))
     _audit(conn, "ai.accepted", "ai_result", result["id"], report_id=report["id"],
-           batch_id=report["batch_id"], actor=actor,
+           project_id=report["project_id"], actor=actor,
            details={"function": result["function"], "fields": sorted(fields)})
 
 
@@ -2192,7 +2192,7 @@ def reject_ai_result(db_path, result_id, actor=None):
         report = _get_report_row(conn, result["report_id"])
         conn.execute("UPDATE ai_results SET status = 'rejected' WHERE id = ?", (result_id,))
         _audit(conn, "ai.rejected", "ai_result", result_id, report_id=report["id"],
-               batch_id=report["batch_id"], actor=actor,
+               project_id=report["project_id"], actor=actor,
                details={"function": result["function"]})
 
 
@@ -2212,7 +2212,7 @@ def _set_ai_field_text(conn, report_id, row, text, action, actor):
         (text, actor, _now(), row["id"]),
     )
     _audit(conn, action, "ai_field", row["id"], report_id=report_id,
-           batch_id=report["batch_id"], actor=actor,
+           project_id=report["project_id"], actor=actor,
            details={"field": row["field"], "before": row["text"], "after": text})
 
 
@@ -2273,14 +2273,14 @@ def list_ai_fields(db_path, report_id, current_hashes=None):
 
 # --- AI jobs: edit (#170) and summary (#171) ----------------------------------------------------
 
-def _insert_ai_job(conn, job_type, report_id, batch_id, force, actor):
+def _insert_ai_job(conn, job_type, report_id, project_id, force, actor):
     """Queue an ai_edit or ai_summary job inside an open write transaction. ActiveJobError
     when the report already has a queued or running job."""
     try:
         job_id = conn.execute(
-            "INSERT INTO jobs (type, report_id, batch_id, payload_json, status, created_at) "
+            "INSERT INTO jobs (type, report_id, project_id, payload_json, status, created_at) "
             "VALUES (?, ?, ?, ?, 'queued', ?)",
-            (job_type, report_id, batch_id, json.dumps({"force": bool(force)}), _now()),
+            (job_type, report_id, project_id, json.dumps({"force": bool(force)}), _now()),
         ).lastrowid
     except sqlite3.IntegrityError:
         active = conn.execute(
@@ -2289,7 +2289,7 @@ def _insert_ai_job(conn, job_type, report_id, batch_id, force, actor):
         ).fetchone()
         raise ActiveJobError(f"Report {report_id} already has an active job ({active['id']}).",
                              active)
-    _audit(conn, "job.enqueued", "job", job_id, report_id=report_id, batch_id=batch_id,
+    _audit(conn, "job.enqueued", "job", job_id, report_id=report_id, project_id=project_id,
            details={"job_id": job_id, "type": job_type, "force": bool(force)}, actor=actor)
     return _fetch_job(conn, job_id)
 
@@ -2307,7 +2307,7 @@ def enqueue_ai_job(db_path, report_id, job_type, force=False, actor=None):
         if conn.execute("SELECT 1 FROM report_versions WHERE report_id = ?",
                         (report_id,)).fetchone() is None:
             raise ConflictError(f"Report {report_id} has no version yet; generate it first.")
-        return _insert_ai_job(conn, job_type, report_id, report["batch_id"], force, actor)
+        return _insert_ai_job(conn, job_type, report_id, report["project_id"], force, actor)
 
 
 def queue_first_ai_summary(db_path, report_id, actor=None):
@@ -2323,7 +2323,7 @@ def queue_first_ai_summary(db_path, report_id, actor=None):
         if done is not None or report["status"] == "archived":
             return None
         try:
-            return _insert_ai_job(conn, "ai_summary", report_id, report["batch_id"], False, actor)
+            return _insert_ai_job(conn, "ai_summary", report_id, report["project_id"], False, actor)
         except ActiveJobError:
             return None
 
@@ -2366,7 +2366,7 @@ def complete_ai_job(db_path, job_id, worker_id, function, result, input_hash, ac
         return outcome
 
 
-# --- Batch AI summaries (#174) ---------------------------------------------------------------
+# --- Batch AI summaries (#174) ----------------------------------------------------------------
 
 def ai_summary_report_ids(db_path):
     """Ids of the reports that are not archived and have at least one AI summary result."""
@@ -2380,7 +2380,7 @@ def ai_summary_report_ids(db_path):
 
 
 def enqueue_ai_summary_batch(db_path, payload, actor=None):
-    """Queue an ai_summary_batch job (no report or batch). ActiveJobError when one is already
+    """Queue an ai_summary_batch job (no report or project). ActiveJobError when one is already
     queued or running."""
     with _write_txn(db_path) as conn:
         active = conn.execute(

@@ -20,19 +20,28 @@ describe("app shell", () => {
     expect(router.state.location.pathname).toBe("/reports");
   });
 
+  it.each([
+    ["/batches", "/projects"],
+    ["/batches/3", "/projects/3"],
+  ])("redirects the old %s link to %s", async (from, to) => {
+    mockFetch(() => jsonResponse({ error: { code: "not_found", message: "Not found." } }, 404));
+    const { router } = renderApp(from);
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
+  });
+
   it("highlights the nav item for the current route", async () => {
     mockFetch(() => jsonResponse(healthy));
-    renderApp("/batches");
+    renderApp("/projects");
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "Batches" })).toHaveClass("active");
+    expect(within(nav).getByRole("link", { name: "Projects" })).toHaveClass("active");
     expect(within(nav).getByRole("link", { name: "Reports" })).not.toHaveClass("active");
   });
 
   it("navigates with the rail", async () => {
     mockFetch(() => jsonResponse(healthy));
     renderApp("/reports");
-    await userEvent.click(screen.getByRole("link", { name: "Batches" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Batches" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Projects" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Projects" })).toBeInTheDocument();
   });
 
   it("has no Jobs page until it is built (#94)", () => {
@@ -44,7 +53,7 @@ describe("app shell", () => {
 
   it("focuses search with / and searches reports", async () => {
     mockFetch(() => jsonResponse(healthy));
-    const { router } = renderApp("/batches");
+    const { router } = renderApp("/projects");
     const user = userEvent.setup();
     await user.keyboard("/");
     const search = screen.getByRole("searchbox", { name: "Search reports" });
@@ -58,7 +67,7 @@ describe("app shell", () => {
     mockFetch(async () =>
       jsonResponse({ commit: "0123456789abcdef", deployed_at: "2026-10-17T00:00:00Z" }),
     );
-    renderApp("/batches");
+    renderApp("/projects");
     const user = userEvent.setup();
     const button = screen.getByRole("button", { name: "Help" });
     expect(button).toHaveAttribute("aria-expanded", "false");
@@ -84,7 +93,7 @@ describe("app shell", () => {
 
   it("closes the help menu on Escape and on a click outside", async () => {
     mockFetch(() => jsonResponse(healthy));
-    renderApp("/batches");
+    renderApp("/projects");
     const user = userEvent.setup();
     const button = screen.getByRole("button", { name: "Help" });
 
@@ -93,21 +102,21 @@ describe("app shell", () => {
     expect(screen.queryByRole("menu", { name: "Help" })).not.toBeInTheDocument();
 
     await user.click(button);
-    await user.click(screen.getByRole("heading", { level: 1, name: "Batches" }));
+    await user.click(screen.getByRole("heading", { level: 1, name: "Projects" }));
     expect(screen.queryByRole("menu", { name: "Help" })).not.toBeInTheDocument();
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
   it("shows an unknown commit when GIT_SHA is unset", async () => {
     mockFetch(() => jsonResponse({ commit: null, deployed_at: null }));
-    renderApp("/batches");
+    renderApp("/projects");
     await userEvent.click(screen.getByRole("button", { name: "Help" }));
     expect(screen.getByRole("menuitem", { name: "Commit: unknown" })).toBeInTheDocument();
   });
 
   it("shows the commit without a time when DEPLOY_TIME is not a date", async () => {
     mockFetch(async () => jsonResponse({ commit: "0123456789abcdef", deployed_at: "unknown" }));
-    renderApp("/batches");
+    renderApp("/projects");
     await userEvent.click(screen.getByRole("button", { name: "Help" }));
     expect(await screen.findByRole("menuitem", { name: "Commit: 0123456" })).toBeInTheDocument();
   });

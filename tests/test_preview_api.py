@@ -1,7 +1,7 @@
 """Report preview (#16): a version's export bundle served over HTTP, so the preview in the
 app is the same page as the HTML and PDF exports."""
 import report_render
-from batches_support import (  # noqa: F401  (fixtures)
+from projects_support import (  # noqa: F401  (fixtures)
     api_app, client, err, path, root, storage_dir,
 )
 from jobs_support import sql

@@ -12,11 +12,11 @@ How the code works today:
 - Generated images use fixed filenames (`map.png`, `streetview.jpg`, ...) in `static/generated/`, so only one report's images can exist at a time.
 - `templates/index.html` renders both the live page and the HTML export (`is_export=True`).
 - `report_builder.compute_report(..., image_dir, ...)` wraps each external lookup so one failure does not stop the rest. It writes fixed filenames into whatever `image_dir` it is given and returns paths relative to the report's `index.html` (`images/map.png`), so the HTML must sit next to `images/`.
-- `scripts/generate_eagle_cove_reports.py` and `scripts/generate_eagle_cove_summary.py` import `app` only to get a template context. `render_report_html` in the batch script repeats the view-building glue in `app._build_report_view` and `app._build_page_context`, with Eagle Cove labels and groups instead of the defaults.
+- `scripts/generate_eagle_cove_reports.py` and `scripts/generate_eagle_cove_summary.py` import `app` only to get a template context. `render_report_html` in the project script repeats the view-building glue in `app._build_report_view` and `app._build_page_context`, with Eagle Cove labels and groups instead of the defaults.
 - `db.py` uses raw `sqlite3` with a new connection per call, no WAL, and ad-hoc `ALTER TABLE` checks in `init_db`. `property_reports` has one row per `objectid`, overwritten on each generation.
 - `config.py` reads the required API keys at import time, so every process needs the full environment.
 
-Scale: batches of about 55 properties, a small internal team, and slow, paid external APIs that sometimes fail (ArcGIS, Azure Maps, Google Street View, GPXZ).
+Scale: projects of about 55 properties, a small internal team, and slow, paid external APIs that sometimes fail (ArcGIS, Azure Maps, Google Street View, GPXZ).
 
 Assumptions. If one turns out wrong, revisit the listed decisions.
 
@@ -66,9 +66,9 @@ browser ──> Flask (one process group, one origin)
 
 ## D4. Background jobs: `jobs` table in SQLite and a separate worker process
 
-- **Decision:** a long-running worker process (for example `python -m worker`) polls a `jobs` table every 1 to 2 s. It claims a job atomically inside `BEGIN IMMEDIATE` (`UPDATE jobs SET status='running', worker_id=?, heartbeat_at=? WHERE id=? AND status='queued'`), runs it, and records progress, errors, and the attempt count. Default concurrency is 1, configurable to a small number, because the external APIs are paid and rate-limited. A partial unique index allows at most one active (`queued` or `running`) job per report, for jobs that have a `report_id`; batch-level jobs such as the summary sheet (#10) use the same rule keyed on `batch_id`. Each job has a timeout. A sweep requeues or fails jobs whose heartbeat is stale after a worker crash or timeout. Only errors classed as transient are retried, with bounded attempts and backoff.
+- **Decision:** a long-running worker process (for example `python -m worker`) polls a `jobs` table every 1 to 2 s. It claims a job atomically inside `BEGIN IMMEDIATE` (`UPDATE jobs SET status='running', worker_id=?, heartbeat_at=? WHERE id=? AND status='queued'`), runs it, and records progress, errors, and the attempt count. Default concurrency is 1, configurable to a small number, because the external APIs are paid and rate-limited. A partial unique index allows at most one active (`queued` or `running`) job per report, for jobs that have a `report_id`; project-level jobs such as the summary sheet (#10) use the same rule keyed on `project_id`. Each job has a timeout. A sweep requeues or fails jobs whose heartbeat is stale after a worker crash or timeout. Only errors classed as transient are retried, with bounded attempts and backoff.
 - **Options considered:** (a) in-process thread or `ThreadPoolExecutor`; (b) RQ + Redis; (c) Celery + Redis or RabbitMQ; (d) DB-backed jobs table + worker process.
-- **Why:** jobs survive restarts and can be inspected with plain SQL. Job state is in the same database as report status, so a status change and its job update commit together. There is no Redis to run. Batch progress (#10) is a `GROUP BY status` query.
+- **Why:** jobs survive restarts and can be inspected with plain SQL. Job state is in the same database as report status, so a status change and its job update commit together. There is no Redis to run. Project progress (#10) is a `GROUP BY status` query.
 - **Rejected:** in-process threads lose jobs on restart or deploy, and a background poller started with the app runs once per gunicorn worker (duplicate execution). Threads also tie slow external calls to the web process. Celery is too heavy for this scale.
 - **Upgrade path:** RQ + Redis, if throughput or scheduling outgrow polling. Keep the job payload a small JSON object (`{"report_id": ..., "resync": true}`) and the handler a plain function, so the swap is mechanical.
 - **Consequences:** two processes to run (#21), both with the full `config` environment. The poll interval sets job start latency. The frontend polls `GET /api/v1/jobs/{id}`; SSE is optional (#18).
@@ -79,7 +79,7 @@ browser ──> Flask (one process group, one origin)
 - **Decision:** store generated files under a configurable `STORAGE_DIR` outside `static/`:
   - `STORAGE_DIR/reports/<report_id>/v<version>/images/...`: whatever `compute_report` writes, unchanged, plus the copied static report assets (logos, diagrams).
   - `STORAGE_DIR/reports/<report_id>/v<version>/index.html` and `report.pdf`: the exports, next to `images/` so the relative `images/...` paths work as they do in `export/` today. A downloadable export is a zip of the version directory.
-  - `STORAGE_DIR/batches/<batch_id>/`: batch zips and summary sheets.
+  - `STORAGE_DIR/projects/<project_id>/`: project zips and summary sheets.
 
   An authenticated Flask route (for example `/files/reports/<id>/v<n>/<path>`) serves the files, not `/static`, so #12 permissions apply. A version directory never changes after the version is `ready`, so it can be cached and needs no `?t=` cache busting. The worker writes into a temporary directory and renames it into place when done, so a failed generation never leaves a half-written version.
 - **Interface:** a small `storage.py` module with functions such as `version_dir(report_id, version)`, `open_file(...)`, `asset_url(...)`, and `delete_version(...)`. Moving to S3 later means reimplementing these functions and serving presigned URLs.
@@ -90,7 +90,7 @@ browser ──> Flask (one process group, one origin)
 
 ## D6. One shared render path
 
-- **Decision:** move the "database rows + profile → template context → HTML" glue into one module (for example `report_render.py`). The preview route, worker, HTML and PDF export, and the remaining scripts all call it. The default and Eagle Cove label, group, and recommendation settings become a named **report profile**, stored on the batch or report (#6).
+- **Decision:** move the "database rows + profile → template context → HTML" glue into one module (for example `report_render.py`). The preview route, worker, HTML and PDF export, and the remaining scripts all call it. The default and Eagle Cove label, group, and recommendation settings become a named **report profile**, stored on the project or report (#6).
 - **Options considered:** (a) one shared module; (b) keep separate copies in `app.py` and the scripts.
 - **Why:** with separate copies, "preview matches export" (#16, #11) holds only by convention.
 - **Owner:** #9, because the worker needs it first; #11 uses it too. The change must keep behavior the same: `test_app.py` and `test_generate_eagle_cove_reports.py` pass unchanged, and output HTML for a sample report is identical or its diff is reviewed. **This touches report generation, so the plan for that issue must set `audit: required`.**
@@ -98,7 +98,7 @@ browser ──> Flask (one process group, one origin)
 
 ## D7. Overrides apply at generation, as a per-version snapshot
 
-- **Decision:** saved overrides stay keyed on the report (#6). When a version is created, `db._insert_version` copies the report's overrides into `report_versions.overrides_json` (migration 3), next to the attribute snapshot. The render path (`report_render.version_bundle`) and the summary sheet apply that snapshot with `report_fields.apply`. So the preview, HTML and PDF export, batch zip, and summary sheet all show the edits from the next regeneration on (#89).
+- **Decision:** saved overrides stay keyed on the report (#6). When a version is created, `db._insert_version` copies the report's overrides into `report_versions.overrides_json` (migration 3), next to the attribute snapshot. The render path (`report_render.version_bundle`) and the summary sheet apply that snapshot with `report_fields.apply`. So the preview, HTML and PDF export, project zip, and summary sheet all show the edits from the next regeneration on (#89).
 - **Options considered:** (a) snapshot at generation; (b) apply the report's current overrides at render time.
 - **Why:** a version is immutable (D5): its preview and exports must not change after it is `ready`, and older versions must keep rendering as they were generated. Applying current overrides at render time would change every past version on each edit. The editor already asks the user to regenerate after a save that affects the report (#64).
 - **Derived values:** the renderer builds the total score, the score breakdown, the score labels and colors, and the assessment recommendations from the attributes after the overrides are applied, so they follow edited inputs. `risk_rate` is entered by the assessor and is not derived from the scores, so an edit to it is shown as entered and does not change the scores. `notes` is internal and is never shown in the report. The item rows of an assessment section are not editable, so an edited section score (`score_z1` and the others) replaces that section's total and its place in the score breakdown, but the item rows keep their source scores. Version fields (parcel size, slope, WUI zone, fire station) replace the generated values in the report view.
@@ -108,11 +108,11 @@ browser ──> Flask (one process group, one origin)
 
 | Issue | What this doc fixes |
 |---|---|
-| #6 Data model | SQLite with WAL and `busy_timeout`; choose the migration tool; each report version maps to one storage directory; `jobs` table with a partial unique index; report profile on batch or report. |
+| #6 Data model | SQLite with WAL and `busy_timeout`; choose the migration tool; each report version maps to one storage directory; `jobs` table with a partial unique index; report profile on project or report. |
 | #7 API foundation | `create_app()` factory; `/api/v1` blueprint; same origin, so no CORS; choose OpenAPI tooling; health check includes worker heartbeat. |
 | #8 Reports API | Asset URLs come from `storage.py`; archive instead of delete. |
 | #9 Regeneration and jobs | `jobs` table and worker process; claim, heartbeat, and retry rules; one active job per report; owns the D6 render extraction (`audit: required`). |
-| #10 Batch operations | A batch fans out to one job per report; progress is a status aggregate; the summary sheet is a job. |
+| #10 Project operations | A project fans out to one job per report; progress is a status aggregate; the summary sheet is a job. |
 | #11 Export | The worker writes exports to `STORAGE_DIR` through the shared render path; the PDF renderer runs in the worker. |
 | #12 Auth | Same-origin session cookies fit best; the preview and `/files` routes are protected too. |
 | #13 UI/UX | The report preview is the server-rendered report in an iframe; the design system covers the app shell, not the report. |

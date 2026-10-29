@@ -222,7 +222,7 @@
           },
           {
             "in": "query",
-            "name": "batch_id",
+            "name": "project_id",
             "schema": {
               "type": "integer"
             },
@@ -323,7 +323,7 @@
           },
           {
             "in": "query",
-            "name": "batch_id",
+            "name": "project_id",
             "schema": {
               "type": "integer"
             },
@@ -1413,7 +1413,7 @@
         }
       ]
     },
-    "/api/v1/batches": {
+    "/api/v1/projects": {
       "post": {
         "responses": {
           "422": {
@@ -1429,7 +1429,7 @@
             "description": "Created",
             "headers": {
               "Location": {
-                "description": "URL of the batch",
+                "description": "URL of the project",
                 "schema": {
                   "type": "string"
                 }
@@ -1438,7 +1438,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Batch"
+                  "$ref": "#/components/schemas/Project"
                 }
               }
             }
@@ -1452,16 +1452,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateBatch"
+                "$ref": "#/components/schemas/CreateProject"
               }
             }
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "createBatch",
-        "description": "Create a batch from objectids, from the /reports list filters, or by importing a source layer (source is the layer URL, or eagle_cove_ha for the configured Eagle Cove HA layer; queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing."
+        "operationId": "createProject",
+        "description": "Create a project from objectids, from the /reports list filters, or by importing a source layer (source is the layer URL, or eagle_cove_ha for the configured Eagle Cove HA layer; queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing."
       },
       "get": {
         "parameters": [
@@ -1509,7 +1509,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BatchPage"
+                  "$ref": "#/components/schemas/ProjectPage"
                 }
               }
             }
@@ -1519,12 +1519,12 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "listBatches"
+        "operationId": "listProjects"
       }
     },
-    "/api/v1/batches/{batch_id}": {
+    "/api/v1/projects/{project_id}": {
       "get": {
         "responses": {
           "404": {
@@ -1535,7 +1535,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Batch"
+                  "$ref": "#/components/schemas/Project"
                 }
               }
             }
@@ -1545,14 +1545,14 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "getBatch"
+        "operationId": "getProject"
       },
       "parameters": [
         {
           "in": "path",
-          "name": "batch_id",
+          "name": "project_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1573,7 +1573,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Batch"
+                  "$ref": "#/components/schemas/Project"
                 }
               }
             }
@@ -1587,19 +1587,19 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateBatch"
+                "$ref": "#/components/schemas/UpdateProject"
               }
             }
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "updateBatch",
-        "description": "Change the batch's report template or Prepared for. Reports render on read, so previews, exports and existing versions follow the change."
+        "operationId": "updateProject",
+        "description": "Change the project's report template or Prepared for. Reports render on read, so previews, exports and existing versions follow the change."
       }
     },
-    "/api/v1/batches/{batch_id}/sync": {
+    "/api/v1/projects/{project_id}/sync": {
       "post": {
         "responses": {
           "409": {
@@ -1631,15 +1631,15 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "syncBatch",
-        "description": "Re-import the batch's source layer (source_url) into the batch (new features create draft reports; existing ones get updated attributes). Poll the job with getJob."
+        "operationId": "syncProject",
+        "description": "Re-import the project's source layer (source_url) into the project (new features create draft reports; existing ones get updated attributes). Poll the job with getJob."
       },
       "parameters": [
         {
           "in": "path",
-          "name": "batch_id",
+          "name": "project_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1648,7 +1648,7 @@
         }
       ]
     },
-    "/api/v1/batches/{batch_id}/regenerate": {
+    "/api/v1/projects/{project_id}/regenerate": {
       "post": {
         "responses": {
           "422": {
@@ -1676,21 +1676,21 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BatchRegenerate"
+                "$ref": "#/components/schemas/ProjectRegenerate"
               }
             }
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "regenerateBatch",
+        "operationId": "regenerateProject",
         "description": "Queue one regeneration job per report (all non-archived reports, or the given subset). Reports that cannot be queued, such as ones with an active job, are listed under skipped, so repeating the call is safe."
       },
       "parameters": [
         {
           "in": "path",
-          "name": "batch_id",
+          "name": "project_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1699,7 +1699,7 @@
         }
       ]
     },
-    "/api/v1/batches/{batch_id}/retry-failed": {
+    "/api/v1/projects/{project_id}/retry-failed": {
       "post": {
         "responses": {
           "409": {
@@ -1723,15 +1723,15 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "retryFailedBatchReports",
+        "operationId": "retryFailedProjectReports",
         "description": "Queue a new regeneration for each failed report only, repeating the resync flag of its last job."
       },
       "parameters": [
         {
           "in": "path",
-          "name": "batch_id",
+          "name": "project_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1740,7 +1740,7 @@
         }
       ]
     },
-    "/api/v1/batches/{batch_id}/progress": {
+    "/api/v1/projects/{project_id}/progress": {
       "get": {
         "responses": {
           "404": {
@@ -1751,7 +1751,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BatchProgress"
+                  "$ref": "#/components/schemas/ProjectProgress"
                 }
               }
             }
@@ -1761,15 +1761,15 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "getBatchProgress",
+        "operationId": "getProjectProgress",
         "description": "Poll until done is true."
       },
       "parameters": [
         {
           "in": "path",
-          "name": "batch_id",
+          "name": "project_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1778,7 +1778,7 @@
         }
       ]
     },
-    "/api/v1/batches/{batch_id}/summary": {
+    "/api/v1/projects/{project_id}/summary": {
       "post": {
         "responses": {
           "409": {
@@ -1810,15 +1810,15 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "generateBatchSummary",
-        "description": "Generate the summary sheet from the batch's current report data (Eagle Cove batches only). Poll the job; result.url downloads the HTML."
+        "operationId": "generateProjectSummary",
+        "description": "Generate the summary sheet from the project's current report data (Eagle Cove projects only). Poll the job; result.url downloads the HTML."
       },
       "parameters": [
         {
           "in": "path",
-          "name": "batch_id",
+          "name": "project_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1897,13 +1897,13 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "downloadBatchSummary",
-        "description": "Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary. With disposition=inline the browser shows it instead of downloading it."
+        "operationId": "downloadProjectSummary",
+        "description": "Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateProjectSummary. With disposition=inline the browser shows it instead of downloading it."
       }
     },
-    "/api/v1/batches/{batch_id}/export": {
+    "/api/v1/projects/{project_id}/export": {
       "get": {
         "responses": {
           "404": {
@@ -1913,7 +1913,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           },
           "200": {
-            "description": "The batch zip",
+            "description": "The project zip",
             "content": {
               "application/zip": {
                 "schema": {
@@ -1933,15 +1933,15 @@
           }
         },
         "tags": [
-          "batches"
+          "projects"
         ],
-        "operationId": "exportBatch",
-        "description": "Download every non-archived report in the batch as one zip: batch-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID, else the address, for Eagle Cove batches, else report-<id>), batch-<id>/summary.html when a summary sheet exists, and batch-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only."
+        "operationId": "exportProject",
+        "description": "Download every non-archived report in the project as one zip: project-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID, else the address, for Eagle Cove projects, else report-<id>), project-<id>/summary.html when a summary sheet exists, and project-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only."
       },
       "parameters": [
         {
           "in": "path",
-          "name": "batch_id",
+          "name": "project_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1977,7 +1977,7 @@
           "arcgis"
         ],
         "operationId": "listArcgisLayers",
-        "description": "Every feature layer of the feature services in the ArcGIS org, marked compatible when it can be a batch source. Not paginated. Cached for 300 seconds."
+        "description": "Every feature layer of the feature services in the ArcGIS org, marked compatible when it can be a project source. Not paginated. Cached for 300 seconds."
       }
     },
     "/api/v1/reports/{report_id}/ai/edit": {
@@ -2448,12 +2448,12 @@
       "description": "Background jobs run by the worker process (python -m worker)"
     },
     {
-      "name": "batches",
-      "description": "Batches of reports: create, bulk regenerate, progress, retry failures, Eagle Cove import and summary sheet"
+      "name": "projects",
+      "description": "Projects of reports: create, bulk regenerate, progress, retry failures, Eagle Cove import and summary sheet"
     },
     {
       "name": "arcgis",
-      "description": "Feature layers in the ArcGIS org, for importing into a batch"
+      "description": "Feature layers in the ArcGIS org, for importing into a project"
     },
     {
       "name": "ai",
@@ -2658,7 +2658,7 @@
             "description": "Assessment date, epoch milliseconds as in the source layer",
             "nullable": true
           },
-          "batch_id": {
+          "project_id": {
             "type": "integer",
             "nullable": true
           },
@@ -2668,7 +2668,7 @@
           },
           "template": {
             "type": "string",
-            "description": "The batch's report template; home without a batch"
+            "description": "The project's report template; home without a project"
           },
           "status": {
             "type": "string"
@@ -3095,7 +3095,7 @@
             "description": "Assessment date, epoch milliseconds as in the source layer",
             "nullable": true
           },
-          "batch_id": {
+          "project_id": {
             "type": "integer",
             "nullable": true
           },
@@ -3105,7 +3105,7 @@
           },
           "template": {
             "type": "string",
-            "description": "The batch's report template; home without a batch"
+            "description": "The project's report template; home without a project"
           },
           "status": {
             "type": "string"
@@ -3341,7 +3341,7 @@
             "type": "integer",
             "nullable": true
           },
-          "batch_id": {
+          "project_id": {
             "type": "integer",
             "nullable": true
           },
@@ -3385,7 +3385,7 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 1000,
-            "description": "Reports to regenerate, from any batches (max 1000)",
+            "description": "Reports to regenerate, from any projects (max 1000)",
             "items": {
               "type": "integer"
             }
@@ -3425,7 +3425,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "not_found, archived, active_job, resync_unsupported or batch_sync_active"
+            "description": "not_found, archived, active_job, resync_unsupported or project_sync_active"
           },
           "job_id": {
             "type": "integer",
@@ -3442,9 +3442,9 @@
       "BulkEnqueue": {
         "type": "object",
         "properties": {
-          "batch_id": {
+          "project_id": {
             "type": "integer",
-            "description": "Absent for a cross-batch selection"
+            "description": "Absent for a cross-project selection"
           },
           "enqueued": {
             "type": "array",
@@ -3618,42 +3618,42 @@
           },
           "file": {
             "type": "string",
-            "description": "Output file name (batch_summary)"
+            "description": "Output file name (project_summary)"
           },
           "url": {
             "type": "string",
-            "description": "Download URL of the output (batch_summary)"
+            "description": "Download URL of the output (project_summary)"
           },
           "rows": {
             "type": "integer",
-            "description": "Summary rows (batch_summary)"
+            "description": "Summary rows (project_summary)"
           },
           "pending": {
             "type": "integer",
-            "description": "Summary rows whose report has no version yet (batch_summary)"
+            "description": "Summary rows whose report has no version yet (project_summary)"
           },
           "thumbnails_missing": {
             "type": "integer",
-            "description": "Summary rows without a thumbnail (batch_summary)"
+            "description": "Summary rows without a thumbnail (project_summary)"
           },
           "created": {
             "type": "integer",
-            "description": "Reports created (sync_batch_source)"
+            "description": "Reports created (sync_project_source)"
           },
           "updated": {
             "type": "integer",
-            "description": "Existing reports whose feature was updated (sync_batch_source)"
+            "description": "Existing reports whose feature was updated (sync_project_source)"
           },
           "conflicts": {
             "type": "array",
-            "description": "Reports in another batch, left untouched (sync_batch_source)",
+            "description": "Reports in another project, left untouched (sync_project_source)",
             "items": {
               "type": "integer"
             }
           },
           "missing": {
             "type": "array",
-            "description": "Objectids of batch reports no longer in the layer (sync_batch_source)",
+            "description": "Objectids of project reports no longer in the layer (sync_project_source)",
             "items": {
               "type": "integer"
             }
@@ -3676,7 +3676,7 @@
           },
           "duplicate_building_ids": {
             "type": "array",
-            "description": "BuildingIDs that occur on more than one feature (sync_batch_source)",
+            "description": "BuildingIDs that occur on more than one feature (sync_project_source)",
             "items": {
               "type": "string"
             }
@@ -3701,7 +3701,7 @@
             "type": "integer",
             "nullable": true
           },
-          "batch_id": {
+          "project_id": {
             "type": "integer",
             "nullable": true
           },
@@ -3775,7 +3775,7 @@
         ],
         "additionalProperties": false
       },
-      "BatchFilter": {
+      "ProjectFilter": {
         "type": "object",
         "properties": {
           "q": {
@@ -3805,7 +3805,7 @@
         },
         "additionalProperties": false
       },
-      "CreateBatch": {
+      "CreateProject": {
         "type": "object",
         "properties": {
           "name": {
@@ -3848,13 +3848,13 @@
             "description": "Select the reports GET /reports would list",
             "allOf": [
               {
-                "$ref": "#/components/schemas/BatchFilter"
+                "$ref": "#/components/schemas/ProjectFilter"
               }
             ]
           },
           "source": {
             "type": "string",
-            "description": "URL of an ArcGIS point feature layer with the Eagle Cove HA schema to import into the new batch (queues a sync job). eagle_cove_ha is the configured Eagle Cove HA layer"
+            "description": "URL of an ArcGIS point feature layer with the Eagle Cove HA schema to import into the new project (queues a sync job). eagle_cove_ha is the configured Eagle Cove HA layer"
           }
         },
         "required": [
@@ -3862,7 +3862,7 @@
         ],
         "additionalProperties": false
       },
-      "Batch": {
+      "Project": {
         "type": "object",
         "properties": {
           "id": {
@@ -3876,7 +3876,7 @@
           },
           "source_url": {
             "type": "string",
-            "description": "URL of the layer the batch imports from (eagle_cove batches)",
+            "description": "URL of the layer the project imports from (eagle_cove projects)",
             "nullable": true
           },
           "template": {
@@ -3903,7 +3903,7 @@
             }
           },
           "active_job": {
-            "description": "The queued or running batch-level job (sync or summary), if any",
+            "description": "The queued or running project-level job (sync or summary), if any",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Job"
@@ -3932,13 +3932,13 @@
         ],
         "additionalProperties": false
       },
-      "BatchPage": {
+      "ProjectPage": {
         "type": "object",
         "properties": {
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Batch"
+              "$ref": "#/components/schemas/Project"
             }
           },
           "meta": {
@@ -3951,7 +3951,7 @@
         ],
         "additionalProperties": false
       },
-      "UpdateBatch": {
+      "UpdateProject": {
         "type": "object",
         "properties": {
           "template": {
@@ -3971,14 +3971,14 @@
         },
         "additionalProperties": false
       },
-      "BatchRegenerate": {
+      "ProjectRegenerate": {
         "type": "object",
         "properties": {
           "report_ids": {
             "type": "array",
             "minItems": 1,
             "maxItems": 1000,
-            "description": "Subset of the batch (default: all non-archived reports)",
+            "description": "Subset of the project (default: all non-archived reports)",
             "items": {
               "type": "integer"
             }
@@ -4041,7 +4041,7 @@
         ],
         "additionalProperties": false
       },
-      "BatchJobRef": {
+      "ProjectJobRef": {
         "type": "object",
         "properties": {
           "id": {
@@ -4065,7 +4065,7 @@
         ],
         "additionalProperties": false
       },
-      "BatchProgress": {
+      "ProjectProgress": {
         "type": "object",
         "properties": {
           "counts": {
@@ -4092,9 +4092,9 @@
             "type": "integer",
             "description": "Queued or running report jobs"
           },
-          "batch_jobs": {
+          "project_jobs": {
             "type": "object",
-            "description": "Latest sync_batch_source and batch_summary jobs",
+            "description": "Latest sync_project_source and project_summary jobs",
             "additionalProperties": {
               "anyOf": [
                 {
@@ -4102,7 +4102,7 @@
                   "nullable": true
                 },
                 {
-                  "$ref": "#/components/schemas/BatchJobRef"
+                  "$ref": "#/components/schemas/ProjectJobRef"
                 }
               ]
             }
@@ -4110,10 +4110,10 @@
         },
         "required": [
           "active_jobs",
-          "batch_jobs",
           "counts",
           "done",
           "failures",
+          "project_jobs",
           "total"
         ],
         "additionalProperties": false
@@ -4123,7 +4123,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "Layer URL, the batch source"
+            "description": "Layer URL, the project source"
           },
           "name": {
             "type": "string",
@@ -4788,8 +4788,8 @@
           }
         }
       },
-      "SERVICE_UNAVAILABLE": {
-        "description": "Service Unavailable",
+      "BAD_GATEWAY": {
+        "description": "Bad Gateway",
         "content": {
           "application/json": {
             "schema": {
@@ -4798,8 +4798,8 @@
           }
         }
       },
-      "BAD_GATEWAY": {
-        "description": "Bad Gateway",
+      "SERVICE_UNAVAILABLE": {
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {

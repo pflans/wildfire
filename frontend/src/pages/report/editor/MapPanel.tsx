@@ -19,7 +19,7 @@ const LAYERS: { name: "show_parcels" | "show_footprints"; label: string; layer: 
 
 /**
  * Reference map panel (#135): toggles the parcel and building footprint layers and sets the
- * satellite map's zoom. Each setting either overrides the default (the batch's, else the
+ * satellite map's zoom. Each setting either overrides the default (the project's, else the
  * built-in one) or uses it. A preview of the map shows the saved settings (without the locations
  * of concern). `onUpdated` gets the new settings, which show in the report from the
  * next regeneration on.
@@ -39,7 +39,7 @@ export function MapPanel({
   const [failedPreview, setFailedPreview] = useState<string | null>(null);
   const { map } = report;
   const off = disabled || busy;
-  const defaultName = report.batch_id != null ? "batch default" : "default";
+  const defaultName = report.project_id != null ? "project default" : "default";
   // Without a zoom override the effective zoom is the default.
   // The settings in the URL make the browser fetch a new preview whenever they change.
   const { show_parcels: parcels, show_footprints: footprints, zoom } = map.effective;
