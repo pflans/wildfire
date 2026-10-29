@@ -421,8 +421,6 @@ export function ReportDetailPage() {
                   "—"
                 )}
               </dd>
-              <dt>Profile</dt>
-              <dd>{report.profile}</dd>
               <dt>ParcelID</dt>
               <dd className="mono">{String(report.parcel_id ?? "—")}</dd>
               <dt>BuildingID</dt>
@@ -460,9 +458,7 @@ export function ReportDetailPage() {
                   </p>
                 </div>
               ) : (
-                <p className="field-help">
-                  Re-sync is not available for this report&apos;s profile.
-                </p>
+                <p className="field-help">Re-sync is not available for this report.</p>
               )}
               {report.override_count > 0 && (
                 <p>

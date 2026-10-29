@@ -65,8 +65,11 @@ def _polygon_findings(properties):
     fuel_type = properties.get("Fuel_Type")
     if fuel_type:
         parts.append(f"Fuel type: {FUEL_TYPE_NAMES.get(fuel_type, fuel_type)}.")
-    if properties.get("Notes"):
-        parts.append(properties["Notes"].strip())
+    # The WildwoodRisk org's Recommended_Treatment layer names the field Findings; the old
+    # org's copy named it Notes.
+    text = properties.get("Findings") or properties.get("Notes")
+    if text and text.strip():
+        parts.append(text.strip())
     return " ".join(parts) or None
 
 

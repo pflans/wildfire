@@ -8,8 +8,6 @@ import { NEW_PROJECT_ENABLED } from "./flags";
 
 type Project = Schemas["Project"];
 
-const PROFILES: Record<string, string> = { default: "Default", eagle_cove: "Eagle Cove" };
-
 /** Every project, newest first, with its status counts. Each row opens the project progress page. */
 export function ProjectsPage() {
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -86,7 +84,6 @@ export function ProjectsPage() {
             <thead>
               <tr>
                 <th>Project</th>
-                <th>Profile</th>
                 <th className="num">Reports</th>
                 <th>Progress</th>
                 <th className="sorted">Created</th>
@@ -100,7 +97,6 @@ export function ProjectsPage() {
                       {b.name}
                     </Link>
                   </td>
-                  <td>{PROFILES[b.profile] ?? b.profile}</td>
                   <td className="num">{b.report_count}</td>
                   <td style={{ minWidth: 200 }}>
                     <ProjectBar counts={b.counts} total={b.report_count} />

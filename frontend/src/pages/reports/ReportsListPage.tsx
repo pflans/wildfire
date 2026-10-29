@@ -225,7 +225,7 @@ export function ReportsListPage() {
             ? ` Skipped ${result.skipped.length} (${skippedText(result.skipped)}).`
             : "") +
           (result.skipped.some((s) => s.reason === "resync_unsupported")
-            ? " Re-sync works only for default-profile reports; regenerate those without re-sync."
+            ? " Some reports can't be re-synced; regenerate those without re-sync."
             : ""),
       );
     } catch (e) {
