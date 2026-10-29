@@ -49,7 +49,7 @@ def _fetch(client, image_dir):
 
 def test_numbers_polygons_before_markers_in_objectid_order(tmp_path):
     polygons = [
-        {"properties": {"OBJECTID": 8, "Fuel_Type": "CON", "Notes": "Standing dead "}, "geometry": _square(0.0005, 0.0005)},
+        {"properties": {"OBJECTID": 8, "Fuel_Type": "CON", "Findings": "Standing dead "}, "geometry": _square(0.0005, 0.0005)},
     ]
     markers = [
         {"properties": {"OBJECTID": 5, "findings": "Vent unscreened", "recom": "Screen vent"}, "geometry": _point(0.0006, 0.0006)},
@@ -179,3 +179,21 @@ def test_default_recommendations_leave_markers_and_unknown_fuel_types_alone():
         {"kind": "marker", "findings": "Woodpile", "recommendations": "Move it."},
     ]
     assert locations_of_concern.with_default_recommendations(locations) == locations
+
+
+def test_polygon_findings_read_the_findings_field(tmp_path):
+    polygons = [{"properties": {"OBJECTID": 1, "Fuel_Type": "GO", "Findings": " Dense oak "},
+                 "geometry": _square(0.0005, 0.0005)}]
+
+    locations, _ = _fetch(_client(polygons, []), tmp_path)
+
+    assert locations[0]["findings"] == "Fuel type: Gambel Oak. Dense oak"
+
+
+def test_polygon_without_fuel_type_keeps_its_findings(tmp_path):
+    polygons = [{"properties": {"OBJECTID": 1, "Findings": "Dense brush around conifers"},
+                 "geometry": _square(0.0005, 0.0005)}]
+
+    locations, _ = _fetch(_client(polygons, []), tmp_path)
+
+    assert locations[0]["findings"] == "Dense brush around conifers"
