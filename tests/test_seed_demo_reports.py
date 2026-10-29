@@ -36,7 +36,7 @@ def test_seed_300_reports(seed_module, tmp_path):
     for status in ("ready", "failed", "draft", "archived"):
         assert counts["statuses"][status] >= 1
     assert counts["statuses"]["queued"] + counts["statuses"]["generating"] >= 1
-    assert {i["batch_id"] for i in items} == {1, 2, 3}
+    assert {i["project_id"] for i in items} == {1, 2, 3}
     failed = [i for i in items if i["status"] == "failed"]
     assert failed and all(i["last_error"] for i in failed)
     assert all(i["last_error"] is None for i in items if i["status"] != "failed")

@@ -1,4 +1,4 @@
-"""ArcGIS org layers that batches can import (the WildwoodRisk org credentials)."""
+"""ArcGIS org layers that projects can import (the WildwoodRisk org credentials)."""
 import time
 
 import marshmallow as ma
@@ -14,7 +14,7 @@ from api.errors import abort
 
 blp = Blueprint(
     "arcgis", __name__, url_prefix="/api/v1/arcgis",
-    description="Feature layers in the ArcGIS org, for importing into a batch",
+    description="Feature layers in the ArcGIS org, for importing into a project",
 )
 
 # Fields a source layer needs to be imported with the Eagle Cove report profile. BuildingID is
@@ -27,7 +27,7 @@ _cache = {}
 
 
 class ArcgisLayerSchema(ma.Schema):
-    url = ma.fields.String(required=True, metadata={"description": "Layer URL, the batch source"})
+    url = ma.fields.String(required=True, metadata={"description": "Layer URL, the project source"})
     name = ma.fields.String(required=True, metadata={"description": "Layer name"})
     service = ma.fields.String(required=True, metadata={"description": "Title of the service item"})
     compatible = ma.fields.Boolean(required=True, metadata={
@@ -94,7 +94,7 @@ def _org_layers(token):
 @blp.doc(
     operationId="listArcgisLayers",
     description="Every feature layer of the feature services in the ArcGIS org, marked "
-                "compatible when it can be a batch source. Not paginated. Cached for "
+                "compatible when it can be a project source. Not paginated. Cached for "
                 f"{CACHE_SECONDS} seconds.",
 )
 @blp.response(200, ArcgisLayerListSchema)

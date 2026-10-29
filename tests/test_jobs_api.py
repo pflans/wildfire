@@ -8,7 +8,7 @@ import db
 from jobs_support import actions, report_status, seed_report, sql
 
 JOB_KEYS = {
-    "id", "type", "status", "report_id", "batch_id", "payload", "attempts", "max_attempts",
+    "id", "type", "status", "report_id", "project_id", "payload", "attempts", "max_attempts",
     "progress", "result", "error", "run_after", "heartbeat_at", "created_at", "started_at",
     "finished_at",
 }
@@ -101,9 +101,9 @@ def test_regenerate_archived_409_no_job(client, path, rid):
 
 
 def test_resync_on_eagle_cove_409_but_plain_regenerate_ok(client, path):
-    batch = db.create_batch(path, "ec", profile="eagle_cove")
+    project = db.create_project(path, "ec", profile="eagle_cove")
     db.upsert_features(path, "OBJECTID", [{"attributes": {"OBJECTID": 7}, "geometry": {"x": 1, "y": 2}}], "t")
-    r = db.create_report(path, 7, batch_id=batch)
+    r = db.create_report(path, 7, project_id=project)
     err(post(client, r, json={"resync": True}), 409, "conflict")
     assert sql(path, "SELECT COUNT(*) FROM jobs")[0][0] == 0
     assert post(client, r).status_code == 202

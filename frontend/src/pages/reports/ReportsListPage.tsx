@@ -74,7 +74,7 @@ export function ReportsListPage() {
   const [snack, setSnack] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
-  const [batchNames, setBatchNames] = useState<Record<number, string>>({});
+  const [projectNames, setProjectNames] = useState<Record<number, string>>({});
   // The reports of the open AI summary dialog; "stale" for every stale summary.
   const [aiDialog, setAiDialog] = useState<number[] | "stale" | null>(null);
   const [aiJobId, setAiJobId] = useState<number | null>(() => {
@@ -136,12 +136,12 @@ export function ReportsListPage() {
     return () => clearInterval(id);
   }, [active]);
 
-  // Names for the "in <batch>" sub-line (the top bar loads the same list for its picker).
+  // Names for the "in <project>" sub-line (the top bar loads the same list for its picker).
   useEffect(() => {
-    if (state.batch == null) return;
+    if (state.project == null) return;
     const controller = new AbortController();
     api
-      .GET("/api/v1/batches", {
+      .GET("/api/v1/projects", {
         params: { query: { per_page: 100, sort: "-created_at" } },
         signal: controller.signal,
       })
@@ -149,12 +149,12 @@ export function ReportsListPage() {
       .then(
         (page) => {
           if (!Array.isArray(page?.data)) return;
-          setBatchNames(Object.fromEntries(page.data.map((b) => [b.id, b.name])));
+          setProjectNames(Object.fromEntries(page.data.map((b) => [b.id, b.name])));
         },
         () => undefined,
       );
     return () => controller.abort();
-  }, [state.batch]);
+  }, [state.project]);
 
   // Auto-dismiss the snackbar.
   useEffect(() => {
@@ -276,7 +276,7 @@ export function ReportsListPage() {
             <h2>No reports yet</h2>
             <p className="muted">
               Create a project to start generating reports.{" "}
-              <Link to="/batches">Go to projects</Link>
+              <Link to="/projects">Go to projects</Link>
             </p>
           </div>
         </section>
@@ -286,8 +286,10 @@ export function ReportsListPage() {
             <Scorecards
               counts={counts}
               state={state}
-              batchName={
-                state.batch != null ? (batchNames[state.batch] ?? `project ${state.batch}`) : null
+              projectName={
+                state.project != null
+                  ? (projectNames[state.project] ?? `project ${state.project}`)
+                  : null
               }
               onSelect={(statuses: Status[]) => changeFilters({ statuses })}
             />

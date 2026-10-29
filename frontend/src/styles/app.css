@@ -67,7 +67,7 @@ button.scorecard:focus-visible {
   display: flex;
 }
 
-/* Batch progress (wireframe 05): counts only, not filters */
+/* Project progress (wireframe 05): counts only, not filters */
 .scorecards.static {
   grid-template-columns: repeat(5, 1fr);
 }

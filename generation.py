@@ -6,8 +6,8 @@ changed here; db.complete_regeneration snapshots them into the new version (#89)
 an uploaded cover image into it (#114). The report's map settings pick the layers drawn on
 the map, and the version records them (#133).
 
-sync_batch_source imports the batch's source layer, an Eagle Cove-schema layer, into the batch
-(features stored under negative objectids, see db.layer_objectid); batch_summary lives in
+sync_project_source imports the project's source layer, an Eagle Cove-schema layer, into the project
+(features stored under negative objectids, see db.layer_objectid); project_summary lives in
 summary_sheet.
 
 ai_edit runs the AI edit of a report's findings and notes (#170); it is queued on a report's
@@ -175,7 +175,7 @@ def _locate_eagle_cove(objectid, ctx):
     if not rows:
         raise GenerationError(
             f"No synced Eagle Cove feature for objectid {objectid}; "
-            "run POST /batches/{id}/sync."
+            "run POST /projects/{id}/sync."
         )
     lat, lon = rows[0]["lat"], rows[0]["lon"]
     if lat is None or lon is None:
@@ -387,7 +387,7 @@ def ai_summary_batch(job, ctx):
                  "after_result_id": db.max_ai_result_id(ctx.db_path),
                  "input_hashes": {str(rid): ai_inputs.input_hash(p) for rid, p in selected.items()}}
         if not selected:
-            return db.complete_batch_job(ctx.db_path, job["id"], job["worker_id"],
+            return db.complete_project_job(ctx.db_path, job["id"], job["worker_id"],
                                          {"run_report": _run_report(state, [], [])})
         with _ai_errors():
             batch = client.messages.batches.create(requests=[
@@ -423,7 +423,7 @@ def ai_summary_batch(job, ctx):
         ctx.progress("store", i + 1, total)
     failures += [{"report_id": int(rid), "error": "no result returned"}
                  for rid in payload["input_hashes"] if rid not in returned]
-    return db.complete_batch_job(ctx.db_path, job["id"], job["worker_id"], {
+    return db.complete_project_job(ctx.db_path, job["id"], job["worker_id"], {
         "run_report": _run_report(payload, usages, failures, processed)})
 
 
@@ -465,12 +465,12 @@ def _run_report(state, usages, failures, processed=0):
     }
 
 
-def sync_batch_source(job, ctx):
-    """Handler for 'sync_batch_source' jobs: import the batch's source layer into the batch."""
+def sync_project_source(job, ctx):
+    """Handler for 'sync_project_source' jobs: import the project's source layer into the project."""
     payload = json.loads(job["payload_json"] or "{}")
-    layer = db.get_batch_source_layer(ctx.db_path, job["batch_id"])
+    layer = db.get_project_source_layer(ctx.db_path, job["project_id"])
     if layer is None:
-        raise GenerationError(f"Batch {job['batch_id']} has no source layer.")
+        raise GenerationError(f"Project {job['project_id']} has no source layer.")
 
     ctx.progress("fetch", 0, 2)
     result = arcgis_client.fetch_all_features(
@@ -479,16 +479,16 @@ def sync_batch_source(job, ctx):
     id_field = result.get("objectIdFieldName") or "OBJECTID"
 
     ctx.progress("import", 1, 2)
-    return db.complete_batch_sync(
-        ctx.db_path, job["id"], job["worker_id"], job["batch_id"], result["features"], id_field,
+    return db.complete_project_sync(
+        ctx.db_path, job["id"], job["worker_id"], job["project_id"], result["features"], id_field,
         datetime.now(timezone.utc).isoformat(), actor=ctx.actor,
     )
 
 
 HANDLERS = {
     "regenerate_report": regenerate_report,
-    "sync_batch_source": sync_batch_source,
-    "batch_summary": summary_sheet.batch_summary,
+    "sync_project_source": sync_project_source,
+    "project_summary": summary_sheet.project_summary,
     "ai_edit": ai_edit_report,
     "ai_summary": ai_summary_report,
     "ai_summary_batch": ai_summary_batch,

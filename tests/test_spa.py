@@ -34,7 +34,7 @@ def client(tmp_path, dist):
 
 
 @pytest.mark.parametrize("path", [
-    "/reports", "/reports/", "/reports/12", "/reports/12/history", "/batches", "/batches/3", "/login",
+    "/reports", "/reports/", "/reports/12", "/reports/12/history", "/projects", "/projects/3", "/batches/3", "/login",
 ])
 def test_client_routes_serve_index_html(client, path):
     resp = client.get(path)
@@ -49,7 +49,7 @@ def test_jobs_is_not_a_client_route_yet(client):
 
 
 def test_query_string_is_kept_for_the_client(client):
-    resp = client.get("/reports?status=failed&batch=3&q=elm")
+    resp = client.get("/reports?status=failed&project=3&q=elm")
     assert resp.status_code == 200
     assert resp.get_data(as_text=True) == INDEX_HTML
 

@@ -16,7 +16,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     address: "PARK CITY | 9828 N SummitView Dr",
     parcel_id: "SS-102",
     building_id: "B-0410",
-    batch_id: 2,
+    project_id: 2,
     profile: "eagle_cove",
     template: "home",
     status: "ready",
@@ -125,7 +125,7 @@ describe("report detail", () => {
     expect(details.getByText(formatDateTime("2026-10-10T14:59:00+00:00"))).toBeInTheDocument();
     expect(details.getByText("SS-102")).toBeInTheDocument();
     expect(details.getByText("B-0410")).toBeInTheDocument();
-    expect(details.getByRole("link", { name: "Project 2" })).toHaveAttribute("href", "/batches/2");
+    expect(details.getByRole("link", { name: "Project 2" })).toHaveAttribute("href", "/projects/2");
     // The AI summary is in the editor only.
     expect(screen.queryByRole("region", { name: "AI summary" })).toBeNull();
   });

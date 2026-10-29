@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import scripts.generate_eagle_cove_reports as batch
+import scripts.generate_eagle_cove_reports as project
 
 
 def _ha_feature(building_id, parcel_id, lat=40.682, lon=-111.502):
@@ -51,7 +51,7 @@ def _extract_section(html, anchor_id):
 
 def test_render_report_html_renders_real_attrs_without_error():
     attrs = _eagle_cove_attrs()
-    html = batch.render_report_html(attrs, _computed_stub())
+    html = project.render_report_html(attrs, _computed_stub())
     assert "2691 EAGLE COVE DR" in html
     assert "Roof coverings damaged or not intact" in html  # confirms Fix 1 landed
 
@@ -62,7 +62,7 @@ def test_render_report_html_roof_intact_zero_reads_as_a_risk():
     # regression test that would have caught Fix 1's backwards label and Fix 4's
     # hardcoded-global bug together.
     attrs = _eagle_cove_attrs(st_roof_intact=0)
-    html = batch.render_report_html(attrs, _computed_stub())
+    html = project.render_report_html(attrs, _computed_stub())
     structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
     assert "Roof coverings damaged or not intact" in structural_section
 
@@ -76,7 +76,7 @@ def test_render_report_html_roof_intact_zero_reads_as_a_risk():
 def test_render_report_html_roof_intact_one_reads_as_no_risk():
     # st_roof_intact=1 (raw ArcGIS value) means "is intact" -- no defect. Must render "N".
     attrs = _eagle_cove_attrs(st_roof_intact=1)
-    html = batch.render_report_html(attrs, _computed_stub())
+    html = project.render_report_html(attrs, _computed_stub())
     structural_section = _extract_section(html, "structural-hardening-and-ember-resistance")
 
     roof_row_start = structural_section.index("Roof coverings damaged or not intact")
@@ -95,7 +95,7 @@ def _recommendations_box_after(html, anchor_id):
 
 def test_render_report_html_shows_triggered_recommendations_and_empty_state():
     attrs = _eagle_cove_attrs(ac_slope_score=3, z1_mulch=1, st_roof_intact=1)
-    html = batch.render_report_html(attrs, _computed_stub())
+    html = project.render_report_html(attrs, _computed_stub())
     assert "Steep slope: increase defensible space distances downslope" in _recommendations_box_after(html, "site-and-access")
     assert "Zone 1: replace combustible mulch" in _recommendations_box_after(html, "zone-1")
     assert "No priority recommendations triggered by scored items." in _recommendations_box_after(html, "zone-3")
@@ -123,7 +123,7 @@ def test_generates_one_output_dir_per_building_id(mock_client, mock_geometry, mo
     }
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
-        results = batch.generate_all(output_root=str(tmp_path))
+        results = project.generate_all(output_root=str(tmp_path))
 
     assert (tmp_path / "2-23" / "index.html").exists()
     assert (tmp_path / "2-1" / "index.html").exists()
@@ -134,7 +134,7 @@ def test_generates_one_output_dir_per_building_id(mock_client, mock_geometry, mo
 @patch("scripts.generate_eagle_cove_reports.report_builder")
 @patch("generation.geometry")
 @patch("scripts.generate_eagle_cove_reports.arcgis_client")
-def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_report_builder, tmp_path):
+def test_one_failure_does_not_stop_the_project(mock_client, mock_geometry, mock_report_builder, tmp_path):
     mock_client.get_access_token.return_value = "fake-token"
     mock_client.fetch_all_features.return_value = {
         "features": [_ha_feature("2-23", "CEM-II-71-1AM"), _ha_feature("2-1", "CEM-II-109-1AM")],
@@ -152,7 +152,7 @@ def test_one_failure_does_not_stop_the_batch(mock_client, mock_geometry, mock_re
     }]
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
-        results = batch.generate_all(output_root=str(tmp_path))
+        results = project.generate_all(output_root=str(tmp_path))
 
     # 2-23 has no parcel; that no longer fails it (#139), so compute_report's error does
     assert mock_report_builder.compute_report.call_args_list[0].args[2] is None
@@ -181,7 +181,7 @@ def test_only_flag_generates_a_single_building(mock_client, mock_geometry, mock_
     }
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
-        results = batch.generate_all(output_root=str(tmp_path), only_building_id="2-23")
+        results = project.generate_all(output_root=str(tmp_path), only_building_id="2-23")
 
     assert len(results["succeeded"]) == 1
     assert results["succeeded"][0] == "2-23"
@@ -199,7 +199,7 @@ def test_dry_run_never_calls_compute_report(mock_client, mock_geometry, mock_rep
     mock_geometry.find_nearest_feature_within.return_value = None
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
-        results = batch.generate_all(output_root=str(tmp_path), dry_run=True)
+        results = project.generate_all(output_root=str(tmp_path), dry_run=True)
 
     mock_report_builder.compute_report.assert_not_called()
     assert len(results["succeeded"]) == 1
@@ -227,7 +227,7 @@ def test_parcel_fallback_to_point_in_polygon_is_used_when_parcel_id_match_fails(
     }
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
-        results = batch.generate_all(output_root=str(tmp_path))
+        results = project.generate_all(output_root=str(tmp_path))
 
     assert results["succeeded"] == ["2-23"]
     args, kwargs = mock_report_builder.compute_report.call_args
@@ -255,7 +255,7 @@ def test_no_footprint_in_parcel_passes_no_building_geometry(mock_client, mock_ge
     }
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
-        results = batch.generate_all(output_root=str(tmp_path))
+        results = project.generate_all(output_root=str(tmp_path))
 
     assert results["succeeded"] == ["2-23"]
     args, kwargs = mock_report_builder.compute_report.call_args
@@ -284,7 +284,7 @@ def test_success_print_surfaces_point_in_polygon_fallback(mock_client, mock_geom
     }
 
     with patch("scripts.generate_eagle_cove_reports.render_report_html", return_value="<html></html>"):
-        batch.generate_all(output_root=str(tmp_path))
+        project.generate_all(output_root=str(tmp_path))
 
     out = capsys.readouterr().out
     assert "point-in-polygon fallback" in out
@@ -297,7 +297,7 @@ def test_render_report_html_includes_locations_of_concern():
          "recommendations": "Screen it", "photos": ["concern_1_1.jpg"]},
     ]
 
-    html = batch.render_report_html(_eagle_cove_attrs(), computed)
+    html = project.render_report_html(_eagle_cove_attrs(), computed)
 
     assert "Unscreened vent" in html
     assert 'src="images/concern_1_1.jpg"' in html

@@ -41,12 +41,12 @@ function count(counts: Counts, statuses: Status[]): number {
 interface Props {
   counts: Counts | undefined;
   state: ListState;
-  batchName: string | null;
+  projectName: string | null;
   onSelect: (statuses: Status[]) => void;
 }
 
 /** Status scorecards. Each one is a filter button; the active one is pressed. */
-export function Scorecards({ counts, state, batchName, onSelect }: Props) {
+export function Scorecards({ counts, state, projectName, onSelect }: Props) {
   // The all card counts what the table would show without a status filter.
   const all = counts
     ? state.statuses.length === 0
@@ -61,8 +61,8 @@ export function Scorecards({ counts, state, batchName, onSelect }: Props) {
         const n = !counts ? null : card.key === "all" ? all : count(counts, card.statuses);
         const sub =
           card.key === "all"
-            ? batchName
-              ? `in ${batchName}`
+            ? projectName
+              ? `in ${projectName}`
               : "across all projects"
             : card.key === "ready"
               ? counts && all > 0

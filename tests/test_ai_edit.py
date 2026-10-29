@@ -10,7 +10,7 @@ import config
 import db
 import generation
 import report_render
-from batches_support import (  # noqa: F401  (fixtures)
+from projects_support import (  # noqa: F401  (fixtures)
     api_app, client, err, job_result, job_row, path, root, run_until_idle, storage_dir,
 )
 from jobs_support import fake_services, run, seed_report, sql

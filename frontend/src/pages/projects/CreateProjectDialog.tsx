@@ -22,9 +22,9 @@ function parseObjectids(text: string): number[] | string {
 type Source = "objectids" | "layer";
 type Layers = Schemas["ArcgisLayer"][] | "loading" | { error: string };
 
-/** Create a batch from a list of objectids or by importing an ArcGIS org layer, then open it.
+/** Create a project from a list of objectids or by importing an ArcGIS org layer, then open it.
  * The API infers the profile. */
-export function CreateBatchDialog({ onClose }: Props) {
+export function CreateProjectDialog({ onClose }: Props) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [source, setSource] = useState<Source>("objectids");
@@ -79,8 +79,8 @@ export function CreateBatchDialog({ onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const batch = unwrap(
-        await api.POST("/api/v1/batches", {
+      const project = unwrap(
+        await api.POST("/api/v1/projects", {
           body: {
             name: name.trim(),
             ...selection,
@@ -89,7 +89,7 @@ export function CreateBatchDialog({ onClose }: Props) {
           },
         }),
       );
-      navigate(`/batches/${batch.id}`);
+      navigate(`/projects/${project.id}`);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -102,7 +102,7 @@ export function CreateBatchDialog({ onClose }: Props) {
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="create-batch-title"
+        aria-labelledby="create-project-title"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.key === "Escape" && onClose()}
         onSubmit={(event) => {
@@ -110,14 +110,14 @@ export function CreateBatchDialog({ onClose }: Props) {
           void submit();
         }}
       >
-        <h2 id="create-batch-title">New project</h2>
+        <h2 id="create-project-title">New project</h2>
         <div className="card-body">
           <div>
-            <label className="lbl" htmlFor="batch-name">
+            <label className="lbl" htmlFor="project-name">
               Name
             </label>
             <input
-              id="batch-name"
+              id="project-name"
               className="input"
               autoFocus
               maxLength={200}
@@ -130,7 +130,7 @@ export function CreateBatchDialog({ onClose }: Props) {
             <label className="check">
               <input
                 type="radio"
-                name="batch-source"
+                name="project-source"
                 checked={source === "objectids"}
                 onChange={() => chooseSource("objectids")}
               />
@@ -139,7 +139,7 @@ export function CreateBatchDialog({ onClose }: Props) {
             <label className="check">
               <input
                 type="radio"
-                name="batch-source"
+                name="project-source"
                 checked={source === "layer"}
                 onChange={() => chooseSource("layer")}
               />
@@ -148,11 +148,11 @@ export function CreateBatchDialog({ onClose }: Props) {
           </fieldset>
           {source === "objectids" ? (
             <div>
-              <label className="lbl" htmlFor="batch-objectids">
+              <label className="lbl" htmlFor="project-objectids">
                 Objectids
               </label>
               <textarea
-                id="batch-objectids"
+                id="project-objectids"
                 className="input"
                 placeholder="101, 102, 103"
                 value={objectids}
@@ -164,11 +164,11 @@ export function CreateBatchDialog({ onClose }: Props) {
             </div>
           ) : (
             <div>
-              <label className="lbl" htmlFor="batch-layer">
+              <label className="lbl" htmlFor="project-layer">
                 Layer
               </label>
               <select
-                id="batch-layer"
+                id="project-layer"
                 className="input"
                 disabled={!Array.isArray(layers) || layers.length === 0}
                 value={layerUrl}
@@ -201,11 +201,11 @@ export function CreateBatchDialog({ onClose }: Props) {
             </div>
           )}
           <div>
-            <label className="lbl" htmlFor="batch-template">
+            <label className="lbl" htmlFor="project-template">
               Template
             </label>
             <select
-              id="batch-template"
+              id="project-template"
               className="input"
               value={template}
               onChange={(event) => setTemplate(event.target.value as Template)}
@@ -219,11 +219,11 @@ export function CreateBatchDialog({ onClose }: Props) {
             <p className="field-help">Vacant land is a short report for lots without buildings.</p>
           </div>
           <div>
-            <label className="lbl" htmlFor="batch-prepared-for">
+            <label className="lbl" htmlFor="project-prepared-for">
               Prepared for
             </label>
             <input
-              id="batch-prepared-for"
+              id="project-prepared-for"
               className="input"
               maxLength={200}
               placeholder="Deer Crest Master Association"

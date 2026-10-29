@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { addressOf, errorMessage, formatDateTime, textOrDash } from "../../lib/format";
-import { BatchBar } from "./BatchBar";
-import { BatchSettings } from "./BatchSettings";
+import { ProjectBar } from "./ProjectBar";
+import { ProjectSettings } from "./ProjectSettings";
 
-type Batch = Schemas["Batch"];
-type Progress = Schemas["BatchProgress"];
-type JobRef = Schemas["BatchJobRef"];
+type Project = Schemas["Project"];
+type Progress = Schemas["ProjectProgress"];
+type JobRef = Schemas["ProjectJobRef"];
 
 const POLL_MS = 3000;
 
@@ -20,16 +20,16 @@ const CARDS = [
 ];
 
 function jobRef(progress: Progress | undefined, type: string): JobRef | null {
-  const job = progress?.batch_jobs[type];
+  const job = progress?.project_jobs[type];
   return job && "id" in job ? (job as JobRef) : null;
 }
 
 const isActive = (job: JobRef | null) => job?.status === "queued" || job?.status === "running";
 
-/** One batch: counts by status, failures with retry, the summary sheet and the batch zip. */
-export function BatchProgressPage() {
+/** One project: counts by status, failures with retry, the summary sheet and the project zip. */
+export function ProjectProgressPage() {
   const id = Number(useParams().id);
-  const [data, setData] = useState<{ batch: Batch; progress: Progress } | null>(null);
+  const [data, setData] = useState<{ project: Project; progress: Progress } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -39,13 +39,13 @@ export function BatchProgressPage() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const path = { batch_id: id };
+    const path = { project_id: id };
     Promise.all([
-      api.GET("/api/v1/batches/{batch_id}", { params: { path }, signal }).then(unwrap),
-      api.GET("/api/v1/batches/{batch_id}/progress", { params: { path }, signal }).then(unwrap),
+      api.GET("/api/v1/projects/{project_id}", { params: { path }, signal }).then(unwrap),
+      api.GET("/api/v1/projects/{project_id}/progress", { params: { path }, signal }).then(unwrap),
     ]).then(
-      ([batch, progress]) => {
-        setData({ batch, progress });
+      ([project, progress]) => {
+        setData({ project, progress });
         setError(null);
       },
       (e: unknown) => {
@@ -56,11 +56,11 @@ export function BatchProgressPage() {
   }, [id, tick]);
 
   const progress = data?.progress;
-  const summaryJob = jobRef(progress, "batch_summary");
-  const syncJob = jobRef(progress, "sync_batch_source");
+  const summaryJob = jobRef(progress, "project_summary");
+  const syncJob = jobRef(progress, "sync_project_source");
   const running = !!progress && (!progress.done || isActive(summaryJob) || isActive(syncJob));
 
-  // Poll while reports or batch jobs are running; not while the tab is hidden.
+  // Poll while reports or project jobs are running; not while the tab is hidden.
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => {
@@ -87,11 +87,11 @@ export function BatchProgressPage() {
     }
   }
 
-  const path = { batch_id: id };
+  const path = { project_id: id };
   const retryAll = () =>
     act(async () => {
       const r = unwrap(
-        await api.POST("/api/v1/batches/{batch_id}/retry-failed", { params: { path } }),
+        await api.POST("/api/v1/projects/{project_id}/retry-failed", { params: { path } }),
       );
       return `Queued ${r.enqueued.length} of ${r.enqueued.length + r.skipped.length} failed reports.`;
     });
@@ -107,7 +107,7 @@ export function BatchProgressPage() {
   const generateAll = (draftsOnly: boolean) =>
     act(async () => {
       const r = unwrap(
-        await api.POST("/api/v1/batches/{batch_id}/regenerate", {
+        await api.POST("/api/v1/projects/{project_id}/regenerate", {
           params: { path },
           body: draftsOnly ? { statuses: ["draft"], resync: false } : { resync: false },
         }),
@@ -116,12 +116,12 @@ export function BatchProgressPage() {
     });
   const syncSource = () =>
     act(async () => {
-      unwrap(await api.POST("/api/v1/batches/{batch_id}/sync", { params: { path } }));
+      unwrap(await api.POST("/api/v1/projects/{project_id}/sync", { params: { path } }));
       return "Syncing from ArcGIS. Generate the reports again once it finishes to use the new data.";
     });
   const makeSummary = () =>
     act(async () => {
-      unwrap(await api.POST("/api/v1/batches/{batch_id}/summary", { params: { path } }));
+      unwrap(await api.POST("/api/v1/projects/{project_id}/summary", { params: { path } }));
       return "Generating the summary sheet.";
     });
 
@@ -129,7 +129,7 @@ export function BatchProgressPage() {
     return (
       <>
         <div className="crumbs">
-          <Link to="/batches">Projects</Link>
+          <Link to="/projects">Projects</Link>
         </div>
         {error ? (
           <div className="banner bad" role="alert">
@@ -150,24 +150,24 @@ export function BatchProgressPage() {
     );
   }
 
-  const { batch } = data;
+  const { project } = data;
   const { counts, total, failures } = data.progress;
   const finished = (counts.ready ?? 0) + (counts.failed ?? 0);
-  const eagleCove = batch.profile === "eagle_cove";
+  const eagleCove = project.profile === "eagle_cove";
   const drafts = counts.draft ?? 0;
   const reportJobs = data.progress.active_jobs > 0;
 
   return (
     <>
       <div className="crumbs">
-        <Link to="/batches">Projects</Link>
+        <Link to="/projects">Projects</Link>
         <span className="i xs i-right" aria-hidden="true"></span>
-        <span>{batch.name}</span>
+        <span>{project.name}</span>
       </div>
       <div className="page-header">
         <div>
           <div className="row">
-            <h1>{batch.name}</h1>
+            <h1>{project.name}</h1>
             {running && <span className="badge generating">Running</span>}
           </div>
           {eagleCove && (
@@ -199,19 +199,19 @@ export function BatchProgressPage() {
           )}
         </div>
         <span className="spacer"></span>
-        <Link className="btn" to={`/reports?batch=${batch.id}`}>
+        <Link className="btn" to={`/reports?project=${project.id}`}>
           View reports
         </Link>
         <button
           type="button"
           className="btn"
-          disabled={busy || batch.report_count === 0 || isActive(syncJob)}
+          disabled={busy || project.report_count === 0 || isActive(syncJob)}
           title={isActive(syncJob) ? "Wait for the source sync to finish" : undefined}
           onClick={() => setGenerateDialog({ draftsOnly: drafts > 0 })}
         >
           <span className="i i-sync sm" aria-hidden="true"></span>Generate all reports
         </button>
-        <a className="btn primary" href={`/api/v1/batches/${batch.id}/export`} download>
+        <a className="btn primary" href={`/api/v1/projects/${project.id}/export`} download>
           Download project zip
         </a>
       </div>
@@ -242,24 +242,24 @@ export function BatchProgressPage() {
           ))}
         </div>
         <div style={{ padding: "var(--s4) var(--s5) var(--s5)" }}>
-          <BatchBar counts={counts} total={total} large />
+          <ProjectBar counts={counts} total={total} large />
           <div className="row small muted" style={{ marginTop: "var(--s3)" }}>
             <span>
               {finished} of {total} reports finished
               {data.progress.active_jobs > 0 && ` · ${data.progress.active_jobs} jobs active`}
             </span>
             <span className="spacer"></span>
-            Created {formatDateTime(batch.created_at)}
+            Created {formatDateTime(project.created_at)}
           </div>
         </div>
       </section>
 
-      <BatchSettings
+      <ProjectSettings
         // A new key resets the form when the saved settings change.
-        key={`${batch.template}|${batch.prepared_for ?? ""}`}
-        batch={batch}
+        key={`${project.template}|${project.prepared_for ?? ""}`}
+        project={project}
         onSaved={(saved) => {
-          setData({ ...data, batch: saved });
+          setData({ ...data, project: saved });
           setSnack("Saved the report settings.");
         }}
       />
@@ -273,16 +273,16 @@ export function BatchProgressPage() {
                 ? "Generating…"
                 : summaryJob?.status === "failed"
                   ? `Last attempt failed: ${summaryJob.error ?? "unknown error"}`
-                  : batch.summary_url
+                  : project.summary_url
                     ? `Generated ${formatDateTime(summaryJob?.finished_at)}`
                     : "Not generated yet"}
             </span>
             <span className="spacer"></span>
-            {batch.summary_url && (
+            {project.summary_url && (
               <>
                 <a
                   className="btn text sm"
-                  href={batch.summary_url}
+                  href={project.summary_url}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -290,7 +290,7 @@ export function BatchProgressPage() {
                 </a>
                 <a
                   className="btn text sm"
-                  href={`/api/v1/batches/${batch.id}/summary?format=pdf&disposition=inline`}
+                  href={`/api/v1/projects/${project.id}/summary?format=pdf&disposition=inline`}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -298,7 +298,7 @@ export function BatchProgressPage() {
                 </a>
                 <a
                   className="btn text sm"
-                  href={`/api/v1/batches/${batch.id}/summary?format=pdf`}
+                  href={`/api/v1/projects/${project.id}/summary?format=pdf`}
                   download
                 >
                   Download PDF
@@ -311,7 +311,7 @@ export function BatchProgressPage() {
               disabled={busy || isActive(summaryJob) || isActive(syncJob)}
               onClick={makeSummary}
             >
-              {batch.summary_url ? "Regenerate summary sheet" : "Generate summary sheet"}
+              {project.summary_url ? "Regenerate summary sheet" : "Generate summary sheet"}
             </button>
           </div>
         </section>
@@ -385,8 +385,8 @@ export function BatchProgressPage() {
           >
             <h2 id="generate-title">
               Generate{" "}
-              {(generateDialog.draftsOnly ? drafts : batch.report_count).toLocaleString("en-US")}{" "}
-              {(generateDialog.draftsOnly ? drafts : batch.report_count) === 1
+              {(generateDialog.draftsOnly ? drafts : project.report_count).toLocaleString("en-US")}{" "}
+              {(generateDialog.draftsOnly ? drafts : project.report_count) === 1
                 ? "report"
                 : "reports"}
               ?

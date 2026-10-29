@@ -1,4 +1,4 @@
-"""Batches: create from objectids, a /reports filter or a source layer; bulk regenerate,
+"""Projects: create from objectids, a /reports filter or a source layer; bulk regenerate,
 progress, retry failures, source re-sync, the summary sheet and export."""
 import tempfile
 
@@ -18,13 +18,13 @@ from api.pagination import ListArgsSchema, offset, page_envelope, page_schema, p
 from api.reports import StrictBoolean
 
 blp = Blueprint(
-    "batches", __name__, url_prefix="/api/v1/batches",
-    description="Batches of reports: create, bulk regenerate, progress, retry failures, "
+    "projects", __name__, url_prefix="/api/v1/projects",
+    description="Projects of reports: create, bulk regenerate, progress, retry failures, "
                 "Eagle Cove import and summary sheet",
 )
 
 MAX_SELECTION = 1000
-SORT_FIELDS = tuple(db.BATCH_SORT_COLUMNS)
+SORT_FIELDS = tuple(db.PROJECT_SORT_COLUMNS)
 DEFAULT_SORT = "-created_at"
 LOCATION = {"Location": {"description": "URL of the job", "schema": {"type": "string"}}}
 PREPARED_FOR_MAX = 200
@@ -32,8 +32,8 @@ PREPARED_FOR_MAX = 200
 
 # --- Schemas ---------------------------------------------------------------------------------
 
-class BatchFilterSchema(ma.Schema):
-    """The GET /reports list filters (without batch_id, sort and pagination)."""
+class ProjectFilterSchema(ma.Schema):
+    """The GET /reports list filters (without project_id, sort and pagination)."""
 
     q = ma.fields.String()
     status = ma.fields.String(metadata={"description": "Comma-separated statuses"})
@@ -71,7 +71,7 @@ class PreparedFor(ma.fields.String):
         return value or None
 
 
-class CreateBatchSchema(ma.Schema):
+class CreateProjectSchema(ma.Schema):
     name = ma.fields.String(required=True, validate=ma.validate.Length(min=1, max=200))
     profile = ma.fields.String(
         validate=ma.validate.OneOf(db.PROFILES),
@@ -89,10 +89,10 @@ class CreateBatchSchema(ma.Schema):
         metadata={"description": "Properties with a synced feature; reports are created or attached"},
     )
     filter = ma.fields.Nested(
-        BatchFilterSchema, metadata={"description": "Select the reports GET /reports would list"})
+        ProjectFilterSchema, metadata={"description": "Select the reports GET /reports would list"})
     source = ma.fields.String(
         metadata={"description": "URL of an ArcGIS point feature layer with the Eagle Cove HA "
-                                 "schema to import into the new batch (queues a sync job). "
+                                 "schema to import into the new project (queues a sync job). "
                                  f"{db.EAGLE_COVE_SOURCE} is the configured Eagle Cove HA layer"},
     )
 
@@ -118,7 +118,7 @@ class CreateBatchSchema(ma.Schema):
                 "Provide exactly one of objectids, filter or source.", "_schema")
 
 
-class UpdateBatchSchema(ma.Schema):
+class UpdateProjectSchema(ma.Schema):
     template = ma.fields.String(
         validate=ma.validate.OneOf(db.TEMPLATES), metadata={"description": "home or vacant_land"})
     prepared_for = PreparedFor()
@@ -129,10 +129,10 @@ class UpdateBatchSchema(ma.Schema):
             raise ma.ValidationError("Provide template or prepared_for.", "_schema")
 
 
-class BatchRegenerateSchema(ma.Schema):
+class ProjectRegenerateSchema(ma.Schema):
     report_ids = ma.fields.List(
         ma.fields.Integer(), validate=ma.validate.Length(min=1, max=MAX_SELECTION),
-        metadata={"description": "Subset of the batch (default: all non-archived reports)"},
+        metadata={"description": "Subset of the project (default: all non-archived reports)"},
     )
     statuses = ma.fields.List(
         ma.fields.String(validate=ma.validate.OneOf(db.STATUSES)),
@@ -145,7 +145,7 @@ class BatchRegenerateSchema(ma.Schema):
     )
 
 
-class BatchListArgsSchema(ListArgsSchema):
+class ProjectListArgsSchema(ListArgsSchema):
     sort = ma.fields.String(
         load_default=None,
         metadata={"description": f"Comma-separated, '-' for descending. Fields: "
@@ -153,12 +153,12 @@ class BatchListArgsSchema(ListArgsSchema):
     )
 
 
-class BatchSchema(ma.Schema):
+class ProjectSchema(ma.Schema):
     id = ma.fields.Integer(required=True)
     name = ma.fields.String(required=True)
     profile = ma.fields.String(required=True)
     source_url = ma.fields.String(allow_none=True, metadata={
-        "description": "URL of the layer the batch imports from (eagle_cove batches)"})
+        "description": "URL of the layer the project imports from (eagle_cove projects)"})
     template = ma.fields.String(required=True, metadata={"description": "home or vacant_land"})
     prepared_for = ma.fields.String(required=True, allow_none=True, metadata={
         "description": "Shown as Prepared for on the vacant land cover"})
@@ -169,7 +169,7 @@ class BatchSchema(ma.Schema):
         metadata={"description": "Reports per status; every status is present"},
     )
     active_job = ma.fields.Nested(JobSchema, allow_none=True, metadata={
-        "description": "The queued or running batch-level job (sync or summary), if any"})
+        "description": "The queued or running project-level job (sync or summary), if any"})
     summary_url = ma.fields.String(allow_none=True, metadata={
         "description": "Download URL of the latest generated summary sheet"})
 
@@ -184,14 +184,14 @@ class FailureSchema(ma.Schema):
     finished_at = ma.fields.String(allow_none=True)
 
 
-class BatchJobRefSchema(ma.Schema):
+class ProjectJobRefSchema(ma.Schema):
     id = ma.fields.Integer(required=True)
     status = ma.fields.String(required=True)
     error = ma.fields.String(allow_none=True)
     finished_at = ma.fields.String(allow_none=True)
 
 
-class BatchProgressSchema(ma.Schema):
+class ProjectProgressSchema(ma.Schema):
     counts = ma.fields.Dict(keys=ma.fields.String(), values=ma.fields.Integer(), required=True)
     total = ma.fields.Integer(required=True, metadata={"description": "Non-archived reports"})
     done = ma.fields.Boolean(required=True, metadata={
@@ -199,24 +199,24 @@ class BatchProgressSchema(ma.Schema):
     failures = ma.fields.List(ma.fields.Nested(FailureSchema), required=True)
     active_jobs = ma.fields.Integer(required=True, metadata={
         "description": "Queued or running report jobs"})
-    batch_jobs = ma.fields.Dict(
-        keys=ma.fields.String(), values=ma.fields.Nested(BatchJobRefSchema, allow_none=True),
-        required=True, metadata={"description": "Latest sync_batch_source and batch_summary jobs"},
+    project_jobs = ma.fields.Dict(
+        keys=ma.fields.String(), values=ma.fields.Nested(ProjectJobRefSchema, allow_none=True),
+        required=True, metadata={"description": "Latest sync_project_source and project_summary jobs"},
     )
 
 
 # --- Helpers ---------------------------------------------------------------------------------
 
-def _batch_body(view):
+def _project_body(view):
     body = dict(view)
     body["active_job"] = job_body(view["active_job"]) if view["active_job"] is not None else None
     return body
 
 
-def _bulk_body(batch_id, outcome):
+def _bulk_body(project_id, outcome):
     body = {"enqueued": outcome["enqueued"], "skipped": outcome["skipped"]}
-    if batch_id is not None:
-        body["batch_id"] = batch_id
+    if project_id is not None:
+        body["project_id"] = project_id
     return body
 
 
@@ -225,11 +225,11 @@ def _active_job_conflict(exc):
     abort(409, str(exc), details={"job_id": job["id"], "status": job["status"]} if job else None)
 
 
-def _enqueue_batch_job(batch_id, type, payload):
+def _enqueue_project_job(project_id, type, payload):
     try:
-        job = db.enqueue_batch_job(database(), batch_id, type, payload, actor=request_actor())
+        job = db.enqueue_project_job(database(), project_id, type, payload, actor=request_actor())
     except db.NotFoundError:
-        not_found("Batch", batch_id)
+        not_found("Project", project_id)
     except db.ActiveJobError as exc:
         _active_job_conflict(exc)
     except db.ConflictError as exc:
@@ -270,24 +270,24 @@ def _resolve_filter(flt):
 
 @blp.route("", methods=["POST"])
 @blp.doc(
-    operationId="createBatch",
-    description="Create a batch from objectids, from the /reports list filters, or by "
+    operationId="createProject",
+    description="Create a project from objectids, from the /reports list filters, or by "
                 "importing a source layer (source is the layer URL, or eagle_cove_ha for the "
                 "configured Eagle Cove HA layer; queues a sync job: poll active_job with "
                 "getJob). Creating from objectids or a filter is all-or-nothing.",
 )
-@blp.arguments(CreateBatchSchema, location="json")
-@blp.response(201, BatchSchema, headers={
-    "Location": {"description": "URL of the batch", "schema": {"type": "string"}}})
+@blp.arguments(CreateProjectSchema, location="json")
+@blp.response(201, ProjectSchema, headers={
+    "Location": {"description": "URL of the project", "schema": {"type": "string"}}})
 @blp.alt_response(409, response="CONFLICT", description=(
-    "Duplicate name, or reports are archived or already in another batch (details.report_ids)"))
+    "Duplicate name, or reports are archived or already in another project (details.report_ids)"))
 @blp.alt_response(422, response="UNPROCESSABLE_ENTITY", description=(
     "Invalid selection (unknown objectids in details.objectids, empty or oversized filter, "
     "source with a non-eagle_cove profile, source layer unreachable or missing required "
     "fields in details.fields)"))
 @blp.alt_response(503, response="SERVICE_UNAVAILABLE", description=(
     "The ArcGIS org credentials are not configured or sign-in failed"))
-def create_batch(body):
+def create_project(body):
     source = body.get("source")
     profile = body.get("profile")
     if source:
@@ -309,193 +309,193 @@ def create_batch(body):
     else:
         kwargs["report_ids"] = _resolve_filter(body["filter"])
     try:
-        batch_id, _ = db.create_batch_with_reports(
+        project_id, _ = db.create_project_with_reports(
             database(), body["name"], profile, actor=request_actor(),
             template=body.get("template", "home"), prepared_for=body.get("prepared_for"),
             **kwargs
         )
     except db.SelectionError as exc:
         abort(422, str(exc), details=exc.details or None)
-    except db.BatchConflictError as exc:
+    except db.ProjectConflictError as exc:
         abort(409, str(exc), details={"report_ids": exc.report_ids})
     except db.ConflictError as exc:
         abort(409, str(exc))
-    return _batch_body(db.get_batch(database(), batch_id)), 201, {
-        "Location": f"/api/v1/batches/{batch_id}"}
+    return _project_body(db.get_project(database(), project_id)), 201, {
+        "Location": f"/api/v1/projects/{project_id}"}
 
 
 @blp.route("", methods=["GET"])
-@blp.doc(operationId="listBatches")
-@blp.arguments(BatchListArgsSchema, location="query")
-@blp.response(200, page_schema(BatchSchema))
-def list_batches(args):
+@blp.doc(operationId="listProjects")
+@blp.arguments(ProjectListArgsSchema, location="query")
+@blp.response(200, page_schema(ProjectSchema))
+def list_projects(args):
     sort = parse_sort(args["sort"], SORT_FIELDS, DEFAULT_SORT)
-    views, total = db.list_batches_page(
+    views, total = db.list_projects_page(
         database(), sort=sort, limit=args["per_page"], offset=offset(args)
     )
-    return page_envelope([_batch_body(v) for v in views], args, total)
+    return page_envelope([_project_body(v) for v in views], args, total)
 
 
-@blp.route("/<int:batch_id>", methods=["GET"])
-@blp.doc(operationId="getBatch")
-@blp.response(200, BatchSchema)
+@blp.route("/<int:project_id>", methods=["GET"])
+@blp.doc(operationId="getProject")
+@blp.response(200, ProjectSchema)
 @blp.alt_response(404, response="NOT_FOUND")
-def get_batch(batch_id):
-    view = db.get_batch(database(), batch_id)
+def get_project(project_id):
+    view = db.get_project(database(), project_id)
     if view is None:
-        not_found("Batch", batch_id)
-    return _batch_body(view)
+        not_found("Project", project_id)
+    return _project_body(view)
 
 
-@blp.route("/<int:batch_id>", methods=["PATCH"])
+@blp.route("/<int:project_id>", methods=["PATCH"])
 @blp.doc(
-    operationId="updateBatch",
-    description="Change the batch's report template or Prepared for. Reports render on "
+    operationId="updateProject",
+    description="Change the project's report template or Prepared for. Reports render on "
                 "read, so previews, exports and existing versions follow the change.",
 )
-@blp.arguments(UpdateBatchSchema, location="json")
-@blp.response(200, BatchSchema)
+@blp.arguments(UpdateProjectSchema, location="json")
+@blp.response(200, ProjectSchema)
 @blp.alt_response(404, response="NOT_FOUND")
-def update_batch(body, batch_id):
+def update_project(body, project_id):
     try:
-        db.update_batch(database(), batch_id, body, actor=request_actor())
+        db.update_project(database(), project_id, body, actor=request_actor())
     except db.NotFoundError:
-        not_found("Batch", batch_id)
-    return _batch_body(db.get_batch(database(), batch_id))
+        not_found("Project", project_id)
+    return _project_body(db.get_project(database(), project_id))
 
 
-@blp.route("/<int:batch_id>/sync", methods=["POST"])
+@blp.route("/<int:project_id>/sync", methods=["POST"])
 @blp.doc(
-    operationId="syncBatch",
-    description="Re-import the batch's source layer (source_url) into the batch (new features "
+    operationId="syncProject",
+    description="Re-import the project's source layer (source_url) into the project (new features "
                 "create draft reports; existing ones get updated attributes). Poll the job "
                 "with getJob.",
 )
 @blp.response(202, JobSchema, headers=LOCATION)
 @blp.alt_response(404, response="NOT_FOUND")
 @blp.alt_response(409, response="CONFLICT", description=(
-    "Not an eagle_cove batch, no source layer, report jobs are active, or a batch job is "
+    "Not an eagle_cove project, no source layer, report jobs are active, or a project job is "
     "active (details.job_id)"))
-def sync_batch(batch_id):
-    return _enqueue_batch_job(batch_id, "sync_batch_source", {"where": "1=1"})
+def sync_project(project_id):
+    return _enqueue_project_job(project_id, "sync_project_source", {"where": "1=1"})
 
 
-@blp.route("/<int:batch_id>/regenerate", methods=["POST"])
+@blp.route("/<int:project_id>/regenerate", methods=["POST"])
 @blp.doc(
-    operationId="regenerateBatch",
+    operationId="regenerateProject",
     description="Queue one regeneration job per report (all non-archived reports, or the "
                 "given subset). Reports that cannot be queued, such as ones with an active job, "
                 "are listed under skipped, so repeating the call is safe.",
 )
-@blp.arguments(BatchRegenerateSchema, location="json", required=False)
+@blp.arguments(ProjectRegenerateSchema, location="json", required=False)
 @blp.response(202, BulkEnqueueSchema)
 @blp.alt_response(404, response="NOT_FOUND")
 @blp.alt_response(422, response="UNPROCESSABLE_ENTITY", description=(
-    "report_ids outside the batch (details.report_ids), or nothing selected"))
-def regenerate_batch(body, batch_id):
+    "report_ids outside the project (details.report_ids), or nothing selected"))
+def regenerate_project(body, project_id):
     body = body or {}
     try:
-        outcome = db.enqueue_batch_regeneration(
-            database(), batch_id, report_ids=body.get("report_ids"), statuses=body.get("statuses"),
+        outcome = db.enqueue_project_regeneration(
+            database(), project_id, report_ids=body.get("report_ids"), statuses=body.get("statuses"),
             resync=body.get("resync", False), actor=request_actor(),
         )
     except db.NotFoundError:
-        not_found("Batch", batch_id)
+        not_found("Project", project_id)
     except db.SelectionError as exc:
         abort(422, str(exc), details=exc.details or None)
-    return _bulk_body(batch_id, outcome), 202
+    return _bulk_body(project_id, outcome), 202
 
 
-@blp.route("/<int:batch_id>/retry-failed", methods=["POST"])
+@blp.route("/<int:project_id>/retry-failed", methods=["POST"])
 @blp.doc(
-    operationId="retryFailedBatchReports",
+    operationId="retryFailedProjectReports",
     description="Queue a new regeneration for each failed report only, repeating the "
                 "resync flag of its last job.",
 )
 @blp.response(202, BulkEnqueueSchema)
 @blp.alt_response(404, response="NOT_FOUND")
-@blp.alt_response(409, response="CONFLICT", description="The batch has no failed reports")
-def retry_failed(batch_id):
+@blp.alt_response(409, response="CONFLICT", description="The project has no failed reports")
+def retry_failed(project_id):
     try:
-        outcome = db.retry_failed_batch(database(), batch_id, actor=request_actor())
+        outcome = db.retry_failed_project(database(), project_id, actor=request_actor())
     except db.NotFoundError:
-        not_found("Batch", batch_id)
+        not_found("Project", project_id)
     except db.ConflictError as exc:
         abort(409, str(exc))
-    return _bulk_body(batch_id, outcome), 202
+    return _bulk_body(project_id, outcome), 202
 
 
-@blp.route("/<int:batch_id>/progress", methods=["GET"])
-@blp.doc(operationId="getBatchProgress", description="Poll until done is true.")
-@blp.response(200, BatchProgressSchema)
+@blp.route("/<int:project_id>/progress", methods=["GET"])
+@blp.doc(operationId="getProjectProgress", description="Poll until done is true.")
+@blp.response(200, ProjectProgressSchema)
 @blp.alt_response(404, response="NOT_FOUND")
-def get_batch_progress(batch_id):
+def get_project_progress(project_id):
     try:
-        progress = db.get_batch_progress(database(), batch_id)
+        progress = db.get_project_progress(database(), project_id)
     except db.NotFoundError:
-        not_found("Batch", batch_id)
+        not_found("Project", project_id)
     return progress, 200, {"Cache-Control": "no-store"}
 
 
-@blp.route("/<int:batch_id>/summary", methods=["POST"])
+@blp.route("/<int:project_id>/summary", methods=["POST"])
 @blp.doc(
-    operationId="generateBatchSummary",
-    description="Generate the summary sheet from the batch's current report data (Eagle Cove "
-                "batches only). Poll the job; result.url downloads the HTML.",
+    operationId="generateProjectSummary",
+    description="Generate the summary sheet from the project's current report data (Eagle Cove "
+                "projects only). Poll the job; result.url downloads the HTML.",
 )
 @blp.response(202, JobSchema, headers=LOCATION)
 @blp.alt_response(404, response="NOT_FOUND")
 @blp.alt_response(409, response="CONFLICT", description=(
-    "Not an eagle_cove batch, or a batch job is active (details.job_id)"))
-def generate_batch_summary(batch_id):
-    return _enqueue_batch_job(batch_id, "batch_summary", {})
+    "Not an eagle_cove project, or a project job is active (details.job_id)"))
+def generate_project_summary(project_id):
+    return _enqueue_project_job(project_id, "project_summary", {})
 
 
-@blp.route("/<int:batch_id>/summary", methods=["GET"])
+@blp.route("/<int:project_id>/summary", methods=["GET"])
 @blp.doc(
-    operationId="downloadBatchSummary",
+    operationId="downloadProjectSummary",
     description="Download the latest generated summary sheet as HTML, or as a PDF printed "
-                "from it. Generate one first with generateBatchSummary. With "
+                "from it. Generate one first with generateProjectSummary. With "
                 "disposition=inline the browser shows it instead of downloading it.",
     responses=downloads.file_responses("The summary sheet", "html", "pdf"),
 )
 @blp.arguments(downloads.FormatArgsSchema, location="query")
-@blp.alt_response(404, response="NOT_FOUND", description="Unknown batch, or no summary sheet yet")
+@blp.alt_response(404, response="NOT_FOUND", description="Unknown project, or no summary sheet yet")
 @blp.alt_response(503, response="SERVICE_UNAVAILABLE", description="The PDF renderer failed")
-def download_batch_summary(args, batch_id):
+def download_project_summary(args, project_id):
     try:
-        html_path = report_export.summary_path(database(), storage.root(), batch_id)
+        html_path = report_export.summary_path(database(), storage.root(), project_id)
     except db.NotFoundError:
-        not_found("Batch", batch_id)
+        not_found("Project", project_id)
     if html_path is None:
-        abort(404, f"Batch {batch_id} has no summary sheet yet; generate one first.")
+        abort(404, f"Project {project_id} has no summary sheet yet; generate one first.")
     inline = args["disposition"] == "inline"
     if args["format"] == "pdf":
         data = downloads.pdf_or_503(report_export.summary_pdf, html_path)
-        return downloads.send(data, "pdf", f"batch-{batch_id}-summary.pdf", inline=inline)
-    return downloads.send(html_path, "html", f"batch-{batch_id}-summary.html", inline=inline)
+        return downloads.send(data, "pdf", f"project-{project_id}-summary.pdf", inline=inline)
+    return downloads.send(html_path, "html", f"project-{project_id}-summary.html", inline=inline)
 
 
-@blp.route("/<int:batch_id>/export", methods=["GET"])
+@blp.route("/<int:project_id>/export", methods=["GET"])
 @blp.doc(
-    operationId="exportBatch",
-    description="Download every non-archived report in the batch as one zip: "
-                "batch-<id>/<folder>/index.html plus images/ per report (its current version; "
-                "the folder is the BuildingID, else the address, for Eagle Cove batches, else "
+    operationId="exportProject",
+    description="Download every non-archived report in the project as one zip: "
+                "project-<id>/<folder>/index.html plus images/ per report (its current version; "
+                "the folder is the BuildingID, else the address, for Eagle Cove projects, else "
                 "report-<id>), "
-                "batch-<id>/summary.html when a summary sheet exists, and "
-                "batch-<id>/manifest.json listing the included reports and the skipped ones "
+                "project-<id>/summary.html when a summary sheet exists, and "
+                "project-<id>/manifest.json listing the included reports and the skipped ones "
                 "(reason no_version or no_files). HTML only.",
-    responses=downloads.file_responses("The batch zip", "zip"),
+    responses=downloads.file_responses("The project zip", "zip"),
 )
 @blp.alt_response(404, response="NOT_FOUND")
-def export_batch(batch_id):
-    # A batch is about 55 reports of a few MB each: spool the zip to disk, not memory.
+def export_project(project_id):
+    # A project is about 55 reports of a few MB each: spool the zip to disk, not memory.
     fileobj = tempfile.TemporaryFile()
     try:
-        report_export.batch_zip(database(), storage.root(), batch_id, fileobj)
+        report_export.project_zip(database(), storage.root(), project_id, fileobj)
     except db.NotFoundError:
         fileobj.close()
-        not_found("Batch", batch_id)
+        not_found("Project", project_id)
     fileobj.seek(0)
-    return downloads.send(fileobj, "zip", f"batch-{batch_id}.zip")
+    return downloads.send(fileobj, "zip", f"project-{project_id}.zip")

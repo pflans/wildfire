@@ -1,4 +1,4 @@
-"""The batch_summary job (#10): parity with the live-layer sheet of
+"""The project_summary job (#10): parity with the live-layer sheet of
 scripts/generate_eagle_cove_summary, storage layout,
 snapshot semantics, errors and import hygiene."""
 import json
@@ -14,14 +14,14 @@ import config
 import db
 import summary_sheet
 from arcgis_public import ImageryFetchError
-from batches_support import (  # noqa: F401  (fixtures)
-    HA_LAYER_URL, api_app, batch_reports, client, fakes, ha_feature, ha_response, job_result,
-    job_row, new_ec_batch, path, root, run_until_idle, seed_ec_features, storage_dir, wildwood,
+from projects_support import (  # noqa: F401  (fixtures)
+    HA_LAYER_URL, api_app, project_reports, client, fakes, ha_feature, ha_response, job_result,
+    job_row, new_ec_project, path, root, run_until_idle, seed_ec_features, storage_dir, wildwood,
 )
 from jobs_support import run, sql, staging_dirs, versions
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BATCHES = "/api/v1/batches"
+PROJECTS = "/api/v1/projects"
 
 
 def make_services(ha_features, failing_related=(1,)):
@@ -84,20 +84,20 @@ def parity_features():
     ]
 
 
-def enqueue_summary(client, batch_id):
-    resp = client.post(f"{BATCHES}/{batch_id}/summary")
+def enqueue_summary(client, project_id):
+    resp = client.post(f"{PROJECTS}/{project_id}/summary")
     assert resp.status_code == 202, resp.get_data(as_text=True)
     return resp.get_json()["id"]
 
 
-def run_summary(client, path, root, batch_id):
-    jid = enqueue_summary(client, batch_id)
+def run_summary(client, path, root, project_id):
+    jid = enqueue_summary(client, project_id)
     assert run(path, root) == jid
     return jid
 
 
-def summary_file(root, batch_id, jid):
-    return os.path.join(root, "batches", str(batch_id), "summary", str(jid), "summary.html")
+def summary_file(root, project_id, jid):
+    return os.path.join(root, "projects", str(project_id), "summary", str(jid), "summary.html")
 
 
 # --- parity with the live-layer sheet ---------------------------------------------------------------------
@@ -114,11 +114,11 @@ def test_summary_html_is_byte_identical_to_script_output(
     expected_path = str(tmp_path / "script.html")
     script.generate_summary(output_path=expected_path)
 
-    batch_id = new_ec_batch(client, path, features=features)
-    jid = run_summary(client, path, root, batch_id)
+    project_id = new_ec_project(client, path, features=features)
+    jid = run_summary(client, path, root, project_id)
     assert job_row(path, jid)["status"] == "succeeded", job_row(path, jid)["error"]
 
-    actual = open(summary_file(root, batch_id, jid), "rb").read()
+    actual = open(summary_file(root, project_id, jid), "rb").read()
     expected = open(expected_path, "rb").read()
     assert actual == expected
 
@@ -139,66 +139,66 @@ def test_summary_html_is_byte_identical_to_script_output(
 
 @pytest.fixture
 def world(monkeypatch, fakes):
-    """A batch of 3 Eagle Cove drafts with the summary services faked."""
+    """A project of 3 Eagle Cove drafts with the summary services faked."""
     svc = make_services([ha_feature(i, f"2-{i}") for i in (1, 2, 3)])
     install(monkeypatch, summary_sheet, svc)
     return svc
 
 
 def test_summary_written_to_immutable_job_directory_and_served(client, path, root, world):
-    batch_id = new_ec_batch(client, path)
-    jid = run_summary(client, path, root, batch_id)
+    project_id = new_ec_project(client, path)
+    jid = run_summary(client, path, root, project_id)
     job = client.get(f"/api/v1/jobs/{jid}").get_json()
     assert job["status"] == "succeeded"
     result = job["result"]
-    rel = f"batches/{batch_id}/summary/{jid}"
+    rel = f"projects/{project_id}/summary/{jid}"
     assert result["storage_path"] == rel and result["file"] == "summary.html"
     assert result["url"] == f"/files/{rel}/summary.html"
     assert result["rows"] == 3 and result["pending"] == 3
-    file_bytes = open(summary_file(root, batch_id, jid), "rb").read()
+    file_bytes = open(summary_file(root, project_id, jid), "rb").read()
     resp = client.get(result["url"])
     assert resp.status_code == 200 and resp.get_data() == file_bytes
-    assert client.get(f"{BATCHES}/{batch_id}").get_json()["summary_url"] == result["url"]
+    assert client.get(f"{PROJECTS}/{project_id}").get_json()["summary_url"] == result["url"]
     assert staging_dirs(root) == []
-    assert [e["action"] for e in db.list_audit_events(path, batch_id=batch_id)
-            if e["action"] == "batch.summary_generated"] == ["batch.summary_generated"]
+    assert [e["action"] for e in db.list_audit_events(path, project_id=project_id)
+            if e["action"] == "project.summary_generated"] == ["project.summary_generated"]
 
 
 def test_second_summary_writes_a_new_directory_and_leaves_first_unchanged(
         client, path, root, world):
-    batch_id = new_ec_batch(client, path)
-    first = run_summary(client, path, root, batch_id)
-    first_bytes = open(summary_file(root, batch_id, first), "rb").read()
+    project_id = new_ec_project(client, path)
+    first = run_summary(client, path, root, project_id)
+    first_bytes = open(summary_file(root, project_id, first), "rb").read()
     seed_ec_features(path, [ha_feature(1, "9-9")])
-    second = run_summary(client, path, root, batch_id)
+    second = run_summary(client, path, root, project_id)
     assert second != first
-    assert open(summary_file(root, batch_id, first), "rb").read() == first_bytes
-    second_bytes = open(summary_file(root, batch_id, second), "rb").read()
+    assert open(summary_file(root, project_id, first), "rb").read() == first_bytes
+    second_bytes = open(summary_file(root, project_id, second), "rb").read()
     assert second_bytes != first_bytes and b"9-9" in second_bytes
-    assert client.get(f"{BATCHES}/{batch_id}").get_json()["summary_url"].endswith(
+    assert client.get(f"{PROJECTS}/{project_id}").get_json()["summary_url"].endswith(
         f"/{second}/summary.html")
     assert staging_dirs(root) == []
 
 
 def test_failed_attempt_leaves_no_staging_directory_or_output(
         client, path, root, world, monkeypatch):
-    batch_id = new_ec_batch(client, path)
+    project_id = new_ec_project(client, path)
     monkeypatch.setattr(summary_sheet, "_build_row",
                         lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
-    jid = enqueue_summary(client, batch_id)
+    jid = enqueue_summary(client, project_id)
     run_until_idle(path, root)
     job = job_row(path, jid)
     assert job["status"] == "failed" and "boom" in job["error"]
     assert staging_dirs(root) == []
-    assert not os.path.exists(os.path.join(root, "batches", str(batch_id), "summary"))
-    assert client.get(f"{BATCHES}/{batch_id}").get_json()["summary_url"] is None
+    assert not os.path.exists(os.path.join(root, "projects", str(project_id), "summary"))
+    assert client.get(f"{PROJECTS}/{project_id}").get_json()["summary_url"] is None
 
 
 def test_summary_without_wildwood_credentials_fails_with_related_error(
         client, path, root, world, monkeypatch):
-    batch_id = new_ec_batch(client, path)
+    project_id = new_ec_project(client, path)
     monkeypatch.setattr(config, "ARCGIS_CLIENT_ID", None)
-    jid = enqueue_summary(client, batch_id)
+    jid = enqueue_summary(client, project_id)
     run_until_idle(path, root)
     job = job_row(path, jid)
     assert job["status"] == "failed" and job["attempts"] == 1
@@ -207,7 +207,7 @@ def test_summary_without_wildwood_credentials_fails_with_related_error(
 
 
 def test_progress_stages_are_related_rows_render_done(client, path, root, world, monkeypatch):
-    batch_id = new_ec_batch(client, path)
+    project_id = new_ec_project(client, path)
     stages = []
     real = db.heartbeat_job
 
@@ -217,7 +217,7 @@ def test_progress_stages_are_related_rows_render_done(client, path, root, world,
         return real(db_path, job_id, worker_id, progress=progress)
 
     monkeypatch.setattr(db, "heartbeat_job", spy)
-    jid = run_summary(client, path, root, batch_id)
+    jid = run_summary(client, path, root, project_id)
     seen = list(dict.fromkeys(stages))
     assert seen == ["related", "rows", "render"]
     final = client.get(f"/api/v1/jobs/{jid}").get_json()["progress"]
@@ -229,50 +229,50 @@ def test_progress_stages_are_related_rows_render_done(client, path, root, world,
 
 def test_rows_use_version_snapshot_else_live_attrs_and_count_pending(
         client, path, root, world, fakes):
-    batch_id = new_ec_batch(client, path)
-    r = batch_reports(path, batch_id)
+    project_id = new_ec_project(client, path)
+    r = project_reports(path, project_id)
     jid = client.post(f"/api/v1/reports/{r[0]['id']}/regenerate").get_json()["id"]
     assert run(path, root) == jid and job_row(path, jid)["status"] == "succeeded"
     # attributes change in the layer after report 1 was generated
     seed_ec_features(path, [ha_feature(1, "CHANGED-1"), ha_feature(2, "CHANGED-2")])
 
-    sid = run_summary(client, path, root, batch_id)
-    html = open(summary_file(root, batch_id, sid), encoding="utf-8").read()
+    sid = run_summary(client, path, root, project_id)
+    html = open(summary_file(root, project_id, sid), encoding="utf-8").read()
     assert ">2-1<" in html and "CHANGED-1" not in html     # snapshot, not the changed feature
     assert ">CHANGED-2<" in html and ">2-2<" not in html   # no version: live attributes
     assert job_result(path, sid)["pending"] == 2
 
 
 def test_archived_reports_are_excluded(client, path, root, world):
-    batch_id = new_ec_batch(client, path)
-    db.archive_report(path, batch_reports(path, batch_id)[1]["id"])
-    sid = run_summary(client, path, root, batch_id)
-    html = open(summary_file(root, batch_id, sid), encoding="utf-8").read()
+    project_id = new_ec_project(client, path)
+    db.archive_report(path, project_reports(path, project_id)[1]["id"])
+    sid = run_summary(client, path, root, project_id)
+    html = open(summary_file(root, project_id, sid), encoding="utf-8").read()
     assert ">2-1<" in html and ">2-3<" in html and ">2-2<" not in html
     assert job_result(path, sid)["rows"] == 2
 
 
 def test_overrides_apply_from_the_next_version(client, path, root, world, fakes):
-    batch_id = new_ec_batch(client, path)
-    rid = batch_reports(path, batch_id)[0]["id"]
+    project_id = new_ec_project(client, path)
+    rid = project_reports(path, project_id)[0]["id"]
     resp = client.patch(f"/api/v1/reports/{rid}", json={"overrides": {"risk_rate": "OVERRIDDEN"}})
     assert resp.status_code == 200, resp.get_data(as_text=True)
     # Saved but not regenerated: the sheet shows what the report shows, the source value.
-    sid = run_summary(client, path, root, batch_id)
-    assert b"OVERRIDDEN" not in open(summary_file(root, batch_id, sid), "rb").read()
+    sid = run_summary(client, path, root, project_id)
+    assert b"OVERRIDDEN" not in open(summary_file(root, project_id, sid), "rb").read()
 
     jid = client.post(f"/api/v1/reports/{rid}/regenerate").get_json()["id"]
     assert run(path, root) == jid and job_row(path, jid)["status"] == "succeeded"
-    sid = run_summary(client, path, root, batch_id)
-    html = open(summary_file(root, batch_id, sid), encoding="utf-8").read()
+    sid = run_summary(client, path, root, project_id)
+    html = open(summary_file(root, project_id, sid), encoding="utf-8").read()
     assert html.count(">OVERRIDDEN<") == 1
 
 
 def test_html_in_attributes_is_escaped(client, path, root, world):
-    batch_id = new_ec_batch(client, path, features=[
+    project_id = new_ec_project(client, path, features=[
         ha_feature(1, "2-1", assessor="<script>alert(1)</script>")])
-    sid = run_summary(client, path, root, batch_id)
-    html = open(summary_file(root, batch_id, sid), encoding="utf-8").read()
+    sid = run_summary(client, path, root, project_id)
+    html = open(summary_file(root, project_id, sid), encoding="utf-8").read()
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
 

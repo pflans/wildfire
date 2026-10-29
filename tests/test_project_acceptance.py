@@ -8,15 +8,15 @@ import requests
 
 import db
 import summary_sheet
-from batches_support import (  # noqa: F401  (fixtures)
-    api_app, client, fakes, ha_feature, ha_response, job_result, job_row, path, post_batch, root,
+from projects_support import (  # noqa: F401  (fixtures)
+    api_app, client, fakes, ha_feature, ha_response, job_result, job_row, path, post_project, root,
     run_until_idle, seed_default_feature, storage_dir, wildwood,
 )
 from jobs_support import run, sql, staging_dirs, versions
 from test_summary_sheet import install, make_services
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BATCHES = "/api/v1/batches"
+PROJECTS = "/api/v1/projects"
 
 
 def test_this_module_does_not_import_scripts():
@@ -55,21 +55,21 @@ def test_full_eagle_cove_flow_through_api_and_worker(
     fakes.geometry.find_feature_by_property.side_effect = find_parcel
 
     # 1. create from source; sync
-    resp = post_batch(client, name="Eagle Cove", source="eagle_cove_ha")
+    resp = post_project(client, name="Eagle Cove", source="eagle_cove_ha")
     assert resp.status_code == 201
-    batch_id = resp.get_json()["id"]
+    project_id = resp.get_json()["id"]
     sync_id = resp.get_json()["active_job"]["id"]
     assert run(path, root) == sync_id
     sync = client.get(f"/api/v1/jobs/{sync_id}").get_json()
     assert sync["status"] == "succeeded" and sync["result"]["created"] == 4
-    batch = client.get(f"{BATCHES}/{batch_id}").get_json()
-    assert batch["counts"]["draft"] == 4 and batch["active_job"] is None
+    project = client.get(f"{PROJECTS}/{project_id}").get_json()
+    assert project["counts"]["draft"] == 4 and project["active_job"] is None
 
     # 2. bulk regenerate; one report fails (transient, then permanent)
-    body = client.post(f"{BATCHES}/{batch_id}/regenerate", json={}).get_json()
+    body = client.post(f"{PROJECTS}/{project_id}/regenerate", json={}).get_json()
     assert len(body["enqueued"]) == 4 and body["skipped"] == []
     run_until_idle(path, root)
-    progress = client.get(f"{BATCHES}/{batch_id}/progress").get_json()
+    progress = client.get(f"{PROJECTS}/{project_id}/progress").get_json()
     assert progress["done"] is True
     assert progress["counts"]["ready"] == 3 and progress["counts"]["failed"] == 1
     (failure,) = progress["failures"]
@@ -79,15 +79,15 @@ def test_full_eagle_cove_flow_through_api_and_worker(
 
     # 3. retry only the failed report
     calls["retry_phase"] = True
-    retry = client.post(f"{BATCHES}/{batch_id}/retry-failed").get_json()
+    retry = client.post(f"{PROJECTS}/{project_id}/retry-failed").get_json()
     assert [e["report_id"] for e in retry["enqueued"]] == [failure["report_id"]]
     run_until_idle(path, root)
-    progress = client.get(f"{BATCHES}/{batch_id}/progress").get_json()
+    progress = client.get(f"{PROJECTS}/{project_id}/progress").get_json()
     assert progress["counts"]["ready"] == 4 and progress["counts"]["failed"] == 0
     assert progress["done"] is True and progress["failures"] == []
 
-    reports = sql(path, "SELECT id, objectid, status FROM reports WHERE batch_id=? ORDER BY id",
-                  (batch_id,))
+    reports = sql(path, "SELECT id, objectid, status FROM reports WHERE project_id=? ORDER BY id",
+                  (project_id,))
     assert len(reports) == 4 and all(r["status"] == "ready" and r["objectid"] < 0 for r in reports)
     for r in reports:
         (v,) = versions(path, r["id"])
@@ -96,11 +96,11 @@ def test_full_eagle_cove_flow_through_api_and_worker(
 
     # the colliding default report and feature were never touched
     assert [tuple(r) for r in sql(path, "SELECT * FROM features WHERE objectid=2")] == default_feature
-    assert sql(path, "SELECT status, batch_id FROM reports WHERE id=?", (default_rid,))[0][:] == (
+    assert sql(path, "SELECT status, project_id FROM reports WHERE id=?", (default_rid,))[0][:] == (
         "draft", None)
 
     # 4. summary sheet; download through /files
-    resp = client.post(f"{BATCHES}/{batch_id}/summary")
+    resp = client.post(f"{PROJECTS}/{project_id}/summary")
     assert resp.status_code == 202
     summary_id = resp.get_json()["id"]
     assert run(path, root) == summary_id
@@ -111,6 +111,6 @@ def test_full_eagle_cove_flow_through_api_and_worker(
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert all(f">2-{i}<" in html for i in (1, 2, 3, 4))
-    assert client.get(f"{BATCHES}/{batch_id}").get_json()["summary_url"] == summary["result"]["url"]
+    assert client.get(f"{PROJECTS}/{project_id}").get_json()["summary_url"] == summary["result"]["url"]
     assert staging_dirs(root) == []
     assert run(path, root) is None

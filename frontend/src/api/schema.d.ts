@@ -407,110 +407,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/batches": {
+    "/api/v1/projects": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listBatches"];
+        get: operations["listProjects"];
         put?: never;
-        /** @description Create a batch from objectids, from the /reports list filters, or by importing a source layer (source is the layer URL, or eagle_cove_ha for the configured Eagle Cove HA layer; queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing. */
-        post: operations["createBatch"];
+        /** @description Create a project from objectids, from the /reports list filters, or by importing a source layer (source is the layer URL, or eagle_cove_ha for the configured Eagle Cove HA layer; queues a sync job: poll active_job with getJob). Creating from objectids or a filter is all-or-nothing. */
+        post: operations["createProject"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/batches/{batch_id}": {
+    "/api/v1/projects/{project_id}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
-        get: operations["getBatch"];
+        get: operations["getProject"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Change the batch's report template or Prepared for. Reports render on read, so previews, exports and existing versions follow the change. */
-        patch: operations["updateBatch"];
+        /** @description Change the project's report template or Prepared for. Reports render on read, so previews, exports and existing versions follow the change. */
+        patch: operations["updateProject"];
         trace?: never;
     };
-    "/api/v1/batches/{batch_id}/sync": {
+    "/api/v1/projects/{project_id}/sync": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Re-import the batch's source layer (source_url) into the batch (new features create draft reports; existing ones get updated attributes). Poll the job with getJob. */
-        post: operations["syncBatch"];
+        /** @description Re-import the project's source layer (source_url) into the project (new features create draft reports; existing ones get updated attributes). Poll the job with getJob. */
+        post: operations["syncProject"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/batches/{batch_id}/regenerate": {
+    "/api/v1/projects/{project_id}/regenerate": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /** @description Queue one regeneration job per report (all non-archived reports, or the given subset). Reports that cannot be queued, such as ones with an active job, are listed under skipped, so repeating the call is safe. */
-        post: operations["regenerateBatch"];
+        post: operations["regenerateProject"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/batches/{batch_id}/retry-failed": {
+    "/api/v1/projects/{project_id}/retry-failed": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /** @description Queue a new regeneration for each failed report only, repeating the resync flag of its last job. */
-        post: operations["retryFailedBatchReports"];
+        post: operations["retryFailedProjectReports"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/batches/{batch_id}/progress": {
+    "/api/v1/projects/{project_id}/progress": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
         /** @description Poll until done is true. */
-        get: operations["getBatchProgress"];
+        get: operations["getProjectProgress"];
         put?: never;
         post?: never;
         delete?: never;
@@ -519,37 +519,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/batches/{batch_id}/summary": {
+    "/api/v1/projects/{project_id}/summary": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
-        /** @description Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateBatchSummary. With disposition=inline the browser shows it instead of downloading it. */
-        get: operations["downloadBatchSummary"];
+        /** @description Download the latest generated summary sheet as HTML, or as a PDF printed from it. Generate one first with generateProjectSummary. With disposition=inline the browser shows it instead of downloading it. */
+        get: operations["downloadProjectSummary"];
         put?: never;
-        /** @description Generate the summary sheet from the batch's current report data (Eagle Cove batches only). Poll the job; result.url downloads the HTML. */
-        post: operations["generateBatchSummary"];
+        /** @description Generate the summary sheet from the project's current report data (Eagle Cove projects only). Poll the job; result.url downloads the HTML. */
+        post: operations["generateProjectSummary"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/batches/{batch_id}/export": {
+    "/api/v1/projects/{project_id}/export": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
-        /** @description Download every non-archived report in the batch as one zip: batch-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID, else the address, for Eagle Cove batches, else report-<id>), batch-<id>/summary.html when a summary sheet exists, and batch-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only. */
-        get: operations["exportBatch"];
+        /** @description Download every non-archived report in the project as one zip: project-<id>/<folder>/index.html plus images/ per report (its current version; the folder is the BuildingID, else the address, for Eagle Cove projects, else report-<id>), project-<id>/summary.html when a summary sheet exists, and project-<id>/manifest.json listing the included reports and the skipped ones (reason no_version or no_files). HTML only. */
+        get: operations["exportProject"];
         put?: never;
         post?: never;
         delete?: never;
@@ -565,7 +565,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every feature layer of the feature services in the ArcGIS org, marked compatible when it can be a batch source. Not paginated. Cached for 300 seconds. */
+        /** @description Every feature layer of the feature services in the ArcGIS org, marked compatible when it can be a project source. Not paginated. Cached for 300 seconds. */
         get: operations["listArcgisLayers"];
         put?: never;
         post?: never;
@@ -787,10 +787,10 @@ export interface components {
             assessor?: unknown;
             /** @description Assessment date, epoch milliseconds as in the source layer */
             assess_date?: unknown;
-            batch_id?: number | null;
+            project_id?: number | null;
             /** @description Effective profile */
             profile: string;
-            /** @description The batch's report template; home without a batch */
+            /** @description The project's report template; home without a project */
             template: string;
             status: string;
             current_version?: number | null;
@@ -918,10 +918,10 @@ export interface components {
             assessor?: unknown;
             /** @description Assessment date, epoch milliseconds as in the source layer */
             assess_date?: unknown;
-            batch_id?: number | null;
+            project_id?: number | null;
             /** @description Effective profile */
             profile: string;
-            /** @description The batch's report template; home without a batch */
+            /** @description The project's report template; home without a project */
             template: string;
             status: string;
             current_version?: number | null;
@@ -992,7 +992,7 @@ export interface components {
             entity_type: string;
             entity_id?: number | null;
             report_id?: number | null;
-            batch_id?: number | null;
+            project_id?: number | null;
             details?: {
                 [key: string]: unknown;
             } | null;
@@ -1002,7 +1002,7 @@ export interface components {
             meta: components["schemas"]["PageMeta"];
         };
         RegenerateReports: {
-            /** @description Reports to regenerate, from any batches (max 1000) */
+            /** @description Reports to regenerate, from any projects (max 1000) */
             report_ids: number[];
             /**
              * @description Re-fetch ArcGIS attributes first (default-profile reports only)
@@ -1016,14 +1016,14 @@ export interface components {
         };
         Skipped: {
             report_id: number;
-            /** @description not_found, archived, active_job, resync_unsupported or batch_sync_active */
+            /** @description not_found, archived, active_job, resync_unsupported or project_sync_active */
             reason: string;
             /** @description The active job (reason active_job) */
             job_id?: number | null;
         };
         BulkEnqueue: {
-            /** @description Absent for a cross-batch selection */
-            batch_id?: number;
+            /** @description Absent for a cross-project selection */
+            project_id?: number;
             enqueued: components["schemas"]["Enqueued"][];
             skipped: components["schemas"]["Skipped"][];
         };
@@ -1074,23 +1074,23 @@ export interface components {
             notes?: string[];
             /** @description Fields whose saved overrides apply on top of the new data */
             overrides?: string[];
-            /** @description Output file name (batch_summary) */
+            /** @description Output file name (project_summary) */
             file?: string;
-            /** @description Download URL of the output (batch_summary) */
+            /** @description Download URL of the output (project_summary) */
             url?: string;
-            /** @description Summary rows (batch_summary) */
+            /** @description Summary rows (project_summary) */
             rows?: number;
-            /** @description Summary rows whose report has no version yet (batch_summary) */
+            /** @description Summary rows whose report has no version yet (project_summary) */
             pending?: number;
-            /** @description Summary rows without a thumbnail (batch_summary) */
+            /** @description Summary rows without a thumbnail (project_summary) */
             thumbnails_missing?: number;
-            /** @description Reports created (sync_batch_source) */
+            /** @description Reports created (sync_project_source) */
             created?: number;
-            /** @description Existing reports whose feature was updated (sync_batch_source) */
+            /** @description Existing reports whose feature was updated (sync_project_source) */
             updated?: number;
-            /** @description Reports in another batch, left untouched (sync_batch_source) */
+            /** @description Reports in another project, left untouched (sync_project_source) */
             conflicts?: number[];
-            /** @description Objectids of batch reports no longer in the layer (sync_batch_source) */
+            /** @description Objectids of project reports no longer in the layer (sync_project_source) */
             missing?: number[];
             /** @description The latest result was made from the same input, so the AI was not called (ai_edit, ai_summary) */
             skipped?: boolean;
@@ -1098,7 +1098,7 @@ export interface components {
             result_id?: number;
             /** @description End-of-run report (ai_summary_batch) */
             run_report?: components["schemas"]["RunReport"];
-            /** @description BuildingIDs that occur on more than one feature (sync_batch_source) */
+            /** @description BuildingIDs that occur on more than one feature (sync_project_source) */
             duplicate_building_ids?: string[];
         };
         Job: {
@@ -1107,7 +1107,7 @@ export interface components {
             /** @description queued, running, succeeded, failed or cancelled */
             status: string;
             report_id?: number | null;
-            batch_id?: number | null;
+            project_id?: number | null;
             payload: {
                 [key: string]: unknown;
             };
@@ -1125,7 +1125,7 @@ export interface components {
             started_at?: string | null;
             finished_at?: string | null;
         };
-        BatchFilter: {
+        ProjectFilter: {
             q?: string;
             /** @description Comma-separated statuses */
             status?: string;
@@ -1137,7 +1137,7 @@ export interface components {
             /** Format: date */
             generated_to?: string;
         };
-        CreateBatch: {
+        CreateProject: {
             name: string;
             /**
              * @description default or eagle_cove. Omitted: eagle_cove for a source or all-negative (Eagle Cove) objectids, else default
@@ -1154,15 +1154,15 @@ export interface components {
             /** @description Properties with a synced feature; reports are created or attached */
             objectids?: number[];
             /** @description Select the reports GET /reports would list */
-            filter?: components["schemas"]["BatchFilter"];
-            /** @description URL of an ArcGIS point feature layer with the Eagle Cove HA schema to import into the new batch (queues a sync job). eagle_cove_ha is the configured Eagle Cove HA layer */
+            filter?: components["schemas"]["ProjectFilter"];
+            /** @description URL of an ArcGIS point feature layer with the Eagle Cove HA schema to import into the new project (queues a sync job). eagle_cove_ha is the configured Eagle Cove HA layer */
             source?: string;
         };
-        Batch: {
+        Project: {
             id: number;
             name: string;
             profile: string;
-            /** @description URL of the layer the batch imports from (eagle_cove batches) */
+            /** @description URL of the layer the project imports from (eagle_cove projects) */
             source_url?: string | null;
             /** @description home or vacant_land */
             template: string;
@@ -1175,16 +1175,16 @@ export interface components {
             counts: {
                 [key: string]: number;
             };
-            /** @description The queued or running batch-level job (sync or summary), if any */
+            /** @description The queued or running project-level job (sync or summary), if any */
             active_job?: components["schemas"]["Job"] | (Record<string, never> | null);
             /** @description Download URL of the latest generated summary sheet */
             summary_url?: string | null;
         };
-        BatchPage: {
-            data: components["schemas"]["Batch"][];
+        ProjectPage: {
+            data: components["schemas"]["Project"][];
             meta: components["schemas"]["PageMeta"];
         };
-        UpdateBatch: {
+        UpdateProject: {
             /**
              * @description home or vacant_land
              * @enum {string}
@@ -1193,8 +1193,8 @@ export interface components {
             /** @description Who the reports are prepared for, e.g. an HOA; shown on the vacant land cover. Blank or null clears it */
             prepared_for?: string | null;
         };
-        BatchRegenerate: {
-            /** @description Subset of the batch (default: all non-archived reports) */
+        ProjectRegenerate: {
+            /** @description Subset of the project (default: all non-archived reports) */
             report_ids?: number[];
             /** @description Only reports currently in one of these statuses, e.g. ["draft"] */
             statuses?: ("draft" | "queued" | "generating" | "ready" | "failed" | "archived")[];
@@ -1213,13 +1213,13 @@ export interface components {
             error?: string | null;
             finished_at?: string | null;
         };
-        BatchJobRef: {
+        ProjectJobRef: {
             id: number;
             status: string;
             error?: string | null;
             finished_at?: string | null;
         };
-        BatchProgress: {
+        ProjectProgress: {
             counts: {
                 [key: string]: number;
             };
@@ -1230,13 +1230,13 @@ export interface components {
             failures: components["schemas"]["Failure"][];
             /** @description Queued or running report jobs */
             active_jobs: number;
-            /** @description Latest sync_batch_source and batch_summary jobs */
-            batch_jobs: {
-                [key: string]: (Record<string, never> | null) | components["schemas"]["BatchJobRef"];
+            /** @description Latest sync_project_source and project_summary jobs */
+            project_jobs: {
+                [key: string]: (Record<string, never> | null) | components["schemas"]["ProjectJobRef"];
             };
         };
         ArcgisLayer: {
-            /** @description Layer URL, the batch source */
+            /** @description Layer URL, the project source */
             url: string;
             /** @description Layer name */
             name: string;
@@ -1471,8 +1471,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Service Unavailable */
-        SERVICE_UNAVAILABLE: {
+        /** @description Bad Gateway */
+        BAD_GATEWAY: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1480,8 +1480,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Bad Gateway */
-        BAD_GATEWAY: {
+        /** @description Service Unavailable */
+        SERVICE_UNAVAILABLE: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1616,7 +1616,7 @@ export interface operations {
                 q?: string;
                 /** @description Comma-separated statuses (draft, queued, generating, ready, failed, archived). Default: all except archived */
                 status?: string;
-                batch_id?: number;
+                project_id?: number;
                 /** @description Case-insensitive match on the effective rating */
                 risk_rate?: string;
                 /** @description Inclusive */
@@ -1654,7 +1654,7 @@ export interface operations {
                 q?: string;
                 /** @description Comma-separated statuses (draft, queued, generating, ready, failed, archived). Default: all except archived */
                 status?: string;
-                batch_id?: number;
+                project_id?: number;
                 /** @description Case-insensitive match on the effective rating */
                 risk_rate?: string;
                 /** @description Inclusive */
@@ -2223,7 +2223,7 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    listBatches: {
+    listProjects: {
         parameters: {
             query?: {
                 /** @description 1-based page number */
@@ -2245,14 +2245,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchPage"];
+                    "application/json": components["schemas"]["ProjectPage"];
                 };
             };
             422: components["responses"]["UNPROCESSABLE_ENTITY"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    createBatch: {
+    createProject: {
         parameters: {
             query?: never;
             header?: never;
@@ -2261,19 +2261,19 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateBatch"];
+                "application/json": components["schemas"]["CreateProject"];
             };
         };
         responses: {
             /** @description Created */
             201: {
                 headers: {
-                    /** @description URL of the batch */
+                    /** @description URL of the project */
                     Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Batch"];
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             409: components["responses"]["CONFLICT"];
@@ -2282,12 +2282,12 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    getBatch: {
+    getProject: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
@@ -2299,25 +2299,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Batch"];
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             404: components["responses"]["NOT_FOUND"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    updateBatch: {
+    updateProject: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateBatch"];
+                "application/json": components["schemas"]["UpdateProject"];
             };
         };
         responses: {
@@ -2327,7 +2327,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Batch"];
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             404: components["responses"]["NOT_FOUND"];
@@ -2335,12 +2335,12 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    syncBatch: {
+    syncProject: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
@@ -2362,18 +2362,18 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    regenerateBatch: {
+    regenerateProject: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["BatchRegenerate"];
+                "application/json": components["schemas"]["ProjectRegenerate"];
             };
         };
         responses: {
@@ -2391,12 +2391,12 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    retryFailedBatchReports: {
+    retryFailedProjectReports: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
@@ -2416,12 +2416,12 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    getBatchProgress: {
+    getProjectProgress: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
@@ -2433,14 +2433,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchProgress"];
+                    "application/json": components["schemas"]["ProjectProgress"];
                 };
             };
             404: components["responses"]["NOT_FOUND"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    downloadBatchSummary: {
+    downloadProjectSummary: {
         parameters: {
             query?: {
                 /** @description html (default) or pdf */
@@ -2450,7 +2450,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
@@ -2474,12 +2474,12 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    generateBatchSummary: {
+    generateProjectSummary: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
@@ -2501,18 +2501,18 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    exportBatch: {
+    exportProject: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                batch_id: number;
+                project_id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The batch zip */
+            /** @description The project zip */
             200: {
                 headers: {
                     /** @description attachment; filename=... (or inline; filename=...) */

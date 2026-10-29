@@ -9,7 +9,7 @@ import pytest
 
 import ai_prompts
 import report_render
-from batches_support import api_app, path, root, storage_dir  # noqa: F401  (fixtures)
+from projects_support import api_app, path, root, storage_dir  # noqa: F401  (fixtures)
 from scripts import ai_regression as reg
 from scripts.generate_fixture_report import ATTRIBUTES as FIXTURE_ATTRS
 from test_ai_edit import LOCATIONS, echo

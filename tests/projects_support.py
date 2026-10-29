@@ -1,4 +1,4 @@
-"""Shared helpers for the batch tests (#10). All external services are faked; no network."""
+"""Shared helpers for the project tests (#10). All external services are faked; no network."""
 import json
 from unittest.mock import MagicMock
 
@@ -118,24 +118,24 @@ def err(resp, status, code=None):
     return body
 
 
-def post_batch(client, **body):
-    return client.post("/api/v1/batches", json=body)
+def post_project(client, **body):
+    return client.post("/api/v1/projects", json=body)
 
 
-def new_ec_batch(client, path, oids=(1, 2, 3), name="Eagle Cove", features=None):
-    """Seed HA features directly and create an eagle_cove batch of draft reports over them."""
+def new_ec_project(client, path, oids=(1, 2, 3), name="Eagle Cove", features=None):
+    """Seed HA features directly and create an eagle_cove project of draft reports over them."""
     feats = features or [ha_feature(i, f"2-{i}") for i in oids]
     ids = seed_ec_features(path, feats)
-    resp = post_batch(client, name=name, profile="eagle_cove", objectids=ids)
+    resp = post_project(client, name=name, profile="eagle_cove", objectids=ids)
     assert resp.status_code == 201, resp.get_data(as_text=True)
     return resp.get_json()["id"]
 
 
-def batch_reports(path, batch_id):
+def project_reports(path, project_id):
     conn = db.get_connection(path)
     try:
         return [dict(r) for r in conn.execute(
-            "SELECT * FROM reports WHERE batch_id = ? ORDER BY id", (batch_id,))]
+            "SELECT * FROM reports WHERE project_id = ? ORDER BY id", (project_id,))]
     finally:
         conn.close()
 

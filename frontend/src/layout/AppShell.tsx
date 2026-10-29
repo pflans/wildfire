@@ -3,13 +3,13 @@ import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "reac
 import { api, unwrap } from "../api/client";
 import { useAuth } from "../auth/useAuth";
 import { Menu } from "../pages/report/Menu";
-import { BatchPicker } from "./BatchPicker";
+import { ProjectPicker } from "./ProjectPicker";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
 const NAV = [
   { to: "/reports", label: "Reports", icon: "i-report" },
-  { to: "/batches", label: "Projects", icon: "i-layers" },
+  { to: "/projects", label: "Projects", icon: "i-layers" },
 ];
 
 function initials(name: string): string {
@@ -137,7 +137,7 @@ export function AppShell() {
             <b>Wildfire</b> Reports
           </span>
         </div>
-        <BatchPicker />
+        <ProjectPicker />
         <form className="search" role="search" onSubmit={onSearch}>
           <span className="i i-search" aria-hidden="true"></span>
           <input

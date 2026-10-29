@@ -419,6 +419,30 @@ def _map_zoom(conn):
         conn.execute(f"ALTER TABLE {table} ADD COLUMN map_zoom INTEGER NULL")
 
 
+def _projects(conn):
+    # Batches are called projects. Renaming the table rewrites the foreign keys that point at
+    # it, and renaming a column rewrites the indexes on it, including the partial index's WHERE.
+    # The indexes and the queued or finished project jobs take the new names too. Audit events
+    # are append-only, so events from before this migration keep their batch.* actions.
+    conn.execute("ALTER TABLE batches RENAME TO projects")
+    for table in ("reports", "audit_events", "jobs"):
+        conn.execute(f"ALTER TABLE {table} RENAME COLUMN batch_id TO project_id")
+    conn.execute("DROP INDEX reports_batch_id_idx")
+    conn.execute("CREATE INDEX reports_project_id_idx ON reports(project_id)")
+    conn.execute("DROP INDEX audit_events_batch_idx")
+    conn.execute("CREATE INDEX audit_events_project_idx ON audit_events(project_id, id)")
+    conn.execute("DROP INDEX jobs_one_active_per_batch")
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX jobs_one_active_per_project ON jobs(project_id)
+        WHERE report_id IS NULL AND project_id IS NOT NULL AND status IN ('queued','running')
+        """
+    )
+    for old, new in (("sync_batch_source", "sync_project_source"),
+                     ("batch_summary", "project_summary")):
+        conn.execute("UPDATE jobs SET type = ? WHERE type = ?", (new, old))
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -432,6 +456,7 @@ MIGRATIONS = [
     (10, "ai_results", _ai_results),
     (11, "version_lookup_failures", _version_lookup_failures),
     (12, "map_zoom", _map_zoom),
+    (13, "projects", _projects),
 ]
 
 

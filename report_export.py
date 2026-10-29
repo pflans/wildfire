@@ -1,5 +1,5 @@
-"""Downloadable exports (#11): a report version as a zipped HTML bundle or a PDF, a batch as
-one zip, and the batch summary sheet as a PDF. Flask-free; never imports `app`.
+"""Downloadable exports (#11): a report version as a zipped HTML bundle or a PDF, a project as
+one zip, and the project summary sheet as a PDF. Flask-free; never imports `app`.
 
 Everything is built in memory or a temporary directory; version directories stay immutable
 (D5). PDFs are the bundle's index.html printed by pdf_export.
@@ -59,7 +59,7 @@ def summary_pdf(html_path):
 
 
 def _folder_name(row, profile, taken):
-    """BuildingID for Eagle Cove (as the batch script names folders; else the address, else the
+    """BuildingID for Eagle Cove (as the project script names folders; else the address, else the
     OBJECTID, see db.building_key), else report-<id>."""
     name = None
     if profile == "eagle_cove":
@@ -76,17 +76,17 @@ def _address(attrs):
     return (raw.split("|", 1)[1] if "|" in raw else raw).strip() or None
 
 
-def batch_zip(db_path, storage_root, batch_id, fileobj):
-    """Write the batch as a zip to fileobj. Raises db.NotFoundError.
+def project_zip(db_path, storage_root, project_id, fileobj):
+    """Write the project as a zip to fileobj. Raises db.NotFoundError.
 
-    batch-<id>/<folder>/ per report with a stored version, batch-<id>/summary.html when a
-    summary sheet exists, and batch-<id>/manifest.json listing what was included and skipped.
+    project-<id>/<folder>/ per report with a stored version, project-<id>/summary.html when a
+    summary sheet exists, and project-<id>/manifest.json listing what was included and skipped.
     """
-    batch, rows = db.list_batch_export_rows(db_path, batch_id)
-    summary = summary_path(db_path, storage_root, batch_id)
-    prefix = f"batch-{batch_id}"
+    project, rows = db.list_project_export_rows(db_path, project_id)
+    summary = summary_path(db_path, storage_root, project_id)
+    prefix = f"project-{project_id}"
     manifest = {
-        "batch": {"id": batch["id"], "name": batch["name"], "profile": batch["profile"]},
+        "project": {"id": project["id"], "name": project["name"], "profile": project["profile"]},
         "summary": None, "reports": [], "skipped": [],
     }
     taken = {"summary.html", MANIFEST_NAME}
@@ -101,7 +101,7 @@ def batch_zip(db_path, storage_root, batch_id, fileobj):
                 continue
             bundle = report_render.version_bundle(
                 db_path, storage_root, row["report_id"], row["version"])
-            folder = _folder_name(row, batch["profile"], taken)
+            folder = _folder_name(row, project["profile"], taken)
             report_render.write_zip(bundle, zf, f"{prefix}/{folder}")
             manifest["reports"].append({
                 **entry, "building_id": row["attrs"].get("BuildingID"),
@@ -114,9 +114,9 @@ def batch_zip(db_path, storage_root, batch_id, fileobj):
     return manifest
 
 
-def summary_path(db_path, storage_root, batch_id):
-    """Absolute path of the batch's latest summary sheet, or None. Raises db.NotFoundError."""
-    summary = db.latest_batch_summary(db_path, batch_id)
+def summary_path(db_path, storage_root, project_id):
+    """Absolute path of the project's latest summary sheet, or None. Raises db.NotFoundError."""
+    summary = db.latest_project_summary(db_path, project_id)
     if summary is None:
         return None
     storage_path, filename = summary
