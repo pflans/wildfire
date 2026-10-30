@@ -102,7 +102,10 @@ read -rs VALUE && aws ssm put-parameter --overwrite --type SecureString \
 ```
 
 Use different third-party API keys for test and prod where the provider allows it. A
-parameter that is not needed (for example `ANTHROPIC_API_KEY`) can stay `unset`.
+parameter that is not needed (for example `ANTHROPIC_API_KEY`) can stay `unset`. For
+ArcGIS, set either `ARCGIS_API_KEY` or `ARCGIS_CLIENT_ID` and `ARCGIS_CLIENT_SECRET`; the
+client credentials only see public layers, so private layers need the API key (see the main
+`README.md`).
 
 ## 5. Check the environment
 

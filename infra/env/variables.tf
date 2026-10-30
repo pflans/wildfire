@@ -55,6 +55,7 @@ variable "app_secret_names" {
   description = "App env vars stored as SecureStrings under /wildfire/<env>/. Values are set by hand."
   type        = list(string)
   default = [
+    "ARCGIS_API_KEY",
     "ARCGIS_CLIENT_ID",
     "ARCGIS_CLIENT_SECRET",
     "ARCGIS_FEATURE_LAYER_URL",
@@ -62,9 +63,6 @@ variable "app_secret_names" {
     "GOOGLE_MAPS_KEY",
     "GPXZ_API_KEY",
     "FLASK_SECRET_KEY",
-    "WILDWOODRISK_CLIENT_ID",
-    "WILDWOODRISK_CLIENT_SECRET",
-    "WILDWOODRISK_API_KEY",
     "ANTHROPIC_API_KEY",
   ]
 }
