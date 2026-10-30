@@ -11,3 +11,12 @@ resource "aws_ssm_parameter" "app" {
     ignore_changes = [value]
   }
 }
+
+# Caddy settings live one level down, so the deploy does not copy them into the app's
+# .env. Users are /wildfire/<env>/caddy/users/<name> SecureStrings holding bcrypt hashes,
+# added by hand (docs/aws.md); Terraform does not manage them.
+resource "aws_ssm_parameter" "site_domain" {
+  name  = "${local.parameter_path}/caddy/SITE_DOMAIN"
+  type  = "String"
+  value = var.site_domain
+}

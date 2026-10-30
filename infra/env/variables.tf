@@ -46,6 +46,11 @@ variable "state_volume_gb" {
   default     = 30
 }
 
+variable "site_domain" {
+  description = "Public hostname Caddy serves and gets a certificate for, e.g. test.wildfire.patfm.com."
+  type        = string
+}
+
 variable "app_secret_names" {
   description = "App env vars stored as SecureStrings under /wildfire/<env>/. Values are set by hand."
   type        = list(string)
