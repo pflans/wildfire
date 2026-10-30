@@ -710,6 +710,21 @@ button.chip {
   aspect-ratio: 1;
   background: var(--surface-alt);
 }
+.map-preview-frame {
+  position: relative;
+}
+.map-preview-frame.loading .map-preview {
+  opacity: 0.4;
+}
+.map-preview-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  font-weight: 600;
+}
 .map-source {
   display: flex;
   align-items: center;
