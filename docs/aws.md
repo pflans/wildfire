@@ -114,7 +114,12 @@ After `terraform apply` for the environment:
 Before the first deploy, also add the DNS record and at least one user (above).
 
 There are no AWS keys in GitHub. The job gets short-lived credentials through GitHub OIDC,
-and the deploy role trusts only jobs that run in its own GitHub environment.
+and the deploy role trusts only jobs that run in its own GitHub environment. The repository
+uses immutable OIDC subjects, so the trusted subject has the owner and repository IDs in it
+(`repo:pflans@923620/wildfire@1399256194:environment:test`). If a deploy fails with "Not
+authorized to perform sts:AssumeRoleWithWebIdentity", compare `sub_claim_prefix` from
+`gh api repos/pflans/wildfire/actions/oidc/customization/sub` with `github_repository` in
+`infra/env/variables.tf`.
 
 ## Deploy
 

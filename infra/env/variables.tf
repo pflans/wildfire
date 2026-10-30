@@ -14,8 +14,12 @@ variable "github_environment" {
 }
 
 variable "github_repository" {
-  type    = string
-  default = "pflans/wildfire"
+  # The repository uses immutable OIDC subjects (owner@id/repo@id), so a renamed or
+  # recreated repository with the same name cannot assume the deploy role. Check with
+  # gh api repos/pflans/wildfire/actions/oidc/customization/sub (sub_claim_prefix).
+  description = "Repository part of the GitHub OIDC token subject."
+  type        = string
+  default     = "pflans@923620/wildfire@1399256194"
 }
 
 variable "region" {

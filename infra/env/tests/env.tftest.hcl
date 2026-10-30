@@ -60,7 +60,7 @@ run "test_environment" {
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:pflans/wildfire:environment:test"
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:pflans@923620/wildfire@1399256194:environment:test"
     error_message = "Deploy role must trust only the test GitHub environment."
   }
 
@@ -105,7 +105,7 @@ run "no_stop_schedule" {
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:pflans/wildfire:environment:production"
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:pflans@923620/wildfire@1399256194:environment:production"
     error_message = "Prod deploy role must trust only the production GitHub environment."
   }
 }
