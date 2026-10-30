@@ -1,0 +1,22 @@
+#!/bin/bash
+# Runs once, on the instance's first boot.
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+# The state volume is attached after the instance starts, so wait for it.
+for _ in $(seq 120); do
+  [ -e "${state_device}" ] && break
+  sleep 5
+done
+
+# Format only a new, empty volume. A reattached volume keeps its data.
+if ! blkid "${state_device}"; then
+  mkfs.xfs "${state_device}"
+fi
+
+mkdir -p "${state_dir}"
+uuid=$(blkid -s UUID -o value "${state_device}")
+grep -q "$uuid" /etc/fstab || echo "UUID=$uuid ${state_dir} xfs defaults,nofail 0 2" >> /etc/fstab
+mount "${state_dir}"
