@@ -90,14 +90,6 @@ describe("AISummaryBatchDialog", () => {
     expect(calls.at(-1)?.body).toEqual({ report_ids: [1, 2, 3], all_stale: false, force: true });
   });
 
-  it("asks for every stale summary without a Force option", async () => {
-    const calls = api();
-    render(<AISummaryBatchDialog reportIds={null} onClose={vi.fn()} onStarted={vi.fn()} />);
-    await screen.findByText("6,000");
-    expect(screen.queryByRole("checkbox", { name: /Force/ })).not.toBeInTheDocument();
-    expect(calls[0]?.body).toEqual({ all_stale: true, force: false });
-  });
-
   it("shows the running job when one is already active", async () => {
     mockApi((call) =>
       call.path.endsWith("/estimate")

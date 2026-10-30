@@ -5,8 +5,8 @@ import { errorMessage } from "../../lib/format";
 type Estimate = Schemas["SummaryEstimate"];
 
 interface Props {
-  /** The selected reports, or null for every report whose summary is stale. */
-  reportIds: number[] | null;
+  /** The selected reports. */
+  reportIds: number[];
   onClose: () => void;
   /** The batch job was queued, or one was already running. */
   onStarted: (jobId: number) => void;
@@ -27,13 +27,12 @@ function costText(estimate: Estimate): string {
 /** Warning before a batch AI summary run: what it sends, what it skips, its tokens and cost
  * (#175). Submit is enabled only once the user ticks the confirmation. */
 export function AISummaryBatchDialog({ reportIds, onClose, onStarted }: Props) {
-  const allStale = reportIds === null;
   const [force, setForce] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const selection = { ...(allStale ? {} : { report_ids: reportIds }), all_stale: allStale, force };
+  const selection = { report_ids: reportIds, all_stale: false, force };
 
   const selectionKey = JSON.stringify(reportIds);
   useEffect(() => {
@@ -50,7 +49,7 @@ export function AISummaryBatchDialog({ reportIds, onClose, onStarted }: Props) {
     return () => controller.abort();
     // selection is rebuilt each render; selectionKey stands for it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectionKey, allStale, force]);
+  }, [selectionKey, force]);
 
   // A new estimate replaces the old one and needs a new confirmation.
   function changeForce(next: boolean) {
@@ -81,9 +80,7 @@ export function AISummaryBatchDialog({ reportIds, onClose, onStarted }: Props) {
   const current = estimate?.skipped.filter((s) => s.reason === "current").length ?? 0;
   const otherSkips = (estimate?.skipped.length ?? 0) - current;
   const sending = estimate?.report_count ?? 0;
-  const title = allStale
-    ? "Regenerate stale AI summaries?"
-    : `Regenerate AI summaries of ${count(reportIds.length)} ${reportIds.length === 1 ? "report" : "reports"}?`;
+  const title = `Regenerate AI summaries of ${count(reportIds.length)} ${reportIds.length === 1 ? "report" : "reports"}?`;
 
   return (
     <div className="scrim" onClick={onClose}>
@@ -122,21 +119,19 @@ export function AISummaryBatchDialog({ reportIds, onClose, onStarted }: Props) {
             !error && <div className="loadbar" role="progressbar" aria-label="Estimating" />
           )}
           {estimate && <div className="field-help">{estimate.note}</div>}
-          {!allStale && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={force}
-                onChange={(event) => changeForce(event.target.checked)}
-              />
-              <span>
-                Force (include current)
-                <span className="field-help" style={{ display: "block" }}>
-                  Also send reports whose summary already matches their data.
-                </span>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={force}
+              onChange={(event) => changeForce(event.target.checked)}
+            />
+            <span>
+              Force (include current)
+              <span className="field-help" style={{ display: "block" }}>
+                Also send reports whose summary already matches their data.
               </span>
-            </label>
-          )}
+            </span>
+          </label>
           <label className="check">
             <input
               type="checkbox"
