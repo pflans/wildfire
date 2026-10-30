@@ -1,0 +1,147 @@
+name: Deploy
+
+# Deploys a branch, tag or SHA to an AWS environment, by hand only. Setup, rollback and
+# host layout: docs/aws.md. The self-hosted staging deploy is staging-deploy.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy to
+        type: choice
+        options: [test, production]
+        default: test
+      ref:
+        description: Branch, tag or SHA to deploy
+        type: string
+        default: main
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  ECR_REPOSITORY: wildfire
+  # Terraform's environment name: /wildfire/<env>/ parameters, wildfire-<env> instance.
+  ENV_NAME: ${{ inputs.environment == 'production' && 'prod' || inputs.environment }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 45
+    steps:
+      # The deploy script comes from this workflow's commit; the app from inputs.ref, so
+      # rolling back to an older SHA still uses the current deploy steps.
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: app
+
+      - name: Resolve SHA
+        id: sha
+        run: echo "sha=$(git -C app rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Set image name
+        id: image
+        run: |
+          echo "name=${{ steps.ecr.outputs.registry }}/$ECR_REPOSITORY:${{ steps.sha.outputs.sha }}" >> "$GITHUB_OUTPUT"
+
+      # Tags are immutable, so an image built once for a SHA is reused by every later
+      # deploy of that SHA, to any environment.
+      - name: Check for an existing image
+        id: existing
+        run: |
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+              --image-ids imageTag=${{ steps.sha.outputs.sha }} > /dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "${{ steps.image.outputs.name }} is already in ECR; skipping the build"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push image
+        if: steps.existing.outputs.found != 'true'
+        run: |
+          docker build \
+            --build-arg GIT_SHA=${{ steps.sha.outputs.sha }} \
+            --build-arg DEPLOY_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -t "${{ steps.image.outputs.name }}" app
+          docker push "${{ steps.image.outputs.name }}"
+
+      - name: Start the instance if it is stopped
+        id: instance
+        run: |
+          read -r id state < <(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=wildfire-$ENV_NAME" \
+              "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+            --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text) || true
+          if [ -z "$id" ]; then
+            echo "::error::no instance tagged Name=wildfire-$ENV_NAME"
+            exit 1
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "$id is $state"
+          if [ "$state" = stopping ]; then
+            aws ec2 wait instance-stopped --instance-ids "$id"
+            state=stopped
+          fi
+          if [ "$state" = stopped ]; then
+            aws ec2 start-instances --instance-ids "$id" > /dev/null
+          fi
+          aws ec2 wait instance-running --instance-ids "$id"
+          for _ in $(seq 1 60); do
+            ping=$(aws ssm describe-instance-information \
+              --filters "Key=InstanceIds,Values=$id" \
+              --query 'InstanceInformationList[0].PingStatus' --output text)
+            if [ "$ping" = Online ]; then
+              echo "SSM agent is online"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::the SSM agent on $id did not come online"
+          exit 1
+
+      - name: Deploy on the instance
+        run: |
+          script=$(base64 -w0 infra/deploy_host.sh)
+          command="echo $script | base64 -d | ENV_NAME=$ENV_NAME AWS_REGION=$AWS_REGION"
+          command+=" IMAGE=${{ steps.image.outputs.name }} GIT_SHA=${{ steps.sha.outputs.sha }} bash"
+          jq -n --arg c "$command" '{commands: [$c], executionTimeout: ["900"]}' > params.json
+          command_id=$(aws ssm send-command \
+            --instance-ids "${{ steps.instance.outputs.id }}" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${{ steps.sha.outputs.sha }}" \
+            --parameters file://params.json \
+            --query Command.CommandId --output text)
+          echo "SSM command $command_id"
+          status=Pending
+          while [[ "$status" =~ ^(Pending|InProgress|Delayed)$ ]]; do
+            sleep 10
+            status=$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "${{ steps.instance.outputs.id }}" \
+              --query Status --output text 2>/dev/null || echo Pending)
+          done
+          aws ssm get-command-invocation --command-id "$command_id" \
+            --instance-id "${{ steps.instance.outputs.id }}" \
+            --query '[StandardOutputContent,StandardErrorContent]' --output text
+          if [ "$status" != Success ]; then
+            echo "::error::deploy on the instance ended with status $status"
+            exit 1
+          fi
+          echo "deployed ${{ steps.sha.outputs.sha }} to $ENV_NAME"
