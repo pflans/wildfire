@@ -7,6 +7,7 @@ still deploys every push to `main`.
 
 | | test | production |
 |---|---|---|
+| URL | `https://test.wildfire.patfm.com` | set in `prod.tfvars` (#156) |
 | GitHub environment | `test` | `production` |
 | Terraform environment | `test` | `prod` |
 | Instance (`Name` tag) | `wildfire-test` | `wildfire-prod` |
@@ -16,25 +17,31 @@ still deploys every push to `main`.
 
 ## What runs
 
-Two containers from the same image, as on staging:
+Two containers from the same image, as on staging, behind Caddy:
 
 | Container | Command | Purpose |
 |---|---|---|
-| `wildfire-<env>` | `gunicorn ... app:app` (the image's default) | Web app and API, on `127.0.0.1:5050` |
+| `wildfire-<env>` | `gunicorn ... app:app` (the image's default) | Web app and API, on port 5050 of the `wildfire-<env>` Docker network |
 | `wildfire-<env>-worker` | `python -m worker` | Queued jobs: project sync, report generation, summary sheets |
+| `wildfire-<env>-caddy` | `caddy:2.11` | HTTPS on ports 80 and 443, login, proxy to the web container |
 
-The web container is published on localhost only. The Caddy auth gate (#197) will put it
-behind a login on ports 80 and 443; until then, reach it through Session Manager (below).
+The web container publishes no port; every request goes through Caddy. Caddy gets a Let's
+Encrypt certificate for the environment's domain, redirects HTTP to HTTPS, and asks for a
+user name and password (HTTP basic auth) on every path, `/files/*` included. It passes the
+signed-in user to the app in the `X-Remote-User` header, replacing any value the client
+sent.
 
 Host layout:
 
 ```
 /opt/wildfire-<env>/
   .env              # written from Parameter Store on every deploy
+  caddy/Caddyfile   # written from Parameter Store on every deploy (mode 600)
   state/            # separate EBS volume, survives redeploys and instance replacement
     wildfire.db     # DATABASE
     storage/        # STORAGE_DIR
     backups/        # database backups, one per deploy, 14 kept
+    caddy/          # Caddy's certificates and ACME account, so redeploys reuse them
 ```
 
 ## Secrets
@@ -45,6 +52,55 @@ App secrets are SecureString parameters under `/wildfire/<env>/`. Set them as de
 secret, update the parameter and redeploy. Do not set `DATABASE` or `STORAGE_DIR`; the
 deploy sets them to the mounted paths.
 
+Caddy's settings are one level down, under `/wildfire/<env>/caddy/`, so they are not
+copied into `.env`:
+
+| Parameter | Set by |
+|---|---|
+| `/wildfire/<env>/caddy/SITE_DOMAIN` | Terraform, from `site_domain` in the environment's tfvars |
+| `/wildfire/<env>/caddy/users/<name>` | hand, one SecureString per user (below) |
+
+## DNS
+
+The domain's DNS is in Cloudflare. Once per environment, after `terraform apply`, add an
+`A` record for the environment's host name (`test.wildfire` in the `patfm.com` zone) with
+the value of `terraform output -raw public_ip`. Set its proxy status to **DNS only** (grey
+cloud). Caddy answers the Let's Encrypt HTTP challenge itself, which fails behind
+Cloudflare's proxy.
+
+Caddy requests the certificate when it starts, so a deploy before the record resolves still
+succeeds but serves no valid certificate yet. Caddy keeps retrying; nothing needs to be
+redeployed once DNS is in place. Check with `curl -I https://test.wildfire.patfm.com`,
+which should return `401`.
+
+## Users
+
+Every request needs a user name and password. Each user is a SecureString parameter holding
+a bcrypt hash of the password; no password or hash is in git. The deploy fails if the
+environment has no users.
+
+To add a user, or change their password:
+
+```bash
+# Prompts for the password twice and prints its bcrypt hash
+docker run --rm -it caddy:2.11 caddy hash-password
+# Paste the hash
+read -rs HASH && aws ssm put-parameter --overwrite --type SecureString \
+  --name /wildfire/test/caddy/users/jane --value "$HASH"; unset HASH
+```
+
+The last part of the name (`jane`) is the user name. Use letters, digits, `.`, `-` and `_`.
+With Caddy installed locally, `caddy hash-password` works the same without Docker.
+
+To remove a user:
+
+```bash
+aws ssm delete-parameter --name /wildfire/test/caddy/users/jane
+```
+
+Both take effect on the next deploy, which rewrites the Caddyfile. Redeploy the SHA that is
+running (from `/info`) to apply a change without changing the app.
+
 ## One-time GitHub setup
 
 After `terraform apply` for the environment:
@@ -54,6 +110,8 @@ After `terraform apply` for the environment:
    so any branch can be deployed to test.
 2. In that environment, add the variable `AWS_DEPLOY_ROLE_ARN` with the value of
    `terraform output -raw deploy_role_arn`.
+
+Before the first deploy, also add the DNS record and at least one user (above).
 
 There are no AWS keys in GitHub. The job gets short-lived credentials through GitHub OIDC,
 and the deploy role trusts only jobs that run in its own GitHub environment.
@@ -75,11 +133,13 @@ Nothing deploys on push. A run:
    If that SHA is already in ECR, the build is skipped and the existing image is used.
 3. Starts the instance if the stop schedule has stopped it, and waits for its SSM agent.
 4. Runs `infra/deploy_host.sh` on the instance through SSM Run Command, which writes
-   `.env`, pulls the image, backs up the database (skipped for images without
-   `scripts/backup_db.py`), stops the worker with a 60 s grace period, starts the new web
-   and worker containers, and waits until `/api/v1/health` responds, `/info` shows the new
-   SHA and the worker is running. Otherwise it prints both containers' logs and the run
-   fails.
+   `.env` and the Caddyfile, pulls the images, backs up the database (skipped for images
+   without `scripts/backup_db.py`), stops the worker with a 60 s grace period, starts new
+   web, worker and Caddy containers, and waits until `/api/v1/health` responds, `/info`
+   shows the new SHA, the worker is running and Caddy redirects HTTP to HTTPS. Otherwise it
+   prints the containers' logs and the run fails. It also prints the status of an HTTPS
+   request without a login (`401` once the certificate is in place), which does not fail
+   the run.
 
 The deploy steps always come from the branch the workflow runs from ("Use workflow from",
 normally `main`); only the app comes from the `ref` input. Runs for the same environment
@@ -97,19 +157,16 @@ stopped.
 
 ## Reach the app and the host
 
+The app is at the environment's URL, for example `https://test.wildfire.patfm.com`; sign in
+with a Caddy user. For a shell on the instance (needs the session-manager-plugin):
+
 ```bash
 ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=wildfire-test \
   Name=instance-state-name,Values=running \
   --query 'Reservations[0].Instances[0].InstanceId' --output text)
-
-# The web app on http://localhost:5050 (needs the session-manager-plugin)
-aws ssm start-session --target "$ID" --document-name AWS-StartPortForwardingSession \
-  --parameters portNumber=5050,localPortNumber=5050
-curl http://localhost:5050/info
-
-# A shell on the instance
 aws ssm start-session --target "$ID"
 #   then: sudo docker ps && sudo docker logs --tail 100 wildfire-test
+#   Caddy's log, including certificate requests: sudo docker logs wildfire-test-caddy
 ```
 
 The deploy's own output, including the host script's, is in the workflow run's log.

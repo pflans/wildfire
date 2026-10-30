@@ -37,6 +37,7 @@ mock_provider "aws" {
 variables {
   environment           = "test"
   github_environment    = "test"
+  site_domain           = "test.wildfire.patfm.com"
   stop_schedule_enabled = true
 }
 
@@ -76,6 +77,11 @@ run "test_environment" {
   assert {
     condition     = contains(keys(aws_ssm_parameter.app), "FLASK_SECRET_KEY") && aws_ssm_parameter.app["FLASK_SECRET_KEY"].name == "/wildfire/test/FLASK_SECRET_KEY"
     error_message = "Parameters must live under /wildfire/test/."
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.site_domain.name == "/wildfire/test/caddy/SITE_DOMAIN" && aws_ssm_parameter.site_domain.value == "test.wildfire.patfm.com"
+    error_message = "The Caddy site domain must be a parameter under /wildfire/test/caddy/, out of the app's .env."
   }
 
   assert {
