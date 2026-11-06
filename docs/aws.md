@@ -27,9 +27,10 @@ Two containers from the same image, as on staging, behind Caddy:
 
 The web container publishes no port; every request goes through Caddy. Caddy gets a Let's
 Encrypt certificate for the environment's domain, redirects HTTP to HTTPS, and asks for a
-user name and password (HTTP basic auth) on every path, `/files/*` included. It passes the
-signed-in user to the app in the `X-Remote-User` header, replacing any value the client
-sent.
+user name and password (HTTP basic auth) on every path, `/files/*` included, except
+`/api/v1/health`, which is open so an external monitor can probe it (it returns only a status
+and the schema version). Caddy passes the signed-in user to the app in the `X-Remote-User`
+header, replacing any value the client sent.
 
 Host layout:
 

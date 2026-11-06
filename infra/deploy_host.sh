@@ -47,13 +47,20 @@ if [ -z "$users" ]; then
 fi
 umask 077
 # X-Remote-User replaces any value the client sent, so the app can trust it (#55).
+# /api/v1/health is the one path without a login, so an external monitor can probe it. It
+# returns only a status and the schema version, and ignores X-Remote-User.
 cat > "$HOST_DIR/caddy/Caddyfile.new" <<EOF
 $DOMAIN {
-	basic_auth {
-$users
+	handle /api/v1/health {
+		reverse_proxy $WEB:5050
 	}
-	reverse_proxy $WEB:5050 {
-		header_up X-Remote-User {http.auth.user.id}
+	handle {
+		basic_auth {
+$users
+		}
+		reverse_proxy $WEB:5050 {
+			header_up X-Remote-User {http.auth.user.id}
+		}
 	}
 }
 EOF
