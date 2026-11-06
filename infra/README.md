@@ -81,7 +81,7 @@ This creates, per environment:
 - The `/wildfire/<env>/caddy/SITE_DOMAIN` parameter, from `site_domain` in the tfvars
   (`test.wildfire.patfm.com` in `test.tfvars`). Caddy serves that domain. Its users and the
   DNS record are set up by hand; see `docs/aws.md`.
-- With `stop_schedule_enabled = true` (on in `test.tfvars`): an EventBridge Scheduler
+- With `stop_schedule_enabled = true` (off in every environment; set it to save cost): an EventBridge Scheduler
   schedule that stops the instance every night at 20:00 Mountain time. Nothing starts it
   again on a schedule, so it stays off over weekends; the deploy workflow starts it.
 
