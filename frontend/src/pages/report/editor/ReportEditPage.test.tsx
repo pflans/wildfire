@@ -155,6 +155,25 @@ function mockApi(report = makeReport(), patch?: (body: unknown) => Response | un
     if (path === `/api/v1/reports/${current.id}/ai/edit/text`) return jsonResponse(aiEdit);
     if (path === `/api/v1/reports/${current.id}/ai/summary`)
       return jsonResponse(summaryOf(current));
+    if (path === `/api/v1/reports/${current.id}/photos`) {
+      return jsonResponse({
+        photos: [
+          {
+            key: "note-4/1",
+            layer: "general_notes",
+            label: "General note 1",
+            url: "/files/n1.jpg",
+          },
+          {
+            key: "note-4/2",
+            layer: "general_notes",
+            label: "General note 1",
+            url: "/files/n2.jpg",
+          },
+          { key: "marker-7/1", layer: "observations", label: "Marker 1", url: "/files/m1.jpg" },
+        ],
+      });
+    }
     if (path === `/api/v1/reports/${current.id}/versions`) {
       return jsonResponse({ data: [], meta: { page: 1, per_page: 100, total: 0, total_pages: 0 } });
     }
@@ -595,5 +614,47 @@ describe("report text", () => {
     const group = await within(fields).findByRole("group", { name: "Recommendations" });
     expect(await within(group).findByText("AI")).toBeInTheDocument();
     aiEdit = { enabled: false, job: null, result: null };
+  });
+});
+
+describe("lot condition photos", () => {
+  const lotReport = () =>
+    makeReport({
+      template: "vacant_land",
+      overrides: [],
+      fields: {
+        "photo:note-4/1": fieldValue("General note 1 photo 1", "photo", "boolean", true),
+        "photo:note-4/2": fieldValue("General note 1 photo 2", "photo", "boolean", true),
+      },
+    });
+
+  it("show each general note photo with a Show in report checkbox, and save hiding one", async () => {
+    const { patches } = await openEditor(lotReport());
+
+    const group = within(screen.getByRole("group", { name: "Lot condition photos" }));
+    expect(await group.findByRole("img", { name: "General note 1 photo 2" })).toHaveAttribute(
+      "src",
+      "/files/n2.jpg",
+    );
+    expect(group.getAllByText("From the general notes")).toHaveLength(2);
+    const second = group.getByRole("checkbox", { name: /General note 1 photo 2/ });
+    expect(second).toBeChecked();
+
+    await userEvent.click(second);
+    expect(second).not.toBeChecked();
+    expect(screen.getByText("Unsaved", { selector: ".tag" }).closest("label")?.htmlFor).toBe(
+      "field-photo:note-4/2",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("Saved. Regenerate to update the report.");
+    expect(patches()).toEqual([{ overrides: { "photo:note-4/2": false } }]);
+    expect(group.getByRole("checkbox", { name: /General note 1 photo 2/ })).not.toBeChecked();
+    expect(group.getByText("Edited")).toBeInTheDocument();
+  });
+
+  it("are not fetched for reports without them", async () => {
+    const { requests } = await openEditor();
+    expect(requests.some((r) => r.path.endsWith("/photos"))).toBe(false);
   });
 });

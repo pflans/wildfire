@@ -4,11 +4,13 @@ export type Field = Schemas["FieldValue"] & { name: string };
 
 export type Parsed = { ok: true; value: unknown } | { ok: false; error: string };
 
-/** The editor's sections (wireframe 03): polygon and marker texts, section recommendations,
+/** The editor's sections (wireframe 03): polygon and marker texts, general note photos,
+ * section recommendations,
  * then text by kind, then item scores by their report section, then by where the source comes
  * from. */
 function groupOf(field: Field): string {
   if (field.origin === "location") return "Polygons and markers";
+  if (field.origin === "photo") return "Lot condition photos";
   if (field.origin === "section") return "Recommendations";
   if (field.kind === "text") return "Narrative";
   if (field.group) return `${field.group} items`;
@@ -17,11 +19,12 @@ function groupOf(field: Field): string {
 
 /** The report's fields in registry order, split into the editor's sections: Scores, one per
  * report section with item scores (in report order), Property, Polygons and markers (in map
- * order), Recommendations (in report order), Narrative. */
+ * order), Lot condition photos (vacant land), Recommendations (in report order), Narrative. */
 export function groupFields(fields: Schemas["ReportDetail"]["fields"]) {
   const list = Object.entries(fields).map(([name, field]) => ({ ...field, name }));
   const items = [...new Set(list.filter((f) => f.group).map(groupOf))];
-  return ["Scores", ...items, "Property", "Polygons and markers", "Recommendations", "Narrative"]
+  const order = ["Property", "Polygons and markers", "Lot condition photos", "Recommendations"];
+  return ["Scores", ...items, ...order, "Narrative"]
     .map((title) => ({
       title,
       fields: list.filter((f) => groupOf(f) === title),
@@ -32,6 +35,7 @@ export function groupFields(fields: Schemas["ReportDetail"]["fields"]) {
 /** Where the field's source value comes from, under its label. */
 export function originText(field: Field): string {
   if (field.origin === "annotation") return "Not shown in the report";
+  if (field.origin === "photo") return "From the general notes";
   if (field.origin === "attributes") return "From ArcGIS";
   if (field.origin === "report" && field.source == null) return "Shown in the report";
   return "From the generated report";
