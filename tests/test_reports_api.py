@@ -736,6 +736,33 @@ def test_lot_fields_only_on_vacant_land_reports(client, path):
     assert fields["property_owner"]["value"] == "Inskeep Family LLC"
 
 
+def test_vacant_land_lot_conditions_and_photo_fields_from_the_general_notes(client, path):
+    notes = [{"id": "note-4", "number": 1, "label": "General note 1", "notes": "Dense maple.",
+              "photos": ["note_1_1.jpg", "note_1_2.jpg"]}]
+    rid = make(path, 2)
+    project_id = db.create_project(path, "Lots", template="vacant_land")
+    conn = db.get_connection(path)
+    conn.execute("UPDATE reports SET project_id = ? WHERE id = ?", (project_id, rid))
+    conn.execute("UPDATE report_versions SET general_notes_json = ? WHERE report_id = ?",
+                 (json.dumps(notes), rid))
+    conn.commit()
+    conn.close()
+    fields = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]
+    assert fields["lot_conditions"]["source"] == "Dense maple."
+    assert fields["photo:note-4/2"] == {
+        "label": "General note 1 photo 2", "origin": "photo", "kind": "boolean",
+        "source": True, "override": None, "value": True, "overridden": False,
+        "group": None, "inverted": False,
+        "min": None, "max": None, "min_length": None, "max_length": None}
+
+    fields = patch(client, rid, {"photo:note-4/2": False}).get_json()["fields"]
+    assert fields["photo:note-4/2"]["value"] is False
+    assert fields["photo:note-4/1"]["value"] is True
+    error(patch(client, rid, {"photo:note-4/3": False}), 422, "validation_error")
+    fields = patch(client, rid, {"photo:note-4/2": None}).get_json()["fields"]
+    assert fields["photo:note-4/2"]["overridden"] is False
+
+
 def test_patch_score_tot_is_not_editable(client, path):
     rid = make(path, 1)
     error(patch(client, rid, {"score_tot": 5}), 422, "validation_error")

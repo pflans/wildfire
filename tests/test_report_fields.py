@@ -90,6 +90,49 @@ def test_default_recommendations_from_the_locations_of_concern():
     assert report_fields.source_value(spec, None, {}) is None
 
 
+NOTES_ROW = {"locations_of_concern_json": None, "general_notes_json": (
+    '[{"id": "note-4", "label": "General note 1", "notes": "Dense maple.", '
+    '"photos": ["note_1_1.jpg", "note_1_2.jpg"]}, '
+    '{"id": "note-9", "label": "General note 2", "notes": null, "photos": []}, '
+    '{"id": "note-11", "label": "General note 3", "notes": "Steep cut bank.", "photos": []}]')}
+
+
+def test_lot_conditions_source_is_the_general_notes_text():
+    spec = report_fields.FIELDS["lot_conditions"]
+    assert report_fields.source_value(spec, NOTES_ROW, {}) == "Dense maple.\n\nSteep cut bank."
+    # Versions from before the general notes, or with none on the parcel.
+    assert report_fields.source_value(spec, {"locations_of_concern_json": None}, {}) is None
+    assert report_fields.source_value(spec, {"general_notes_json": None}, {}) is None
+    assert report_fields.source_value(spec, None, {}) is None
+
+
+def test_photo_fields_of_the_general_notes_on_vacant_land_only():
+    fields = report_fields.fields_for("default", "vacant_land", NOTES_ROW)
+    photos = {name: spec for name, spec in fields.items() if spec.origin == "photo"}
+    assert list(photos) == ["photo:note-4/1", "photo:note-4/2"]
+    assert photos["photo:note-4/2"].label == "General note 1 photo 2"
+    assert photos["photo:note-4/2"].kind == "boolean"
+    assert report_fields.source_value(photos["photo:note-4/1"], NOTES_ROW, {}) is True
+    assert report_fields.validate("photo:note-4/1", False, template="vacant_land",
+                                  version_row=NOTES_ROW) is False
+    with pytest.raises(ValidationError):
+        report_fields.validate("photo:note-4/1", "no", template="vacant_land",
+                               version_row=NOTES_ROW)
+    with pytest.raises(ValidationError):
+        report_fields.validate("photo:note-4/3", False, template="vacant_land",
+                               version_row=NOTES_ROW)
+    assert not any(name.startswith("photo:")
+                   for name in report_fields.fields_for("default", "home", NOTES_ROW))
+
+
+def test_apply_collects_the_hidden_photos():
+    _, report = report_fields.apply(
+        {"photo:note-4/1": False, "photo:note-4/2": True, "photo:note-5/1": False}, {}, {})
+    assert report_fields.hidden_photos(report) == {"note-4/1", "note-5/1"}
+    assert report_fields.hidden_photos({}) == set()
+    assert report_fields.apply({"photo:note-4/1": False}, {}, None)[1] is None
+
+
 def test_specs_are_frozen_and_named_consistently():
     for name, spec in report_fields.FIELDS.items():
         assert spec.name == name
