@@ -10,6 +10,7 @@ export function FieldRow({
   error,
   editedBy,
   aiState,
+  photoUrl,
   disabled,
   onChange,
   onBlur,
@@ -24,6 +25,8 @@ export function FieldRow({
   editedBy: string | undefined;
   /** The provenance state of an AI-written field; its badge replaces the "Edited" tag. */
   aiState?: string;
+  /** The thumbnail of a general note photo's field (origin "photo"). */
+  photoUrl?: string;
   disabled: boolean;
   onChange: (input: string) => void;
   onBlur: () => void;
@@ -46,7 +49,25 @@ export function FieldRow({
   };
 
   let control;
-  if (field.kind === "boolean") {
+  if (field.origin === "photo") {
+    // Whether the vacant land report shows the photo: a checkbox under its thumbnail.
+    control = (
+      <>
+        {photoUrl && <img className="field-photo" src={photoUrl} alt={field.label} />}
+        <label className="check">
+          <input
+            type="checkbox"
+            id={id}
+            checked={value !== "false"}
+            disabled={disabled}
+            onChange={(event) => onChange(String(event.target.checked))}
+            onBlur={onBlur}
+          />
+          Show in report
+        </label>
+      </>
+    );
+  } else if (field.kind === "boolean") {
     control = (
       <select {...common} onChange={(event) => onChange(event.target.value)}>
         {value === "" && <option value="">—</option>}
