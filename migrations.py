@@ -452,6 +452,12 @@ def _general_notes(conn):
     conn.execute("ALTER TABLE reports ADD COLUMN cover_photo TEXT NULL")
 
 
+def _version_property_owner(conn):
+    # The parcel's owner from the county's parcel layer (see parcel_owner), looked up when a
+    # vacant land version is generated; NULL when not looked up or not found.
+    conn.execute("ALTER TABLE report_versions ADD COLUMN property_owner TEXT NULL")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -467,6 +473,7 @@ MIGRATIONS = [
     (12, "map_zoom", _map_zoom),
     (13, "projects", _projects),
     (14, "general_notes", _general_notes),
+    (15, "version_property_owner", _version_property_owner),
 ]
 
 

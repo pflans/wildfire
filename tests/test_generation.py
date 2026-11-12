@@ -1,6 +1,7 @@
 """regenerate_report end to end through worker.run_once, with every external service faked."""
 import json
 import os
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -8,7 +9,7 @@ import app as app_module
 import db
 import generation
 from jobs_support import (
-    ACRES, BUFFER, BUILDING, MAP_BYTES, SQFT, SV_BYTES, actions, fake_services, report_status, run, seed_report,
+    ACRES, BUFFER, BUILDING, MAP_BYTES, PARCEL, SQFT, SV_BYTES, actions, fake_services, report_status, run, seed_report,
     sql, staging_dirs, status_changes, versions,
 )
 
@@ -422,3 +423,51 @@ def test_unexpected_exception_in_compute_is_permanent_and_traceback_free(client,
     assert "Traceback" not in client.get(f"/api/v1/jobs/{jid}").get_data(as_text=True)
     assert staging_dirs(root) == []
 
+
+
+# --- property owner (vacant land) ------------------------------------------------------------
+
+def _vacant_land(path, rid):
+    db.create_project_with_reports(path, "Lots", report_ids=[rid], template="vacant_land")
+
+
+def test_vacant_land_version_saves_the_county_owner(client, path, root, rid, fakes, monkeypatch):
+    _vacant_land(path, rid)
+    lookup = MagicMock(return_value="STOUT PAUL DOUGLAS")
+    monkeypatch.setattr(generation.parcel_owner, "lookup_owner", lookup)
+    enqueue(client, rid)
+    run(path, root)
+    assert lookup.call_args.args[0]["geometry"] == PARCEL
+    assert versions(path, rid)[-1]["property_owner"] == "STOUT PAUL DOUGLAS"
+    field = client.get(f"/api/v1/reports/{rid}").get_json()["fields"]["property_owner"]
+    assert field["source"] == "STOUT PAUL DOUGLAS" and field["value"] == "STOUT PAUL DOUGLAS"
+
+
+def test_home_report_skips_the_owner_lookup(client, path, root, rid, fakes, monkeypatch):
+    lookup = MagicMock(return_value="X")
+    monkeypatch.setattr(generation.parcel_owner, "lookup_owner", lookup)
+    enqueue(client, rid)
+    run(path, root)
+    lookup.assert_not_called()
+    assert versions(path, rid)[-1]["property_owner"] is None
+
+
+def test_failed_owner_lookup_is_a_lookup_failure(client, path, root, rid, fakes, monkeypatch):
+    _vacant_land(path, rid)
+    monkeypatch.setattr(generation.parcel_owner, "lookup_owner",
+                        MagicMock(side_effect=RuntimeError("down")))
+    job_id = enqueue(client, rid)
+    run(path, root)
+    assert job(path, job_id)["status"] == "succeeded"
+    assert versions(path, rid)[-1]["property_owner"] is None
+    assert json.loads(versions(path, rid)[-1]["lookup_failures_json"]) == [
+        "parcel owner lookup failed: down"]
+
+
+def test_owner_not_found_is_a_note_not_a_failure(client, path, root, rid, fakes, monkeypatch):
+    _vacant_land(path, rid)
+    monkeypatch.setattr(generation.parcel_owner, "lookup_owner", MagicMock(return_value=None))
+    enqueue(client, rid)
+    run(path, root)
+    assert versions(path, rid)[-1]["property_owner"] is None
+    assert versions(path, rid)[-1]["lookup_failures_json"] is None
