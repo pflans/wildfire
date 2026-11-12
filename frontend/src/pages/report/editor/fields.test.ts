@@ -83,7 +83,7 @@ describe("isChange", () => {
 });
 
 describe("helpers", () => {
-  it("groups fields into scores, property, polygons and markers, recommendations, and narrative", () => {
+  it("groups fields into scores, property, polygons and markers, photos, recommendations, and narrative", () => {
     const groups = groupFields({
       parcel_acres: field("number"),
       risk_rate: field("string", { origin: "attributes" }),
@@ -98,6 +98,7 @@ describe("helpers", () => {
       "location:polygon-8:findings": field("text", { origin: "location" }),
       "location:polygon-8:recommendations": field("text", { origin: "location" }),
       "section:zone_1:recommendations": field("text", { origin: "section" }),
+      "photo:note-4/1": field("boolean", { origin: "photo" }),
     });
     expect(groups.map((g) => [g.title, g.fields.map((f) => f.name)])).toEqual([
       ["Scores", ["risk_rate", "score_z1"]],
@@ -108,6 +109,7 @@ describe("helpers", () => {
         "Polygons and markers",
         ["location:polygon-8:findings", "location:polygon-8:recommendations"],
       ],
+      ["Lot condition photos", ["photo:note-4/1"]],
       ["Recommendations", ["section:zone_1:recommendations"]],
       ["Narrative", ["comments", "notes", "lot_recommendations"]],
     ]);
@@ -119,6 +121,9 @@ describe("helpers", () => {
     );
     expect(originText(field("text", { origin: "report", source: "Polygon 1 – Oak." }))).toBe(
       "From the generated report",
+    );
+    expect(originText(field("boolean", { origin: "photo", source: true }))).toBe(
+      "From the general notes",
     );
   });
 

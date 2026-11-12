@@ -782,3 +782,14 @@ button.chip {
   align-items: center;
   gap: var(--s2);
 }
+
+/* A general note photo's thumbnail above its Show in report checkbox (#247). */
+.field-row .field-photo {
+  display: block;
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-soft);
+  margin-bottom: var(--s2);
+}
