@@ -1,5 +1,5 @@
 {#- The vacant land report (#141): three pages for lots without buildings, laid out like
-    DC_Lot_Template_2.pdf. Reuses index.html's page frame and styles. -#}
+    DC_Lot_Template_2.pdf, plus pages of general notes photos (#242). Reuses index.html's page frame and styles. -#}
 {% extends "index.html" %}
 {% import "macros.html" as macros %}
 
@@ -253,6 +253,22 @@
           {{ lot_paragraphs(lot.recommendations) }}
         {% endif %}
       </section>
+
+      {# The general notes' photos (#242), four to a page. #}
+      {% for photos in (lot.photos if lot else []) | batch(4) %}
+        <section class="page concern-photos-section">
+          <h2 class="page-header with-subheading">Site Conditions and Mitigation Recommendations</h2>
+          <p class="concern-intro">Photos of the existing lot conditions</p>
+          <div class="concern-photos">
+            {% for photo in photos %}
+              <figure>
+                <img src="{{ photo.url }}" alt="Photo of {{ photo.label }}">
+                <figcaption>{{ photo.label }}</figcaption>
+              </figure>
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
 
       <section class="page lot-conclusion-section">
         <h2 class="page-header">Conclusion and Disclaimer</h2>
