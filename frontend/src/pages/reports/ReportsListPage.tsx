@@ -75,8 +75,8 @@ export function ReportsListPage() {
   const [busy, setBusy] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
   const [projectNames, setProjectNames] = useState<Record<number, string>>({});
-  // The reports of the open AI summary dialog; "stale" for every stale summary.
-  const [aiDialog, setAiDialog] = useState<number[] | "stale" | null>(null);
+  // The reports of the open AI summary dialog.
+  const [aiDialog, setAiDialog] = useState<number[] | null>(null);
   const [aiJobId, setAiJobId] = useState<number | null>(() => {
     const stored = Number(localStorage.getItem(AI_JOB_KEY));
     return stored > 0 ? stored : null;
@@ -261,9 +261,6 @@ export function ReportsListPage() {
     <>
       <div className="page-header">
         <h1>Reports</h1>
-        <button type="button" className="btn" onClick={() => setAiDialog("stale")}>
-          Regenerate stale AI summaries
-        </button>
       </div>
 
       {aiJobId !== null && (
@@ -374,7 +371,7 @@ export function ReportsListPage() {
 
       {aiDialog && (
         <AISummaryBatchDialog
-          reportIds={aiDialog === "stale" ? null : aiDialog}
+          reportIds={aiDialog}
           onClose={() => setAiDialog(null)}
           onStarted={(jobId) => {
             setAiDialog(null);
