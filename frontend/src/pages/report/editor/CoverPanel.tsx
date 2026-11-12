@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent } from "react";
+import { Link } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { errorMessage } from "../../../lib/format";
 
@@ -40,7 +41,7 @@ export function CoverPanel({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { source, upload_url: uploadUrl } = report.cover;
+  const { source, upload_url: uploadUrl, photo } = report.cover;
   const streetView = streetViewUrl(report);
   const shown = source === "upload" ? uploadUrl : streetView;
   const off = disabled || busy;
@@ -114,12 +115,16 @@ export function CoverPanel({
           <div className="cover-img cover-empty muted small">No Street View imagery</div>
         )}
         <div className="small muted">
-          {source === "upload" ? "Uploaded image" : "Google Street View"}
+          {source === "streetview"
+            ? "Google Street View"
+            : photo
+              ? "Photo from the property"
+              : "Uploaded image"}
         </div>
         <div className="cover-acts">
           <label className={`btn sm${off ? " disabled" : ""}`}>
             <span className="i sm i-add" aria-hidden="true"></span>
-            {uploadUrl ? "Replace image" : "Upload image"}
+            {uploadUrl && !photo ? "Replace image" : "Upload image"}
             <input
               type="file"
               className="visually-hidden"
@@ -143,9 +148,12 @@ export function CoverPanel({
               disabled={off}
               onClick={() => select("upload")}
             >
-              Use uploaded image
+              {photo ? "Use the property photo" : "Use uploaded image"}
             </button>
           )}
+          <Link className="btn sm" to={`/reports/${report.id}/photos`}>
+            Choose from photos
+          </Link>
         </div>
         {!streetView && (
           <div className="small muted">
