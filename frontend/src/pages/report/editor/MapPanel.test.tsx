@@ -129,6 +129,72 @@ describe("reference map panel", () => {
     expect(panel.queryByRole("img")).not.toBeInTheDocument();
   });
 
+  it("shows the preview as updating until the image for the current settings loads", async () => {
+    const { panel } = await openPanel();
+    const preview = () => panel.getByRole("img", { name: "Preview of the reference map" });
+    const frame = () => preview().parentElement!;
+    const live = () => panel.getByText("Updating map", { exact: true });
+    expect(frame()).toHaveAttribute("aria-busy", "true");
+    expect(panel.getByText("Updating map…")).toBeInTheDocument();
+    expect(live()).toHaveAttribute("aria-live", "polite");
+
+    fireEvent.load(preview());
+
+    expect(frame()).toHaveAttribute("aria-busy", "false");
+    expect(panel.queryByText("Updating map…")).not.toBeInTheDocument();
+    expect(panel.queryByText("Updating map", { exact: true })).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(panel.getByRole("combobox", { name: "Zoom level" }), "16");
+
+    await waitFor(() => expect(frame()).toHaveAttribute("aria-busy", "true"));
+    expect(panel.getByText("Updating map…")).toBeInTheDocument();
+    expect(live()).toBeInTheDocument();
+    expect(preview()).toBeInTheDocument();
+
+    fireEvent.load(preview());
+
+    expect(frame()).toHaveAttribute("aria-busy", "false");
+    expect(panel.queryByText("Updating map…")).not.toBeInTheDocument();
+  });
+
+  it("replaces the updating state with the error when the new preview fails", async () => {
+    const { panel } = await openPanel();
+    fireEvent.load(panel.getByRole("img", { name: "Preview of the reference map" }));
+
+    await userEvent.click(panel.getByRole("checkbox", { name: "Show parcels" }));
+    expect(await panel.findByText("Updating map…")).toBeInTheDocument();
+
+    fireEvent.error(panel.getByRole("img", { name: "Preview of the reference map" }));
+
+    expect(await panel.findByRole("alert")).toHaveTextContent(
+      "The map preview could not be loaded.",
+    );
+    expect(panel.queryByText("Updating map…")).not.toBeInTheDocument();
+    expect(panel.queryByText("Updating map", { exact: true })).not.toBeInTheDocument();
+  });
+
+  it("only counts the preview for the newest settings after two quick changes", async () => {
+    const { panel } = await openPanel();
+    const zoom = () => panel.getByRole("combobox", { name: "Zoom level" });
+    const preview = () => panel.getByRole("img", { name: "Preview of the reference map" });
+    fireEvent.load(preview());
+
+    await userEvent.selectOptions(zoom(), "16");
+    await waitFor(() => expect(zoom()).toBeEnabled());
+    // The controls stay enabled while the preview loads.
+    await userEvent.selectOptions(zoom(), "17");
+    await waitFor(() => expect(preview().getAttribute("src")).toContain("zoom=17"));
+    expect(panel.getByText("Updating map…")).toBeInTheDocument();
+
+    fireEvent.load(preview());
+
+    expect(panel.queryByText("Updating map…")).not.toBeInTheDocument();
+
+    // Going back to settings whose preview loaded earlier still waits for the new image.
+    await userEvent.selectOptions(zoom(), "16");
+    expect(await panel.findByText("Updating map…")).toBeInTheDocument();
+  });
+
   it("hides the parcels, offers to regenerate, and regenerates", async () => {
     const { panel, sent, requests } = await openPanel();
 

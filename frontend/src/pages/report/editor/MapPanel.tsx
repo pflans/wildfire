@@ -37,6 +37,8 @@ export function MapPanel({
   const [error, setError] = useState<string | null>(null);
   // The settings the preview that failed to load was drawn with.
   const [failedPreview, setFailedPreview] = useState<string | null>(null);
+  // The settings of the last preview that loaded. Until the current one loads, it shows as updating.
+  const [loadedPreview, setLoadedPreview] = useState<string | null>(null);
   const { map } = report;
   const off = disabled || busy;
   const defaultName = report.project_id != null ? "project default" : "default";
@@ -44,6 +46,8 @@ export function MapPanel({
   // The settings in the URL make the browser fetch a new preview whenever they change.
   const { show_parcels: parcels, show_footprints: footprints, zoom } = map.effective;
   const preview = `/api/v1/reports/${report.id}/map/image?parcels=${parcels}&footprints=${footprints}&zoom=${zoom}`;
+  const failed = failedPreview === preview;
+  const loading = !failed && loadedPreview !== preview;
   const defaultZoom = map.zoom === null ? map.effective.zoom : DEFAULT_ZOOM;
 
   async function update(body: Schemas["UpdateMapSettings"], text: string) {
@@ -91,19 +95,31 @@ export function MapPanel({
         <h2 id="map-title">Reference map</h2>
       </div>
       <div className="card-body stack">
-        {failedPreview === preview ? (
+        {failed ? (
           <div className="field-error" role="alert">
             <span className="i xs i-error" aria-hidden="true"></span>
             The map preview could not be loaded.
           </div>
         ) : (
-          <img
-            className="map-preview"
-            src={preview}
-            alt="Preview of the reference map"
-            onError={() => setFailedPreview(preview)}
-          />
+          <div className={`map-preview-frame${loading ? " loading" : ""}`} aria-busy={loading}>
+            <img
+              className="map-preview"
+              src={preview}
+              alt="Preview of the reference map"
+              onLoad={() => setLoadedPreview(preview)}
+              onError={() => setFailedPreview(preview)}
+            />
+            {loading && (
+              <div className="map-preview-loading" aria-hidden="true">
+                <span className="i i-sync spin"></span>
+                Updating map…
+              </div>
+            )}
+          </div>
         )}
+        <div className="visually-hidden" aria-live="polite">
+          {loading ? "Updating map" : ""}
+        </div>
         {LAYERS.map(({ name, label, layer }) => (
           <div key={name}>
             <label className="check">
