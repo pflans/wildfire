@@ -9,6 +9,7 @@ import { NotFoundPage } from "./pages/pages";
 import { ReportDetailPage } from "./pages/report/ReportDetailPage";
 import { ReportEditPage } from "./pages/report/editor/ReportEditPage";
 import { ReportHistoryPage } from "./pages/report/history/ReportHistoryPage";
+import { ReportPhotosPage } from "./pages/report/photos/ReportPhotosPage";
 import { ReportsListPage } from "./pages/reports/ReportsListPage";
 
 // Client routes. spa.py lists the same top-level paths so Flask serves index.html for them.
@@ -28,6 +29,7 @@ export const routes: RouteObject[] = [
           { path: "reports", element: <ReportsListPage /> },
           { path: "reports/:id", element: <ReportDetailPage /> },
           { path: "reports/:id/edit", element: <ReportEditPage /> },
+          { path: "reports/:id/photos", element: <ReportPhotosPage /> },
           { path: "reports/:id/history", element: <ReportHistoryPage /> },
           { path: "projects", element: <ProjectsPage /> },
           { path: "projects/:id", element: <ProjectProgressPage /> },
