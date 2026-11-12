@@ -135,6 +135,19 @@ describe("cover image panel", () => {
     expect(requests.some((r) => r.path === "/api/v1/reports/4/regenerate")).toBe(true);
   });
 
+  it("names a cover picked from the property photos and links to them", async () => {
+    const { panel } = await openPanel(
+      makeReport({ cover: { source: "upload", upload_url: UPLOAD, photo: "marker-12/1" } }),
+    );
+
+    expect(panel.getByText("Photo from the property")).toBeInTheDocument();
+    expect(panel.getByLabelText("Upload image")).toBeInTheDocument();
+    expect(panel.getByRole("link", { name: "Choose from photos" })).toHaveAttribute(
+      "href",
+      "/reports/4/photos",
+    );
+  });
+
   it("switches back to Street View and to the upload again", async () => {
     const { panel, requests } = await openPanel(
       makeReport({ cover: { source: "upload", upload_url: UPLOAD } }),

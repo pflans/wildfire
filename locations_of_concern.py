@@ -194,8 +194,8 @@ def fetch_general_notes(
 ):
     """Return (general_notes, notes) for the GENERAL NOTES points on the parcel (#240). Each
     general note is a dict with id ("note-<OBJECTID>"), number, label (e.g. "General note 1"),
-    notes (its text) and photos (note_<number>_<n>.jpg filenames saved into image_dir). Only
-    their photos are used, as cover candidates. A photo download failure is reported in notes,
+    notes (its text) and photos (note_<number>_<n>.jpg filenames saved into image_dir). Their
+    photos are cover candidates; vacant land reports also show the text and photos (#242). A photo download failure is reported in notes,
     like for the locations of concern."""
     notes = []
     remove_old_photos(image_dir, NOTE_PHOTO_FILENAME_PREFIX)

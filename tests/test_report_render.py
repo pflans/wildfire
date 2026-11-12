@@ -182,6 +182,56 @@ def test_vacant_land_owner_from_the_county_unless_edited():
     assert "Stout Family Trust" in edited and "STOUT PAUL DOUGLAS" not in edited
 
 
+GENERAL_NOTES = [
+    {"id": "note-4", "number": 1, "label": "General note 1",
+     "notes": "Dense maple and Gambel oak stand.", "photos": ["note_1_1.jpg", "note_1_2.jpg"]},
+    {"id": "note-9", "number": 2, "label": "General note 2", "notes": None,
+     "photos": ["note_2_1.jpg", "note_2_2.jpg", "note_2_3.jpg"]},
+]
+
+
+def _notes_html(overrides, general_notes=GENERAL_NOTES):
+    data = _data("images/", general_notes_json=json.dumps(general_notes))
+    attrs, report = report_fields.apply(
+        overrides, FIXTURE_ATTRS, report_render.version_report_view(data))
+    return report_render.render_html(report_render.build_context(attrs, report), "vacant_land")
+
+
+def test_vacant_land_lot_conditions_and_photos_from_the_general_notes():
+    html = _notes_html({})
+    assert "Existing Lot Conditions</h3>" in html
+    assert ">Dense maple and Gambel oak stand.</p>" in html
+    # Five photos, four to a page, after the three report pages.
+    assert html.count('class="page ') == 5
+    assert html.count("Photos of the existing lot conditions") == 2
+    for name in ("note_1_1", "note_1_2", "note_2_1", "note_2_2", "note_2_3"):
+        assert f'src="images/{name}.jpg"' in html
+    assert '<figcaption>General note 2</figcaption>' in html
+
+
+def test_vacant_land_edited_lot_conditions_replace_the_general_notes():
+    html = _notes_html({"lot_conditions": "Cleared last spring."})
+    assert ">Cleared last spring.</p>" in html
+    assert "Dense maple" not in html
+    assert "Existing Lot Conditions</h3>" not in _notes_html({"lot_conditions": ""})
+
+
+def test_vacant_land_leaves_out_hidden_photos():
+    html = _notes_html({"photo:note-4/2": False, "photo:note-9/1": False, "photo:note-9/2": True})
+    assert "note_1_2.jpg" not in html and "note_2_1.jpg" not in html
+    assert 'src="images/note_1_1.jpg"' in html and 'src="images/note_2_2.jpg"' in html
+    assert html.count('class="page ') == 4
+    hide_all = {f"photo:{note['id']}/{n}": False
+                for note in GENERAL_NOTES for n in range(1, len(note["photos"]) + 1)}
+    assert "Photos of the existing lot conditions" not in _notes_html(hide_all)
+
+
+def test_vacant_land_without_general_notes_has_no_photo_pages():
+    html = _notes_html({}, general_notes=[])
+    assert html.count('class="page ') == 3
+    assert "Existing Lot Conditions" not in html
+
+
 @pytest.mark.parametrize("shown", [None, 1, 0])
 def test_vacant_land_legend_follows_the_version_parcel_setting(shown):
     report = report_render.version_report_view(_data("images/", map_show_parcels=shown))

@@ -12,6 +12,9 @@ export function ReportTabs({ id, edits }: { id: number; edits: number }) {
         Edit fields
         {edits > 0 && <span className="tag override">{edits}</span>}
       </NavLink>
+      <NavLink to={`/reports/${id}/photos`} className={tab}>
+        Photos
+      </NavLink>
       <NavLink to={`/reports/${id}/history`} className={tab}>
         History
       </NavLink>

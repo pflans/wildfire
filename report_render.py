@@ -59,16 +59,27 @@ def _paragraphs(text):
 
 
 def _lot_view(report):
-    """The vacant land texts (#142): overrides, else Recommendations built from the locations."""
+    """The vacant land texts (#142): overrides, else Existing Lot Conditions from the general
+    notes (#242) and Recommendations built from the locations. Plus the general notes' photos
+    the overrides don't hide."""
     if report is None:
         return None
+    general_notes = report.get("general_notes")
+    conditions = report.get("lot_conditions")
+    if "lot_conditions" not in report:
+        conditions = report_fields.default_lot_conditions(general_notes)
     recommendations = report.get("lot_recommendations")
     if "lot_recommendations" not in report:
         recommendations = report_fields.default_recommendations(report["locations_of_concern"])
+    hidden = report_fields.hidden_photos(report)
     return {
         "property_owner": report.get("property_owner"),
-        "conditions": _paragraphs(report.get("lot_conditions")),
+        "conditions": _paragraphs(conditions),
         "recommendations": _paragraphs(recommendations),
+        "photos": [
+            {"label": photo["label"], "url": f"images/{photo['filename']}"}
+            for photo in report_fields.lot_photos(general_notes) if photo["key"] not in hidden
+        ],
     }
 
 
@@ -122,6 +133,8 @@ def version_report_view(version_row):
             json.loads(version_row["locations_of_concern_json"] or "[]")),
         # The county's owner of the parcel (vacant land); an override replaces it.
         "property_owner": report_fields.version_property_owner(version_row),
+        # The GENERAL NOTES points (#240); versions from before them and computed data have none.
+        "general_notes": report_fields.version_general_notes(version_row),
     }
 
 

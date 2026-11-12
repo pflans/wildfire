@@ -5,7 +5,7 @@ source value comes from: a `report_versions` column ("version"), the ArcGIS attr
 snapshot ("attributes"), nowhere ("annotation", internal notes with no source value), or
 the report's own text ("report": shown in the report, with a source value only when `default`
 builds one from the version), a polygon's or marker's text in the version ("location", see
-location_fields), a section's Recommendations box ("section", see SECTION_FIELDS), or the AI summary ("ai": text the AI wrote, stored in ai_fields
+location_fields), a general note photo's place in the report ("photo", see photo_fields), a section's Recommendations box ("section", see SECTION_FIELDS), or the AI summary ("ai": text the AI wrote, stored in ai_fields
 rather than as overrides, see SUMMARY_FIELDS). `templates` limits a field to reports with those project templates.
 Override field names are the bare registry names; version columns and attribute names
 never collide.
@@ -17,7 +17,7 @@ import marshmallow as ma
 from marshmallow import fields, validate as v
 
 import report_builder
-from locations_of_concern import location_id, with_default_recommendations
+from locations_of_concern import location_id, report_photos, with_default_recommendations
 from report_builder import ATTRIBUTE_LABELS
 
 
@@ -25,14 +25,14 @@ from report_builder import ATTRIBUTE_LABELS
 class FieldSpec:
     name: str
     label: str
-    origin: str  # "version" | "attributes" | "annotation" | "report" | "location" | "section" | "ai"
+    origin: str  # "version" | "attributes" | "annotation" | "report" | "location" | "photo" | "section" | "ai"
     field: ma.fields.Field  # validates the override value
     kind: str  # "number" | "integer" | "boolean" | "string" | "text"
     group: str | None = None  # an item score's assessment section, e.g. "Zone 1"
     component: str | None = None  # an item score's section score field, e.g. "score_z1"
     inverted: bool = False  # an item score where 1 means no risk (0 points)
     templates: tuple = None  # None: every template
-    default: object = None  # "report"/"location" origin: version row -> source value;
+    default: object = None  # "report"/"location"/"photo" origin: version row -> source value;
     # "section" origin: attrs -> source value
 
 
@@ -146,6 +146,54 @@ def _apply_location(name, value, report):
     ]
 
 
+def version_general_notes(version_row):
+    """The version's GENERAL NOTES points (#240); none for versions saved before them."""
+    if "general_notes_json" not in version_row.keys():
+        return []
+    return json.loads(version_row["general_notes_json"] or "[]")
+
+
+def default_lot_conditions(general_notes):
+    """The vacant land Existing Lot Conditions text before any edit (#242): the general notes'
+    text, one paragraph per note."""
+    return "\n\n".join(note["notes"] for note in general_notes or [] if note.get("notes")) or None
+
+
+def _version_lot_conditions(version_row):
+    return default_lot_conditions(version_general_notes(version_row))
+
+
+_PHOTO_PREFIX = "photo:"
+
+
+def lot_photos(general_notes):
+    """The general notes' photos the vacant land report shows (#242), as report_photos lists
+    them (key, label, filename, ...)."""
+    return report_photos(general_notes, [])
+
+
+def photo_fields(general_notes):
+    """Field specs of the general notes' photos (#242), "photo:<key>" (e.g. "photo:note-4/1"):
+    whether the vacant land report shows the photo. The source value is true (shown); false
+    hides it. Keyed like report_photos, so the choice carries over to the next version."""
+    return {
+        f"{_PHOTO_PREFIX}{photo['key']}": FieldSpec(
+            f"{_PHOTO_PREFIX}{photo['key']}", f"{photo['label']} photo {photo['key'].rpartition('/')[2]}",
+            "photo", _StrictBoolean(), "boolean", templates=_LOT, default=lambda version_row: True)
+        for photo in lot_photos(general_notes)
+    }
+
+
+def version_photo_fields(version_row):
+    """photo_fields of a version row; none without a version."""
+    return {} if version_row is None else photo_fields(version_general_notes(version_row))
+
+
+def hidden_photos(report):
+    """Keys of the photos the report's overrides hide (#242), from report_fields.apply."""
+    return set((report or {}).get("hidden_photos") or ())
+
+
 _LOT = ("vacant_land",)
 _HOME = ("home",)
 # AI summary field -> its ai_fields name (#171). Only the home template shows the summary.
@@ -178,7 +226,7 @@ FIELDS = {
         _spec("property_owner", "Property owner", "report", _short(200), "string", templates=_LOT,
               default=version_property_owner),
         _spec("lot_conditions", "Existing lot conditions", "report", _text(), "text",
-              templates=_LOT),
+              templates=_LOT, default=_version_lot_conditions),
         _spec("lot_recommendations", "Recommendations", "report", _text(), "text",
               templates=_LOT, default=_version_recommendations),
         _spec("summary_strengths", "Overall risk: strengths", "ai", _short(10000), "text",
@@ -271,11 +319,13 @@ def for_template(template, specs=None):
 
 def fields_for(profile, template="home", version_row=None):
     """The fields a report of this profile and project template can override: its FIELDS, then
-    its item scores in report order, the texts of the version's polygons and markers, and its
-    section Recommendations boxes."""
+    its item scores in report order, the texts of the version's polygons and markers, its general
+    note photos (vacant land) and its section Recommendations boxes."""
     sections = SECTION_FIELDS.get(profile, SECTION_FIELDS["default"])
     return {**for_template(template), **ITEM_FIELDS.get(profile, ITEM_FIELDS["default"]),
-            **version_location_fields(version_row), **for_template(template, sections)}
+            **version_location_fields(version_row),
+            **for_template(template, version_photo_fields(version_row)),
+            **for_template(template, sections)}
 
 
 def validate(name, value, profile="default", template="home", version_row=None):
@@ -337,7 +387,8 @@ def apply(overrides, attrs, report=None):
 
     Returns copies of (attrs, report): "attributes" fields replace values in attrs, "version"
     "report" and "section" fields in report (a report_render.version_report_view dict),
-    "location" fields in its locations_of_concern. Annotation fields and names
+    "location" fields in its locations_of_concern, and "photo" fields set to false in its
+    hidden_photos (see hidden_photos). Annotation fields and names
     no longer in the registry are skipped. Empty attrs (no property record) and a None report
     stay as they are. Section scores follow their edited item scores (derived_components).
     Values derived from these (total score, score breakdown, recommendations) are recomputed
@@ -350,6 +401,10 @@ def apply(overrides, attrs, report=None):
         if name.startswith(_LOCATION_PREFIX):
             if report is not None:
                 _apply_location(name, value, report)
+            continue
+        if name.startswith(_PHOTO_PREFIX):
+            if report is not None and value is False:
+                report["hidden_photos"] = [*report.get("hidden_photos", []), name[len(_PHOTO_PREFIX):]]
             continue
         spec = FIELDS.get(name) or _ANY_ITEM.get(name) or _ANY_SECTION.get(name)
         if spec is None:
