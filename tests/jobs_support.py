@@ -64,13 +64,15 @@ def fake_services(monkeypatch, *, parcel=PARCEL, building=BUILDING, streetview_f
         streetview.fetch_streetview_image.return_value = (SV_BYTES, "OK")
     loc = MagicMock()
     loc.fetch_locations_of_concern.return_value = ([], [])
+    loc.fetch_general_notes.return_value = ([], [])
     arcgis_client = MagicMock()
     for name, fake in dict(geometry=geometry, arcgis_public=arcgis_public, mapping=mapping,
                            elevation=elevation, streetview=streetview,
                            locations_of_concern=loc, arcgis_client=arcgis_client).items():
         monkeypatch.setattr(generation, name, fake)
     return SimpleNamespace(geometry=geometry, arcgis_public=arcgis_public, mapping=mapping,
-                           elevation=elevation, streetview=streetview, arcgis_client=arcgis_client)
+                           elevation=elevation, streetview=streetview, arcgis_client=arcgis_client,
+                           locations_of_concern=loc)
 
 
 def seed_report(path, storage_root, objectid=1, attrs=None, with_version=True):

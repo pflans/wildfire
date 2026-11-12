@@ -2,6 +2,7 @@
 versions, audit log, archive."""
 import io
 import json
+import os
 
 import marshmallow as ma
 from PIL import Image
@@ -9,6 +10,7 @@ from flask import make_response, send_file
 
 import db
 import generation
+import locations_of_concern
 import mapping
 import report_builder
 import report_export
@@ -134,6 +136,27 @@ class CoverSchema(ma.Schema):
                        "the next regeneration on"})
     upload_url = ma.fields.String(allow_none=True, metadata={
         "description": "The uploaded cover image, kept while Street View is selected (null: none)"})
+    photo = ma.fields.String(allow_none=True, metadata={
+        "description": "Key of the report photo the uploaded cover was copied from (null: a "
+                       "file the user uploaded, or none)"})
+
+
+class PhotoSchema(ma.Schema):
+    key = ma.fields.String(required=True, metadata={
+        "description": "<feature id>/<n>, e.g. marker-12/1. Stays the same across "
+                       "regenerations while the feature keeps its photos"})
+    layer = ma.fields.String(required=True, metadata={
+        "description": "general_notes, recommendations (treatment polygons) or observations "
+                       "(markers)"})
+    label = ma.fields.String(required=True, metadata={
+        "description": "The feature's label, e.g. General note 1 or Marker 3"})
+    caption = ma.fields.String(allow_none=True, metadata={
+        "description": "The note's text or the location's findings"})
+    url = ma.fields.String(allow_none=True)
+
+
+class PhotoListSchema(ma.Schema):
+    photos = ma.fields.List(ma.fields.Nested(PhotoSchema), required=True)
 
 
 class MapLayersSchema(ma.Schema):
@@ -288,6 +311,11 @@ class SelectCoverSchema(ma.Schema):
     source = ma.fields.String(required=True, validate=ma.validate.OneOf(COVER_SOURCES))
 
 
+class SelectCoverPhotoSchema(ma.Schema):
+    photo = ma.fields.String(required=True, metadata={
+        "description": "Key of one of the current version's photos (see listReportPhotos)"})
+
+
 class StrictBoolean(ma.fields.Boolean):
     """Accept only JSON true/false; `1 == True` would otherwise slip through."""
 
@@ -423,8 +451,9 @@ def _detail(report_id):
         }
         for r in overrides.values()
     ]
-    cover_source, cover_upload = db.get_cover(path, report_id)
-    body["cover"] = {"source": cover_source, "upload_url": storage.cover_upload_url(cover_upload)}
+    cover_source, cover_upload, cover_photo = db.get_cover(path, report_id)
+    body["cover"] = {"source": cover_source, "upload_url": storage.cover_upload_url(cover_upload),
+                     "photo": cover_photo}
     body["map"] = _map_body(db.get_map_settings(path, report_id))
     return body
 
@@ -578,13 +607,18 @@ def upload_report_cover(files, report_id):
     _require_report(report_id)
     upload = files["image"]
     data, (ext, content_type) = _read_cover(upload)
-    root = storage.root()
-    relpath = storage.save_cover_upload(root, report_id, data, ext)
     details = {"filename": upload.filename or None, "content_type": content_type,
                "bytes": len(data)}
+    return _save_cover(report_id, data, ext, details)
+
+
+def _save_cover(report_id, data, ext, details, photo=None):
+    """Store the image as the report's uploaded cover and select it; returns the detail."""
+    root = storage.root()
+    relpath = storage.save_cover_upload(root, report_id, data, ext)
     try:
         replaced = db.set_cover_upload(database(), report_id, relpath, details,
-                                       actor=request_actor())
+                                       actor=request_actor(), photo=photo)
     except BaseException as exc:
         storage.remove_file(root, relpath)
         if isinstance(exc, db.NotFoundError):
@@ -911,3 +945,62 @@ def preview_report_version_file(report_id, version, name):
     if f"images/{name}" not in files:
         abort(404, f"Version {version} of report {report_id} has no file {name!r}.")
     return send_file(files[f"images/{name}"])
+
+
+# --- Photos (#240) ----------------------------------------------------------------------------
+
+def _current_photos(report_id):
+    """(version row, photos) of the report's current version; (None, []) before the first."""
+    summary = db.get_report_summary(database(), report_id)
+    if summary is None:
+        not_found("Report", report_id)
+    if summary["current_version"] is None:
+        return None, []
+    version_row = db.get_version(database(), report_id, summary["current_version"])
+    return version_row, locations_of_concern.report_photos(
+        json.loads(version_row["general_notes_json"] or "[]"),
+        json.loads(version_row["locations_of_concern_json"] or "[]"),
+    )
+
+
+@blp.route("/<int:report_id>/photos", methods=["GET"])
+@blp.doc(
+    operationId="listReportPhotos",
+    description="The photos taken on the property, from the current version: the GENERAL NOTES "
+                "layer's, then the treatment polygons' (Recommendations) and the markers' "
+                "(Observations). Any of them can be selected as the cover.",
+)
+@blp.response(200, PhotoListSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+def list_report_photos(report_id):
+    version_row, photos = _current_photos(report_id)
+    return {"photos": [
+        {**photo, "url": storage.asset_url(version_row["storage_path"],
+                                           f"images/{photo['filename']}")}
+        for photo in photos
+    ]}
+
+
+@blp.route("/<int:report_id>/cover/photo", methods=["PUT"])
+@blp.doc(
+    operationId="selectReportCoverPhoto",
+    description="Copy one of the current version's photos in as the uploaded cover and select "
+                "it. It replaces an earlier upload and shows from the next regeneration on.",
+)
+@blp.arguments(SelectCoverPhotoSchema, location="json")
+@blp.response(200, ReportDetailSchema)
+@blp.alt_response(404, response="NOT_FOUND")
+@blp.alt_response(409, response="CONFLICT", description="The report is archived")
+@blp.alt_response(422, response="UNPROCESSABLE_ENTITY",
+                  description="The current version has no photo with that key")
+def select_report_cover_photo(body, report_id):
+    version_row, photos = _current_photos(report_id)
+    photo = next((p for p in photos if p["key"] == body["photo"]), None)
+    if photo is None or not version_row["storage_path"]:
+        abort(422, details={"json": {"photo": [
+            f"The current version has no photo {body['photo']!r}."]}})
+    path = os.path.join(storage.root(), version_row["storage_path"], "images", photo["filename"])
+    with open(path, "rb") as f:
+        data = f.read()
+    details = {"photo": photo["key"], "content_type": "image/jpeg", "bytes": len(data)}
+    return _save_cover(report_id, data, "jpg", details, photo=photo["key"])

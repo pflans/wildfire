@@ -197,3 +197,76 @@ def test_polygon_without_fuel_type_keeps_its_findings(tmp_path):
     locations, _ = _fetch(_client(polygons, []), tmp_path)
 
     assert locations[0]["findings"] == "Dense brush around conifers"
+
+
+NOTES_URL = "https://example.com/GENERALNOTES/FeatureServer/0"
+
+
+def test_general_notes_on_the_parcel_with_their_photos(tmp_path):
+    notes = [
+        {"properties": {"OBJECTID": 4, "Notes": " Dense oak stand "}, "geometry": _point(0.0005, 0.0005)},
+        {"properties": {"OBJECTID": 2, "Notes": None, "GeneralNotes": "Open lot"},
+         "geometry": _point(0.0002, 0.0002)},
+        {"properties": {"OBJECTID": 3, "Notes": "Next door"}, "geometry": _point(0.01, 0.01)},
+    ]
+    client = _client([], [])
+    client.fetch_features_in_bbox.side_effect = lambda token, url, bbox: notes
+    client.fetch_attachment_infos.side_effect = lambda token, url, oid: (
+        [{"id": 7, "name": "Photo 1.jpg", "contentType": "image/jpeg"}] if oid == 4 else [])
+    stale = tmp_path / "note_9_1.jpg"
+    stale.write_bytes(b"old")
+    concern = tmp_path / "concern_1_1.jpg"
+    concern.write_bytes(b"keep")
+
+    general_notes, failures = locations_of_concern.fetch_general_notes(
+        PARCEL, str(tmp_path), layer_url=NOTES_URL, arcgis_client=client)
+
+    assert general_notes == [
+        {"id": "note-2", "number": 1, "label": "General note 1", "notes": "Open lot", "photos": []},
+        {"id": "note-4", "number": 2, "label": "General note 2", "notes": "Dense oak stand",
+         "photos": ["note_2_1.jpg"]},
+    ]
+    assert failures == []
+    assert (tmp_path / "note_2_1.jpg").exists()
+    assert not stale.exists()
+    assert concern.exists()
+
+
+def test_general_note_photo_failure_adds_a_note(tmp_path):
+    client = _client([], [])
+    client.fetch_features_in_bbox.side_effect = lambda token, url, bbox: [
+        {"properties": {"OBJECTID": 1}, "geometry": _point(0.0005, 0.0005)}]
+    client.fetch_attachment_infos.side_effect = RuntimeError("boom")
+
+    general_notes, failures = locations_of_concern.fetch_general_notes(
+        PARCEL, str(tmp_path), layer_url=NOTES_URL, arcgis_client=client)
+
+    assert general_notes[0]["photos"] == []
+    assert failures == ["General note 1 photos failed: boom"]
+
+
+def test_report_photos_list_general_notes_then_polygons_then_markers():
+    general_notes = [{"id": "note-4", "label": "General note 1", "notes": "Oak",
+                      "photos": ["note_1_1.jpg", "note_1_2.jpg"]}]
+    locations = [
+        {"id": "marker-12", "kind": "marker", "number": 2, "label": "Marker 2",
+         "findings": "Woodpile", "photos": ["concern_2_1.jpg"]},
+        # Saved before locations had ids.
+        {"kind": "polygon", "number": 1, "label": "Polygon 1", "findings": None,
+         "photos": ["concern_1_1.jpg"]},
+        {"id": "marker-13", "kind": "marker", "number": 3, "label": "Marker 3", "photos": []},
+    ]
+
+    photos = locations_of_concern.report_photos(general_notes, locations)
+
+    assert photos == [
+        {"key": "note-4/1", "layer": "general_notes", "label": "General note 1",
+         "caption": "Oak", "filename": "note_1_1.jpg"},
+        {"key": "note-4/2", "layer": "general_notes", "label": "General note 1",
+         "caption": "Oak", "filename": "note_1_2.jpg"},
+        {"key": "polygon-n1/1", "layer": "recommendations", "label": "Polygon 1",
+         "caption": None, "filename": "concern_1_1.jpg"},
+        {"key": "marker-12/1", "layer": "observations", "label": "Marker 2",
+         "caption": "Woodpile", "filename": "concern_2_1.jpg"},
+    ]
+    assert locations_of_concern.report_photos(None, None) == []

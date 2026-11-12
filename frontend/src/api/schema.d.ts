@@ -388,6 +388,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{report_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        /** @description The photos taken on the property, from the current version: the GENERAL NOTES layer's, then the treatment polygons' (Recommendations) and the markers' (Observations). Any of them can be selected as the cover. */
+        get: operations["listReportPhotos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/cover/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Copy one of the current version's photos in as the uploaded cover and select it. It replaces an earlier upload and shows from the next regeneration on. */
+        put: operations["selectReportCoverPhoto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -890,6 +928,8 @@ export interface components {
             source: string;
             /** @description The uploaded cover image, kept while Street View is selected (null: none) */
             upload_url?: string | null;
+            /** @description Key of the report photo the uploaded cover was copied from (null: a file the user uploaded, or none) */
+            photo?: string | null;
         };
         MapLayers: {
             /** @description Draw the subject and surrounding parcel outlines */
@@ -1124,6 +1164,24 @@ export interface components {
             created_at: string;
             started_at?: string | null;
             finished_at?: string | null;
+        };
+        Photo: {
+            /** @description <feature id>/<n>, e.g. marker-12/1. Stays the same across regenerations while the feature keeps its photos */
+            key: string;
+            /** @description general_notes, recommendations (treatment polygons) or observations (markers) */
+            layer: string;
+            /** @description The feature's label, e.g. General note 1 or Marker 3 */
+            label: string;
+            /** @description The note's text or the location's findings */
+            caption?: string | null;
+            url?: string | null;
+        };
+        PhotoList: {
+            photos: components["schemas"]["Photo"][];
+        };
+        SelectCoverPhoto: {
+            /** @description Key of one of the current version's photos (see listReportPhotos) */
+            photo: string;
         };
         ProjectFilter: {
             q?: string;
@@ -2196,6 +2254,60 @@ export interface operations {
             };
             404: components["responses"]["NOT_FOUND"];
             409: components["responses"]["CONFLICT"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    listReportPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoList"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    selectReportCoverPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectCoverPhoto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDetail"];
+                };
+            };
+            404: components["responses"]["NOT_FOUND"];
+            409: components["responses"]["CONFLICT"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

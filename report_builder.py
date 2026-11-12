@@ -57,9 +57,10 @@ def compute_report(
 ):
     """Compute all derived property data and render the map/street-view images into
     image_dir (fixed filenames: map.png, streetview.jpg, plus concern_<number>_<n>.jpg
-    photos for the locations of concern listed in "locations_of_concern"). Returns a dict
-    matching the property_reports row shape (historical_fires and locations_of_concern as
-    lists, not JSON) plus a "notes" list of any lookup failures. Never raises — every
+    photos for the locations of concern listed in "locations_of_concern" and note_<number>_<n>.jpg
+    photos for the "general_notes"). Returns a dict matching the property_reports row shape
+    (historical_fires and locations_of_concern as lists, not JSON) plus the general_notes list
+    and a "notes" list of any lookup failures. Never raises — every
     external lookup is wrapped so one failure doesn't block the rest.
 
     parcel_geometry may be None (no parcel found, #139): the parcel values are then None, the
@@ -145,12 +146,19 @@ def compute_report(
         notes.append(f"historical fire perimeter lookup failed: {exc}")
 
     concerns = []
+    general_notes = []
     try:
         concern_area = parcel_geometry or geometry.point_buffer(lat, lon, geometry.NO_PARCEL_BUFFER_M)
         concerns, concern_notes = locations_of_concern.fetch_locations_of_concern(concern_area, image_dir)
         notes.extend(concern_notes)
     except Exception as exc:
         notes.append(f"locations of concern lookup failed: {exc}")
+    try:
+        general_notes, general_note_notes = locations_of_concern.fetch_general_notes(
+            concern_area, image_dir)
+        notes.extend(general_note_notes)
+    except Exception as exc:
+        notes.append(f"general notes lookup failed: {exc}")
 
     map_image_path = None
     map_scale = None
@@ -216,6 +224,7 @@ def compute_report(
         "locations_of_concern": [
             {key: value for key, value in concern.items() if key != "geometry"} for concern in concerns
         ],
+        "general_notes": general_notes,
         "notes": notes,
     }
 

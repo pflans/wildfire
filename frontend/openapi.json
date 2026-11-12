@@ -1375,6 +1375,98 @@
         }
       ]
     },
+    "/api/v1/reports/{report_id}/photos": {
+      "get": {
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "listReportPhotos",
+        "description": "The photos taken on the property, from the current version: the GENERAL NOTES layer's, then the treatment polygons' (Recommendations) and the markers' (Observations). Any of them can be selected as the cover."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/reports/{report_id}/cover/photo": {
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "409": {
+            "$ref": "#/components/responses/CONFLICT"
+          },
+          "404": {
+            "$ref": "#/components/responses/NOT_FOUND"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectCoverPhoto"
+              }
+            }
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "operationId": "selectReportCoverPhoto",
+        "description": "Copy one of the current version's photos in as the uploaded cover and select it. It replaces an earlier upload and shows from the next regeneration on."
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "report_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "responses": {
@@ -3005,6 +3097,11 @@
             "type": "string",
             "description": "The uploaded cover image, kept while Street View is selected (null: none)",
             "nullable": true
+          },
+          "photo": {
+            "type": "string",
+            "description": "Key of the report photo the uploaded cover was copied from (null: a file the user uploaded, or none)",
+            "nullable": true
           }
         },
         "required": [
@@ -3772,6 +3869,66 @@
           "payload",
           "status",
           "type"
+        ],
+        "additionalProperties": false
+      },
+      "Photo": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "<feature id>/<n>, e.g. marker-12/1. Stays the same across regenerations while the feature keeps its photos"
+          },
+          "layer": {
+            "type": "string",
+            "description": "general_notes, recommendations (treatment polygons) or observations (markers)"
+          },
+          "label": {
+            "type": "string",
+            "description": "The feature's label, e.g. General note 1 or Marker 3"
+          },
+          "caption": {
+            "type": "string",
+            "description": "The note's text or the location's findings",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "layer"
+        ],
+        "additionalProperties": false
+      },
+      "PhotoList": {
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Photo"
+            }
+          }
+        },
+        "required": [
+          "photos"
+        ],
+        "additionalProperties": false
+      },
+      "SelectCoverPhoto": {
+        "type": "object",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "description": "Key of one of the current version's photos (see listReportPhotos)"
+          }
+        },
+        "required": [
+          "photo"
         ],
         "additionalProperties": false
       },
