@@ -40,6 +40,7 @@ import elevation
 import geometry
 import locations_of_concern
 import mapping
+import parcel_owner
 import report_builder
 import storage
 import streetview
@@ -260,7 +261,8 @@ def regenerate_report(job, ctx):
     conn = db.get_connection(ctx.db_path)
     try:
         report = conn.execute(
-            "SELECT id, objectid FROM reports WHERE id = ?", (job["report_id"],)
+            "SELECT r.id, r.objectid, p.template FROM reports r "
+            "LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = ?", (job["report_id"],)
         ).fetchone()
     finally:
         conn.close()
@@ -288,6 +290,9 @@ def regenerate_report(job, ctx):
         locations_of_concern=locations_of_concern, map_settings=map_settings,
     )
     notes.extend(n for n in computed["notes"] if n != "no building footprint found")
+    owner = None
+    if report["template"] == "vacant_land" and parcel is not None:
+        owner = _lookup_owner(parcel, notes)
     step += 1
 
     ctx.progress("save", step, total)
@@ -301,7 +306,20 @@ def regenerate_report(job, ctx):
         stage_cover=lambda upload: storage.stage_cover(ctx.storage_root, ctx.staging, upload),
         map_settings=map_settings, queue_ai_edit=config.AI_ENABLED,
         lookup_failures=lookup_failures(notes), general_notes=computed["general_notes"],
+        property_owner=owner,
     )
+
+
+def _lookup_owner(parcel, notes):
+    """The parcel's owner from the county (vacant land reports), or None with a note."""
+    try:
+        owner = parcel_owner.lookup_owner(parcel)
+    except Exception as exc:
+        notes.append(f"parcel owner lookup failed: {exc}")
+        return None
+    if owner is None:
+        notes.append("no parcel owner found")
+    return owner
 
 
 @contextmanager

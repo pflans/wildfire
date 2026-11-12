@@ -35,6 +35,16 @@ WASATCH_PARCELS_GEOJSON_PATH = os.environ.get(
 # Every county parcel file, searched in order by the parcel lookups (#127). A missing file is
 # skipped with a warning.
 PARCELS_GEOJSON_PATHS = [PARCELS_GEOJSON_PATH, WASATCH_PARCELS_GEOJSON_PATH]
+# The counties' public parcel layers with owner names, looked up by parcel ID for vacant land
+# reports (see parcel_owner).
+SUMMIT_OWNERS_LAYER_URL = os.environ.get(
+    "SUMMIT_OWNERS_LAYER_URL",
+    "https://maps.summitcounty.org/arcgis/rest/services/Maps/ParcelQuery/MapServer/0",
+)
+WASATCH_OWNERS_LAYER_URL = os.environ.get(
+    "WASATCH_OWNERS_LAYER_URL",
+    "https://maps.wasatch.utah.gov/arcgis/rest/services/MapLayers/Web_Map_Parcels/MapServer/20",
+)
 BUILDING_FOOTPRINTS_PATH = os.environ.get(
     "BUILDING_FOOTPRINTS_PATH", "data/building_footprints_extract.geojson"
 )

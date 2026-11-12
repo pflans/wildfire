@@ -131,6 +131,8 @@ def version_report_view(version_row):
         "site_slope_parcel_deg": version_row["site_slope_parcel_deg"],
         "locations_of_concern": with_default_recommendations(
             json.loads(version_row["locations_of_concern_json"] or "[]")),
+        # The county's owner of the parcel (vacant land); an override replaces it.
+        "property_owner": report_fields.version_property_owner(version_row),
         # The GENERAL NOTES points (#240); versions from before them and computed data have none.
         "general_notes": report_fields.version_general_notes(version_row),
     }

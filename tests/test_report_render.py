@@ -171,6 +171,17 @@ def test_vacant_land_renders_the_edited_texts():
     assert "Recommendations</h3>" not in _lot_html({"lot_recommendations": ""})
 
 
+def test_vacant_land_owner_from_the_county_unless_edited():
+    def html(overrides):
+        attrs, report = report_fields.apply(overrides, FIXTURE_ATTRS, report_render.version_report_view(
+            _data("images/", property_owner="STOUT PAUL DOUGLAS")))
+        return report_render.render_html(report_render.build_context(attrs, report), "vacant_land")
+
+    assert "<strong>Property Owner:</strong><br>STOUT PAUL DOUGLAS" in html({})
+    edited = html({"property_owner": "Stout Family Trust"})
+    assert "Stout Family Trust" in edited and "STOUT PAUL DOUGLAS" not in edited
+
+
 GENERAL_NOTES = [
     {"id": "note-4", "number": 1, "label": "General note 1",
      "notes": "Dense maple and Gambel oak stand.", "photos": ["note_1_1.jpg", "note_1_2.jpg"]},

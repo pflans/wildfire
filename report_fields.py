@@ -96,6 +96,12 @@ def _version_recommendations(version_row):
     return default_recommendations(_version_locations(version_row))
 
 
+def version_property_owner(version_row):
+    """The parcel's owner the version looked up from the county, or None (older versions,
+    home reports, or not found)."""
+    return version_row["property_owner"] if "property_owner" in version_row.keys() else None
+
+
 # Location text key -> its label after the location's, e.g. "Polygon 1 recommendation" (#211).
 LOCATION_KEYS = {"findings": "findings", "recommendations": "recommendation"}
 _LOCATION_PREFIX = "location:"
@@ -217,7 +223,8 @@ FIELDS = {
         _spec("recommendations", "Assessor recommendations", "attributes", _text(), "text"),
         _spec("comments", ATTRIBUTE_LABELS["comments"], "attributes", _text(), "text"),
         _spec("notes", "Internal notes", "annotation", _text(), "text"),
-        _spec("property_owner", "Property owner", "report", _short(200), "string", templates=_LOT),
+        _spec("property_owner", "Property owner", "report", _short(200), "string", templates=_LOT,
+              default=version_property_owner),
         _spec("lot_conditions", "Existing lot conditions", "report", _text(), "text",
               templates=_LOT, default=_version_lot_conditions),
         _spec("lot_recommendations", "Recommendations", "report", _text(), "text",
