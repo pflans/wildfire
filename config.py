@@ -111,6 +111,12 @@ CONCERN_MARKERS_LAYER_URL = os.environ.get(
     "CONCERN_MARKERS_LAYER_URL",
     "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/Observations/FeatureServer/27",
 )
+# Field Maps point layer of general notes on the Deer Crest vacant lots. Its photos are offered
+# for the cover (#240); the notes are not drawn on the map or listed in the report.
+GENERAL_NOTES_LAYER_URL = os.environ.get(
+    "GENERAL_NOTES_LAYER_URL",
+    "https://services3.arcgis.com/Bn78EB0yY7n555O9/arcgis/rest/services/DeerCrestVancantLots_GENERALNOTES/FeatureServer/0",
+)
 
 # AI edit and summary functions (ai_client.py). The app runs with AI off when there is no
 # ANTHROPIC_API_KEY, or when AI_ENABLED is set to 0/false.

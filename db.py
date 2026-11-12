@@ -391,7 +391,8 @@ def set_report_status(db_path, report_id, status, actor=None):
 
 
 def _insert_version(conn, objectid, data, storage_path, actor, extra_details=None,
-                    cover_image_path=None, map_settings=None, lookup_failures=()):
+                    cover_image_path=None, map_settings=None, lookup_failures=(),
+                    general_notes=()):
     """Append a version inside an open write transaction and set the report 'ready'.
 
     `data` maps every column in migrations.DATA_COLUMNS to its value (named, never positional,
@@ -401,6 +402,7 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     (relative to its directory), or None for its Street View photo (#114). `map_settings` is
     what the version's map drew ({"show_parcels": bool, "show_footprints": bool, "zoom": int}),
     or None for both at the default zoom (#133, #134). `lookup_failures` lists the data lookups that failed while generating it.
+    `general_notes` are its GENERAL NOTES points with their photos (#240).
     Returns (report_id, version).
     """
     missing = set(_DATA_COLS) - set(data)
@@ -433,14 +435,15 @@ def _insert_version(conn, objectid, data, storage_path, actor, extra_details=Non
     conn.execute(
         f"INSERT INTO report_versions (report_id, version, {_DATA_COLS_SQL}, "
         f"source_attributes_json, overrides_json, cover_image_path, {_MAP_COLS_SQL}, "
-        f"lookup_failures_json, storage_path, created_by, created_at) "
-        f"VALUES (?, ?, {placeholders}, ?, ?, ?, {_MAP_PLACEHOLDERS}, ?, ?, ?, ?)",
+        f"lookup_failures_json, general_notes_json, storage_path, created_by, created_at) "
+        f"VALUES (?, ?, {placeholders}, ?, ?, ?, {_MAP_PLACEHOLDERS}, ?, ?, ?, ?, ?)",
         (
             report_id, version, *(data[c] for c in _DATA_COLS),
             feat["attributes"] if feat else None,
             json.dumps(overrides) if overrides else None, cover_image_path,
             *(map_settings[name] if map_settings else None for name in MAP_DEFAULTS),
             json.dumps(list(lookup_failures)) if lookup_failures else None,
+            json.dumps(list(general_notes)) if general_notes else None,
             storage_path, actor, now,
         ),
     )
@@ -691,13 +694,16 @@ def record_export(db_path, report_id, version, fmt, actor=None):
 
 
 def get_cover(db_path, report_id):
-    """The report's cover selection: (cover_source, cover_upload_path), or None (#114)."""
+    """The report's cover selection: (cover_source, cover_upload_path, cover_photo), or None
+    (#114). cover_photo is the key of the report photo the upload was copied from (#240)."""
     conn = get_connection(db_path)
     try:
         row = conn.execute(
-            "SELECT cover_source, cover_upload_path FROM reports WHERE id = ?", (report_id,)
+            "SELECT cover_source, cover_upload_path, cover_photo FROM reports WHERE id = ?",
+            (report_id,),
         ).fetchone()
-        return None if row is None else (row["cover_source"], row["cover_upload_path"])
+        return None if row is None else (
+            row["cover_source"], row["cover_upload_path"], row["cover_photo"])
     finally:
         conn.close()
 
@@ -714,17 +720,18 @@ def _cover_report(conn, report_id):
     return report
 
 
-def set_cover_upload(db_path, report_id, upload_path, details, actor=None):
+def set_cover_upload(db_path, report_id, upload_path, details, actor=None, photo=None):
     """Make an uploaded image (path under STORAGE_DIR) the report's cover (#114).
 
     Returns the replaced upload's path (the caller deletes that file), or None. `details`
-    (file name, type, size) goes into the audit event.
+    (file name, type, size) goes into the audit event. `photo` is the key of the report photo
+    the image was copied from (#240), None for a file the user uploaded.
     """
     with _write_txn(db_path) as conn:
         report = _cover_report(conn, report_id)
         conn.execute(
-            "UPDATE reports SET cover_source = 'upload', cover_upload_path = ?, updated_at = ? "
-            "WHERE id = ?", (upload_path, _now(), report_id),
+            "UPDATE reports SET cover_source = 'upload', cover_upload_path = ?, cover_photo = ?, "
+            "updated_at = ? WHERE id = ?", (upload_path, photo, _now(), report_id),
         )
         _audit(conn, "cover.uploaded", "report", report_id, report_id=report_id,
                project_id=report["project_id"],
@@ -1408,7 +1415,7 @@ def heartbeat_job(db_path, job_id, worker_id, progress=None):
 
 def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_storage,
                           notes, actor=None, stage_cover=None, map_settings=None,
-                          queue_ai_edit=False, lookup_failures=()):
+                          queue_ai_edit=False, lookup_failures=(), general_notes=()):
     """Publish a regenerated version in one transaction. Returns the new version number.
 
     `finalize_storage(version) -> storage_path` runs under the write lock (it moves the staged
@@ -1417,8 +1424,8 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
     `stage_cover(upload_path) -> relpath` (optional) also runs under the lock, before
     finalize_storage, when the report's cover is an upload: it copies that image into the
     staged files so the version keeps its own cover (#114).
-    `map_settings` is what the version's map drew and `lookup_failures` the lookups that failed
-    (see _insert_version).
+    `map_settings` is what the version's map drew, `lookup_failures` the lookups that failed
+    and `general_notes` the GENERAL NOTES points (see _insert_version).
     `queue_ai_edit` queues an ai_edit job when this is the report's first version (#170); later
     versions run the edit only on request.
     """
@@ -1440,6 +1447,7 @@ def complete_regeneration(db_path, job_id, worker_id, objectid, data, finalize_s
             conn, objectid, data, storage_path, actor, extra_details={"job_id": job_id},
             cover_image_path=cover_image_path,
             map_settings=map_settings, lookup_failures=lookup_failures,
+            general_notes=general_notes,
         )
         if report_id != job["report_id"] or version != next_version:
             raise RuntimeError(f"Job {job_id} produced a version for the wrong report.")

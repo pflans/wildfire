@@ -443,6 +443,15 @@ def _projects(conn):
         conn.execute("UPDATE jobs SET type = ? WHERE type = ?", (new, old))
 
 
+def _general_notes(conn):
+    # The version's GENERAL NOTES points with their photo files (#240), JSON like
+    # locations_of_concern_json; NULL for versions without any. reports.cover_photo is the key
+    # ("<feature id>/<n>") of the report photo the uploaded cover was copied from, NULL for a
+    # file the user uploaded.
+    conn.execute("ALTER TABLE report_versions ADD COLUMN general_notes_json TEXT NULL")
+    conn.execute("ALTER TABLE reports ADD COLUMN cover_photo TEXT NULL")
+
+
 MIGRATIONS = [
     (1, "baseline", _baseline),
     (2, "report_versions", _report_versions),
@@ -457,6 +466,7 @@ MIGRATIONS = [
     (11, "version_lookup_failures", _version_lookup_failures),
     (12, "map_zoom", _map_zoom),
     (13, "projects", _projects),
+    (14, "general_notes", _general_notes),
 ]
 
 

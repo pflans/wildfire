@@ -121,7 +121,7 @@ def test_upload_rejects_anything_but_a_jpeg_or_png(client, path, root, rid, data
 
     assert body["details"] == {"files": {"image": ["The image must be a JPEG or PNG file."]}}
     assert cover_files(root, rid) == []
-    assert db.get_cover(path, rid) == ("streetview", None)
+    assert db.get_cover(path, rid) == ("streetview", None, None)
     assert actions(path, rid, "cover.uploaded") == []
 
 
@@ -161,10 +161,10 @@ def test_switching_to_streetview_keeps_the_upload_for_switching_back(client, pat
 
     resp = select(client, rid, "streetview")
     assert resp.status_code == 200
-    assert resp.get_json()["cover"] == {"source": "streetview", "upload_url": url}
+    assert resp.get_json()["cover"] == {"source": "streetview", "upload_url": url, "photo": None}
     assert client.get(url).status_code == 200
 
-    assert select(client, rid, "upload").get_json()["cover"] == {"source": "upload", "upload_url": url}
+    assert select(client, rid, "upload").get_json()["cover"] == {"source": "upload", "upload_url": url, "photo": None}
     assert [json.loads(e["details_json"]) for e in actions(path, rid, "cover.selected")] == [
         {"before": "upload", "after": "streetview"}, {"before": "streetview", "after": "upload"},
     ]
@@ -177,7 +177,7 @@ def test_selecting_the_current_source_is_a_no_op(client, path, rid):
 
 def test_selecting_upload_without_an_uploaded_image_is_409(client, path, rid):
     assert "no uploaded cover" in error(select(client, rid, "upload"), 409)["message"]
-    assert db.get_cover(path, rid) == ("streetview", None)
+    assert db.get_cover(path, rid) == ("streetview", None, None)
 
 
 def test_select_validates_source_and_report(client, path, rid):
@@ -284,3 +284,110 @@ def test_new_columns_default_for_existing_rows(path, rid):
     assert sql(path, "SELECT cover_source, cover_upload_path FROM reports WHERE id = ?",
                (rid,))[0][:] == ("streetview", None)
     assert versions(path, rid)[0]["cover_image_path"] is None
+
+
+# --- report photos (#240) ----------------------------------------------------------------------
+
+def _save_photo(image_dir, name, color):
+    Image.new("RGB", (8, 6), color).save(os.path.join(image_dir, name), "JPEG")
+
+
+@pytest.fixture
+def photographed(client, path, root, rid, fakes):
+    """The report regenerated with a general note photo and a marker photo; returns v2."""
+    def notes(area, image_dir):
+        _save_photo(image_dir, "note_1_1.jpg", "green")
+        return [{"id": "note-4", "number": 1, "label": "General note 1", "notes": "Oak stand",
+                 "photos": ["note_1_1.jpg"]}], []
+
+    def locations(area, image_dir):
+        _save_photo(image_dir, "concern_1_1.jpg", "blue")
+        return [{"id": "marker-12", "kind": "marker", "number": 1, "label": "Marker 1",
+                 "findings": "Woodpile", "recommendations": None, "photos": ["concern_1_1.jpg"],
+                 "geometry": {"type": "Point", "coordinates": [-111.5, 40.6]}}], []
+
+    fakes.locations_of_concern.fetch_general_notes.side_effect = notes
+    fakes.locations_of_concern.fetch_locations_of_concern.side_effect = locations
+    return regenerate(client, path, root, rid)
+
+
+def photos(client, rid):
+    resp = client.get(f"{REPORTS}/{rid}/photos")
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    return resp.get_json()["photos"]
+
+
+def select_photo(client, rid, key):
+    return client.put(f"{REPORTS}/{rid}/cover/photo", json={"photo": key})
+
+
+def test_regeneration_stores_the_general_notes(path, rid, photographed):
+    assert json.loads(photographed["general_notes_json"]) == [
+        {"id": "note-4", "number": 1, "label": "General note 1", "notes": "Oak stand",
+         "photos": ["note_1_1.jpg"]}]
+
+
+def test_photos_lists_the_current_versions_photos(client, rid, photographed):
+    listed = photos(client, rid)
+
+    images = f"/files/reports/{rid}/v2/images"
+    assert listed == [
+        {"key": "note-4/1", "layer": "general_notes", "label": "General note 1",
+         "caption": "Oak stand", "url": f"{images}/note_1_1.jpg"},
+        {"key": "marker-12/1", "layer": "observations", "label": "Marker 1",
+         "caption": "Woodpile", "url": f"{images}/concern_1_1.jpg"},
+    ]
+    assert client.get(listed[0]["url"]).status_code == 200
+
+
+def test_photos_of_a_version_saved_before_general_notes(client, rid):
+    assert photos(client, rid) == []
+
+
+def test_photos_of_a_report_without_a_version_or_unknown_is_empty_or_404(client, path, root):
+    rid = seed_report(path, root, objectid=2, with_version=False)
+    assert photos(client, rid) == []
+    error(client.get(f"{REPORTS}/999/photos"), 404)
+
+
+def test_selecting_a_photo_copies_it_in_as_the_cover(client, path, root, rid, photographed):
+    resp = select_photo(client, rid, "note-4/1")
+
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    cover = resp.get_json()["cover"]
+    assert cover["source"] == "upload"
+    assert cover["photo"] == "note-4/1"
+    original = os.path.join(root, f"reports/{rid}/v2/images/note_1_1.jpg")
+    with open(original, "rb") as f:
+        assert client.get(cover["upload_url"]).data == f.read()
+    (event,) = actions(path, rid, "cover.uploaded")
+    assert json.loads(event["details_json"])["photo"] == "note-4/1"
+
+    v3 = regenerate(client, path, root, rid)
+    assert v3["cover_image_path"] == "images/cover.jpg"
+
+
+def test_another_photo_or_an_upload_replaces_the_selected_photo(client, root, rid, photographed):
+    select_photo(client, rid, "note-4/1")
+    assert select_photo(client, rid, "marker-12/1").get_json()["cover"]["photo"] == "marker-12/1"
+    assert len(cover_files(root, rid)) == 1
+
+    cover = upload(client, rid, image_bytes()).get_json()["cover"]
+    assert cover["photo"] is None
+    assert len(cover_files(root, rid)) == 1
+
+
+def test_selecting_a_photo_the_version_lacks_is_422(client, path, root, rid, photographed):
+    body = error(select_photo(client, rid, "marker-99/1"), 422)
+
+    assert body["details"] == {"json": {"photo": ["The current version has no photo 'marker-99/1'."]}}
+    assert cover_files(root, rid) == []
+    assert "photo" in error(client.put(f"{REPORTS}/{rid}/cover/photo", json={}), 422)["details"]["json"]
+
+
+def test_selecting_a_photo_on_an_archived_or_unknown_report(client, root, rid, photographed):
+    error(select_photo(client, 999, "note-4/1"), 404)
+    assert client.delete(f"{REPORTS}/{rid}").status_code == 200
+
+    error(select_photo(client, rid, "note-4/1"), 409)
+    assert cover_files(root, rid) == []

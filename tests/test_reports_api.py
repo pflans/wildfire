@@ -494,7 +494,7 @@ def test_detail_shape(client, path):
     assert body["current_version"] == 1
     assert body["version"]["version"] == 1
     assert body["overrides"] == []
-    assert body["cover"] == {"source": "streetview", "upload_url": None}
+    assert body["cover"] == {"source": "streetview", "upload_url": None, "photo": None}
     specs = report_fields.fields_for("default", version_row=db.get_version(path, rid, 1))
     assert list(body["fields"]) == list(specs)
     for name, f in body["fields"].items():

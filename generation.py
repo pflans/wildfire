@@ -300,7 +300,7 @@ def regenerate_report(job, ctx):
         notes=notes, actor=ctx.actor,
         stage_cover=lambda upload: storage.stage_cover(ctx.storage_root, ctx.staging, upload),
         map_settings=map_settings, queue_ai_edit=config.AI_ENABLED,
-        lookup_failures=lookup_failures(notes),
+        lookup_failures=lookup_failures(notes), general_notes=computed["general_notes"],
     )
 
 
