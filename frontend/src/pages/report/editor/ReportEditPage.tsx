@@ -75,6 +75,8 @@ export function ReportEditPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [snack, setSnack] = useState<Snack | null>(null);
   const [aiStates, setAIStates] = useState<Record<string, string>>({});
+  // Thumbnail URL of each general note photo field, from the report's photos.
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   // The AI state of each section Recommendations field, from the latest AI edit.
   const [sectionAIStates, setSectionAIStates] = useState<Record<string, string>>({});
   // Unsaved text of accepted AI edit fields, saved with the overrides.
@@ -113,6 +115,28 @@ export function ReportEditPage() {
   const fieldsByName: Record<string, Field> = Object.fromEntries(
     Object.entries(report?.fields ?? {}).map(([name, f]) => [name, { ...f, name }]),
   );
+  const hasPhotos = Object.values(fieldsByName).some((f) => f.origin === "photo");
+
+  useEffect(() => {
+    if (!hasPhotos) return;
+    let cancelled = false;
+    api
+      .GET("/api/v1/reports/{report_id}/photos", { params: { path: { report_id: id } } })
+      .then(unwrap)
+      .then(
+        ({ photos }) =>
+          !cancelled &&
+          setPhotoUrls(
+            Object.fromEntries(photos.flatMap((p) => (p.url ? [[`photo:${p.key}`, p.url]] : []))),
+          ),
+        // Without thumbnails the checkboxes still work.
+        () => {},
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [id, hasPhotos]);
+
   // The drafts that change a field, with that field.
   const changes = Object.entries(drafts).flatMap(([name, input]) => {
     const field = fieldsByName[name];
@@ -332,6 +356,7 @@ export function ReportEditPage() {
               ? sectionAIStates[field.name]
               : undefined
         }
+        photoUrl={photoUrls[field.name]}
         disabled={archived || busy}
         onChange={(input) => edit(field.name, input)}
         onBlur={() => check(field.name)}
