@@ -397,7 +397,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The photos taken on the property, from the current version: the GENERAL NOTES layer's, then the treatment polygons' (Recommendations) and the markers' (Observations). Any of them can be selected as the cover. */
+        /** @description The photos taken on the property, from the current version: the GENERAL NOTES layer's, then the treatment polygons' (Recommendations) and the markers' (Observations). Before the first version, they are fetched from ArcGIS. Any of them can be selected as the cover. */
         get: operations["listReportPhotos"];
         put?: never;
         post?: never;
@@ -417,7 +417,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Copy one of the current version's photos in as the uploaded cover and select it. It replaces an earlier upload and shows from the next regeneration on. */
+        /** @description Copy one of the current version's photos (before the first version, one listReportPhotos fetched) in as the uploaded cover and select it. It replaces an earlier upload and shows from the next regeneration on. */
         put: operations["selectReportCoverPhoto"];
         post?: never;
         delete?: never;
@@ -1180,7 +1180,7 @@ export interface components {
             photos: components["schemas"]["Photo"][];
         };
         SelectCoverPhoto: {
-            /** @description Key of one of the current version's photos (see listReportPhotos) */
+            /** @description Key of one of the photos listReportPhotos lists */
             photo: string;
         };
         ProjectFilter: {
@@ -2278,6 +2278,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NOT_FOUND"];
+            502: components["responses"]["BAD_GATEWAY"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

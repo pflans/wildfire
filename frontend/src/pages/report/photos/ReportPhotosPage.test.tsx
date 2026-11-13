@@ -10,6 +10,7 @@ const report = {
   id: 4,
   address: "PARK CITY | 9828 N SummitView Dr",
   status: "ready",
+  current_version: 3 as number | null,
   override_count: 0,
   fields: {},
   overrides: [],
@@ -29,9 +30,9 @@ const PHOTOS = [
 type Sent = { method: string; path: string; body?: unknown };
 
 /** Fake the report, photos and cover photo API; `coverStatus` fails the cover request. */
-function mockApi(photos: Photo[] = PHOTOS, coverStatus = 200) {
+function mockApi(photos: Photo[] = PHOTOS, coverStatus = 200, start = report) {
   const sent: Sent[] = [];
-  let current = report;
+  let current = start;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input as Request;
     const path = new URL(request.url).pathname;
@@ -108,7 +109,15 @@ describe("ReportPhotosPage", () => {
     renderApp("/reports/4/photos");
 
     expect(await screen.findByRole("heading", { name: "No photos" })).toBeInTheDocument();
+    expect(screen.getByText(/The current version has no photos/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Observations" })).not.toBeInTheDocument();
+  });
+
+  it("says ArcGIS has no photos before the first version", async () => {
+    mockApi([], 200, { ...report, current_version: null });
+    renderApp("/reports/4/photos");
+
+    expect(await screen.findByText(/ArcGIS has no photos/)).toBeInTheDocument();
   });
 
   it("shows a not-found page for an unknown report", async () => {

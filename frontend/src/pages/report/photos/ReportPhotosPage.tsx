@@ -37,7 +37,8 @@ function coverText(report: Report, photos: Photo[]): string {
 /**
  * Report photos (#241): every photo the field crew took on the property, from the General
  * notes, Recommendations and Observations layers. One of them can be picked as the cover, the
- * only photo on the report's front page; it shows from the next regeneration on.
+ * only photo on the report's front page; it shows from the next regeneration on. Before the
+ * first generation, the API fetches them from ArcGIS.
  */
 export function ReportPhotosPage() {
   const id = Number(useParams().id);
@@ -169,8 +170,8 @@ export function ReportPhotosPage() {
         <section className="card empty">
           <h2>No photos</h2>
           <p className="muted">
-            The current version has no photos in the General notes, Recommendations or Observations
-            layers.
+            {report.current_version == null ? "ArcGIS has" : "The current version has"} no photos
+            in the General notes, Recommendations or Observations layers.
           </p>
         </section>
       ) : (

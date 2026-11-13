@@ -221,6 +221,39 @@ def render_map_preview(db_path, report_id, map_settings):
     )
 
 
+def fetch_live_photos(db_path, storage_root, report_id):
+    """The photos on the report's property straight from ArcGIS, for the Photos tab of a
+    report with no version yet: the general notes' and the locations of concern's photos, as
+    the next generation would fetch them, saved into storage.live_photos_relpath with a
+    photos.json listing. Returns (relpath, photos as locations_of_concern.report_photos lists
+    them). Raises GenerationError when the property cannot be located."""
+    objectid = db.get_report_summary(db_path, report_id)["objectid"]
+    ctx = JobContext(db_path=db_path, storage_root="", staging="", progress=lambda *args: None)
+    lat, lon, parcel, _, _ = _locate(objectid, ctx)
+    area = (parcel["geometry"] if parcel
+            else geometry.point_buffer(lat, lon, geometry.NO_PARCEL_BUFFER_M))
+    relpath = storage.live_photos_relpath(report_id)
+    image_dir = os.path.join(storage_root, relpath, "images")
+    os.makedirs(image_dir, exist_ok=True)
+    locations, _ = locations_of_concern.fetch_locations_of_concern(area, image_dir)
+    general_notes, _ = locations_of_concern.fetch_general_notes(area, image_dir)
+    photos = locations_of_concern.report_photos(general_notes, locations)
+    with open(os.path.join(storage_root, relpath, "photos.json"), "w") as f:
+        json.dump(photos, f)
+    return relpath, photos
+
+
+def live_photos(storage_root, report_id):
+    """(relpath, photos) that fetch_live_photos last saved for the report; photos is []
+    before the first fetch."""
+    relpath = storage.live_photos_relpath(report_id)
+    try:
+        with open(os.path.join(storage_root, relpath, "photos.json")) as f:
+            return relpath, json.load(f)
+    except FileNotFoundError:
+        return relpath, []
+
+
 def lookup_failures(notes):
     """The notes that report a failed lookup (e.g. "locations of concern lookup failed: ..."),
     as opposed to fallbacks and missing data such as "no parcel found"."""

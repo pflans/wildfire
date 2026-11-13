@@ -10,6 +10,7 @@ from PIL import Image
 
 import app as app_module
 import db
+import locations_of_concern
 from api import reports as reports_api
 from jobs_support import actions, fake_services, run, seed_report, sql, versions
 
@@ -292,9 +293,8 @@ def _save_photo(image_dir, name, color):
     Image.new("RGB", (8, 6), color).save(os.path.join(image_dir, name), "JPEG")
 
 
-@pytest.fixture
-def photographed(client, path, root, rid, fakes):
-    """The report regenerated with a general note photo and a marker photo; returns v2."""
+def _fake_photos(fakes):
+    """The fake ArcGIS layers have a general note photo and a marker photo."""
     def notes(area, image_dir):
         _save_photo(image_dir, "note_1_1.jpg", "green")
         return [{"id": "note-4", "number": 1, "label": "General note 1", "notes": "Oak stand",
@@ -308,6 +308,13 @@ def photographed(client, path, root, rid, fakes):
 
     fakes.locations_of_concern.fetch_general_notes.side_effect = notes
     fakes.locations_of_concern.fetch_locations_of_concern.side_effect = locations
+    fakes.locations_of_concern.report_photos.side_effect = locations_of_concern.report_photos
+
+
+@pytest.fixture
+def photographed(client, path, root, rid, fakes):
+    """The report regenerated with a general note photo and a marker photo; returns v2."""
+    _fake_photos(fakes)
     return regenerate(client, path, root, rid)
 
 
@@ -344,10 +351,43 @@ def test_photos_of_a_version_saved_before_general_notes(client, rid):
     assert photos(client, rid) == []
 
 
-def test_photos_of_a_report_without_a_version_or_unknown_is_empty_or_404(client, path, root):
+def test_photos_of_a_report_without_a_version_are_fetched_from_arcgis(client, path, root, fakes):
+    _fake_photos(fakes)
     rid = seed_report(path, root, objectid=2, with_version=False)
-    assert photos(client, rid) == []
+
+    listed = photos(client, rid)
+
+    images = f"/files/reports/{rid}/photos/images"
+    assert [(p["key"], p["url"]) for p in listed] == [
+        ("note-4/1", f"{images}/note_1_1.jpg"), ("marker-12/1", f"{images}/concern_1_1.jpg")]
+    assert client.get(listed[1]["url"]).status_code == 200
+    # The parcel the next generation would use.
+    area = fakes.locations_of_concern.fetch_general_notes.call_args.args[0]
+    assert area == fakes.geometry.find_containing_feature.return_value["geometry"]
     error(client.get(f"{REPORTS}/999/photos"), 404)
+
+
+def test_photos_of_a_report_without_a_version_when_arcgis_fails(client, path, root, fakes):
+    fakes.locations_of_concern.fetch_locations_of_concern.side_effect = RuntimeError("down")
+    rid = seed_report(path, root, objectid=2, with_version=False)
+
+    assert "down" in error(client.get(f"{REPORTS}/{rid}/photos"), 502)["message"]
+
+
+def test_selecting_a_photo_before_the_first_version(client, path, root, fakes):
+    _fake_photos(fakes)
+    rid = seed_report(path, root, objectid=2, with_version=False)
+    # Not listed yet, so there is nothing to copy in.
+    error(select_photo(client, rid, "marker-12/1"), 422)
+    photos(client, rid)
+
+    resp = select_photo(client, rid, "marker-12/1")
+
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    assert resp.get_json()["cover"]["photo"] == "marker-12/1"
+    with open(os.path.join(root, f"reports/{rid}/photos/images/concern_1_1.jpg"), "rb") as f:
+        assert client.get(resp.get_json()["cover"]["upload_url"]).data == f.read()
+    assert regenerate(client, path, root, rid)["cover_image_path"] == "images/cover.jpg"
 
 
 def test_selecting_a_photo_copies_it_in_as_the_cover(client, path, root, rid, photographed):
