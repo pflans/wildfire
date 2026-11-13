@@ -125,7 +125,8 @@ def test_version_bundle_renders_the_project_template(tmp_path):
 
     assert "Vacant Land<br>Wildfire Risk Assessment" in html
     assert "<strong>Prepared for:</strong><br>Deer Crest Master Association" in html
-    assert html.count('class="page ') == 3
+    # The three report pages and a page of polygon and marker photos.
+    assert html.count('class="page ') == 4
     assert "Site Conditions and Mitigation Recommendations" in html
     # Findings from the locations of concern, leaving out blanks; Recommendations default to
     # the polygon's fuel type recommendation and the marker recommendations.
@@ -201,8 +202,8 @@ def test_vacant_land_lot_conditions_and_photos_from_the_general_notes():
     html = _notes_html({})
     assert "Existing Lot Conditions</h3>" in html
     assert ">Dense maple and Gambel oak stand.</p>" in html
-    # Five photos, four to a page, after the three report pages.
-    assert html.count('class="page ') == 5
+    # Five photos, four to a page, after the three report pages, then the polygon photos.
+    assert html.count('class="page ') == 6
     assert html.count("Photos of the existing lot conditions") == 2
     for name in ("note_1_1", "note_1_2", "note_2_1", "note_2_2", "note_2_3"):
         assert f'src="images/{name}.jpg"' in html
@@ -220,7 +221,7 @@ def test_vacant_land_leaves_out_hidden_photos():
     html = _notes_html({"photo:note-4/2": False, "photo:note-9/1": False, "photo:note-9/2": True})
     assert "note_1_2.jpg" not in html and "note_2_1.jpg" not in html
     assert 'src="images/note_1_1.jpg"' in html and 'src="images/note_2_2.jpg"' in html
-    assert html.count('class="page ') == 4
+    assert html.count('class="page ') == 5
     hide_all = {f"photo:{note['id']}/{n}": False
                 for note in GENERAL_NOTES for n in range(1, len(note["photos"]) + 1)}
     assert "Photos of the existing lot conditions" not in _notes_html(hide_all)
@@ -228,8 +229,27 @@ def test_vacant_land_leaves_out_hidden_photos():
 
 def test_vacant_land_without_general_notes_has_no_photo_pages():
     html = _notes_html({}, general_notes=[])
-    assert html.count('class="page ') == 3
+    assert html.count('class="page ') == 4
+    assert "Photos of the existing lot conditions" not in html
     assert "Existing Lot Conditions" not in html
+
+
+def test_vacant_land_shows_polygon_and_marker_photos_after_the_general_notes():
+    html = _notes_html({})
+    assert html.count("Photos from polygons and markers") == 1
+    for name in ("concern_1_1", "concern_1_2"):
+        assert f'src="images/{name}.jpg"' in html
+    assert '<figcaption>A</figcaption>' in html
+    assert html.index("note_2_3.jpg") < html.index("concern_1_1.jpg") < html.index("Conclusion and Disclaimer")
+
+
+def test_vacant_land_without_polygon_or_marker_photos_has_no_photo_pages():
+    data = _data("images/", locations_of_concern_json=json.dumps(
+        [{**concern, "photos": []} for concern in CONCERNS]))
+    html = report_render.render_html(report_render.build_context(
+        FIXTURE_ATTRS, report_render.version_report_view(data)), "vacant_land")
+    assert html.count('class="page ') == 3
+    assert "Photos from polygons and markers" not in html
 
 
 @pytest.mark.parametrize("shown", [None, 1, 0])
