@@ -7,7 +7,7 @@ pyproj
 numpy
 matplotlib
 Pillow
-playwright
+playwright==1.63.0
 gunicorn
 anthropic
 jsonschema
