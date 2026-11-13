@@ -155,6 +155,12 @@ class PhotoSchema(ma.Schema):
     url = ma.fields.String(allow_none=True)
 
 
+class PhotoListArgsSchema(ma.Schema):
+    refresh = ma.fields.Boolean(load_default=False, metadata={
+        "description": "Before the first version, fetch the photos from ArcGIS again instead "
+                       "of listing the stored ones"})
+
+
 class PhotoListSchema(ma.Schema):
     photos = ma.fields.List(ma.fields.Nested(PhotoSchema), required=True)
 
@@ -315,7 +321,7 @@ class SelectCoverSchema(ma.Schema):
 
 class SelectCoverPhotoSchema(ma.Schema):
     photo = ma.fields.String(required=True, metadata={
-        "description": "Key of one of the current version's photos (see listReportPhotos)"})
+        "description": "Key of one of the photos listReportPhotos lists"})
 
 
 class StrictBoolean(ma.fields.Boolean):
@@ -951,15 +957,22 @@ def preview_report_version_file(report_id, version, name):
 
 # --- Photos (#240) ----------------------------------------------------------------------------
 
-def _current_photos(report_id):
-    """(version row, photos) of the report's current version; (None, []) before the first."""
+def _current_photos(report_id, fetch=False, refresh=False):
+    """(storage path, photos) of the report's current version. Before the first version, the
+    photos stored from ArcGIS: fetched when `fetch` and not stored yet, or when `refresh`."""
     summary = db.get_report_summary(database(), report_id)
     if summary is None:
         not_found("Report", report_id)
     if summary["current_version"] is None:
-        return None, []
+        relpath, photos = generation.live_photos(storage.root(), report_id)
+        if not (fetch and (refresh or photos is None)):
+            return relpath, photos or []
+        try:
+            return generation.fetch_live_photos(database(), storage.root(), report_id)
+        except Exception as exc:
+            abort(502, f"Could not fetch the photos from ArcGIS: {exc}")
     version_row = db.get_version(database(), report_id, summary["current_version"])
-    return version_row, locations_of_concern.report_photos(
+    return version_row["storage_path"], locations_of_concern.report_photos(
         json.loads(version_row["general_notes_json"] or "[]"),
         json.loads(version_row["locations_of_concern_json"] or "[]"),
     )
@@ -970,15 +983,19 @@ def _current_photos(report_id):
     operationId="listReportPhotos",
     description="The photos taken on the property, from the current version: the GENERAL NOTES "
                 "layer's, then the treatment polygons' (Recommendations) and the markers' "
-                "(Observations). Any of them can be selected as the cover.",
+                "(Observations). Before the first version, they come from ArcGIS: fetched on "
+                "the first request and stored, then fetched again with `refresh`. Any of them "
+                "can be selected as the cover.",
 )
+@blp.arguments(PhotoListArgsSchema, location="query")
 @blp.response(200, PhotoListSchema)
 @blp.alt_response(404, response="NOT_FOUND")
-def list_report_photos(report_id):
-    version_row, photos = _current_photos(report_id)
+@blp.alt_response(502, response="BAD_GATEWAY", description=(
+    "The report has no version yet and its photos could not be fetched from ArcGIS"))
+def list_report_photos(args, report_id):
+    storage_path, photos = _current_photos(report_id, fetch=True, refresh=args["refresh"])
     return {"photos": [
-        {**photo, "url": storage.asset_url(version_row["storage_path"],
-                                           f"images/{photo['filename']}")}
+        {**photo, "url": storage.asset_url(storage_path, f"images/{photo['filename']}")}
         for photo in photos
     ]}
 
@@ -986,8 +1003,9 @@ def list_report_photos(report_id):
 @blp.route("/<int:report_id>/cover/photo", methods=["PUT"])
 @blp.doc(
     operationId="selectReportCoverPhoto",
-    description="Copy one of the current version's photos in as the uploaded cover and select "
-                "it. It replaces an earlier upload and shows from the next regeneration on.",
+    description="Copy one of the current version's photos (before the first version, one "
+                "listReportPhotos fetched) in as the uploaded cover and select it. It replaces "
+                "an earlier upload and shows from the next regeneration on.",
 )
 @blp.arguments(SelectCoverPhotoSchema, location="json")
 @blp.response(200, ReportDetailSchema)
@@ -996,12 +1014,12 @@ def list_report_photos(report_id):
 @blp.alt_response(422, response="UNPROCESSABLE_ENTITY",
                   description="The current version has no photo with that key")
 def select_report_cover_photo(body, report_id):
-    version_row, photos = _current_photos(report_id)
+    storage_path, photos = _current_photos(report_id)
     photo = next((p for p in photos if p["key"] == body["photo"]), None)
-    if photo is None or not version_row["storage_path"]:
+    if photo is None or not storage_path:
         abort(422, details={"json": {"photo": [
             f"The current version has no photo {body['photo']!r}."]}})
-    path = os.path.join(storage.root(), version_row["storage_path"], "images", photo["filename"])
+    path = os.path.join(storage.root(), storage_path, "images", photo["filename"])
     with open(path, "rb") as f:
         data = f.read()
     details = {"photo": photo["key"], "content_type": "image/jpeg", "bytes": len(data)}

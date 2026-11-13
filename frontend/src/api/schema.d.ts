@@ -397,7 +397,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The photos taken on the property, from the current version: the GENERAL NOTES layer's, then the treatment polygons' (Recommendations) and the markers' (Observations). Any of them can be selected as the cover. */
+        /** @description The photos taken on the property, from the current version: the GENERAL NOTES layer's, then the treatment polygons' (Recommendations) and the markers' (Observations). Before the first version, they come from ArcGIS: fetched on the first request and stored, then fetched again with `refresh`. Any of them can be selected as the cover. */
         get: operations["listReportPhotos"];
         put?: never;
         post?: never;
@@ -417,7 +417,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Copy one of the current version's photos in as the uploaded cover and select it. It replaces an earlier upload and shows from the next regeneration on. */
+        /** @description Copy one of the current version's photos (before the first version, one listReportPhotos fetched) in as the uploaded cover and select it. It replaces an earlier upload and shows from the next regeneration on. */
         put: operations["selectReportCoverPhoto"];
         post?: never;
         delete?: never;
@@ -1180,7 +1180,7 @@ export interface components {
             photos: components["schemas"]["Photo"][];
         };
         SelectCoverPhoto: {
-            /** @description Key of one of the current version's photos (see listReportPhotos) */
+            /** @description Key of one of the photos listReportPhotos lists */
             photo: string;
         };
         ProjectFilter: {
@@ -2259,7 +2259,10 @@ export interface operations {
     };
     listReportPhotos: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Before the first version, fetch the photos from ArcGIS again instead of listing the stored ones */
+                refresh?: boolean;
+            };
             header?: never;
             path: {
                 report_id: number;
@@ -2278,6 +2281,8 @@ export interface operations {
                 };
             };
             404: components["responses"]["NOT_FOUND"];
+            422: components["responses"]["UNPROCESSABLE_ENTITY"];
+            502: components["responses"]["BAD_GATEWAY"];
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };

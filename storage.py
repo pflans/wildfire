@@ -30,6 +30,11 @@ def version_relpath(report_id, version):
     return f"reports/{report_id}/v{version}"
 
 
+def live_photos_relpath(report_id):
+    """Where the Photos tab keeps the photos it fetched for a report with no version yet."""
+    return f"reports/{report_id}/photos"
+
+
 def staging_dir(root_dir, report_id, job_id, attempt):
     """A fresh working directory (with images/) next to the report's version directories."""
     path = os.path.join(
