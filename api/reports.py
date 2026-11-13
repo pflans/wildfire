@@ -155,6 +155,12 @@ class PhotoSchema(ma.Schema):
     url = ma.fields.String(allow_none=True)
 
 
+class PhotoListArgsSchema(ma.Schema):
+    refresh = ma.fields.Boolean(load_default=False, metadata={
+        "description": "Before the first version, fetch the photos from ArcGIS again instead "
+                       "of listing the stored ones"})
+
+
 class PhotoListSchema(ma.Schema):
     photos = ma.fields.List(ma.fields.Nested(PhotoSchema), required=True)
 
@@ -951,15 +957,16 @@ def preview_report_version_file(report_id, version, name):
 
 # --- Photos (#240) ----------------------------------------------------------------------------
 
-def _current_photos(report_id, fetch=False):
+def _current_photos(report_id, fetch=False, refresh=False):
     """(storage path, photos) of the report's current version. Before the first version, the
-    photos fetched live from ArcGIS: fetched again when `fetch`, else the last fetch's."""
+    photos stored from ArcGIS: fetched when `fetch` and not stored yet, or when `refresh`."""
     summary = db.get_report_summary(database(), report_id)
     if summary is None:
         not_found("Report", report_id)
     if summary["current_version"] is None:
-        if not fetch:
-            return generation.live_photos(storage.root(), report_id)
+        relpath, photos = generation.live_photos(storage.root(), report_id)
+        if not (fetch and (refresh or photos is None)):
+            return relpath, photos or []
         try:
             return generation.fetch_live_photos(database(), storage.root(), report_id)
         except Exception as exc:
@@ -976,15 +983,17 @@ def _current_photos(report_id, fetch=False):
     operationId="listReportPhotos",
     description="The photos taken on the property, from the current version: the GENERAL NOTES "
                 "layer's, then the treatment polygons' (Recommendations) and the markers' "
-                "(Observations). Before the first version, they are fetched from ArcGIS. Any "
-                "of them can be selected as the cover.",
+                "(Observations). Before the first version, they come from ArcGIS: fetched on "
+                "the first request and stored, then fetched again with `refresh`. Any of them "
+                "can be selected as the cover.",
 )
+@blp.arguments(PhotoListArgsSchema, location="query")
 @blp.response(200, PhotoListSchema)
 @blp.alt_response(404, response="NOT_FOUND")
 @blp.alt_response(502, response="BAD_GATEWAY", description=(
     "The report has no version yet and its photos could not be fetched from ArcGIS"))
-def list_report_photos(report_id):
-    storage_path, photos = _current_photos(report_id, fetch=True)
+def list_report_photos(args, report_id):
+    storage_path, photos = _current_photos(report_id, fetch=True, refresh=args["refresh"])
     return {"photos": [
         {**photo, "url": storage.asset_url(storage_path, f"images/{photo['filename']}")}
         for photo in photos

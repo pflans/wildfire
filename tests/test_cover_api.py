@@ -367,6 +367,20 @@ def test_photos_of_a_report_without_a_version_are_fetched_from_arcgis(client, pa
     error(client.get(f"{REPORTS}/999/photos"), 404)
 
 
+def test_photos_before_the_first_version_are_stored_until_a_refresh(client, path, root, fakes):
+    _fake_photos(fakes)
+    rid = seed_report(path, root, objectid=2, with_version=False)
+    fetches = fakes.locations_of_concern.fetch_general_notes
+
+    first = photos(client, rid)
+    assert photos(client, rid) == first
+    assert fetches.call_count == 1
+
+    resp = client.get(f"{REPORTS}/{rid}/photos?refresh=true")
+    assert resp.get_json()["photos"] == first
+    assert fetches.call_count == 2
+
+
 def test_photos_of_a_report_without_a_version_when_arcgis_fails(client, path, root, fakes):
     fakes.locations_of_concern.fetch_locations_of_concern.side_effect = RuntimeError("down")
     rid = seed_report(path, root, objectid=2, with_version=False)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, api, unwrap, type Schemas } from "../../../api/client";
 import { addressOf, errorMessage } from "../../../lib/format";
@@ -38,7 +38,7 @@ function coverText(report: Report, photos: Photo[]): string {
  * Report photos (#241): every photo the field crew took on the property, from the General
  * notes, Recommendations and Observations layers. One of them can be picked as the cover, the
  * only photo on the report's front page; it shows from the next regeneration on. Before the
- * first generation, the API fetches them from ArcGIS.
+ * first generation, they come from ArcGIS, stored on the first visit; Refresh fetches them again.
  */
 export function ReportPhotosPage() {
   const id = Number(useParams().id);
@@ -46,13 +46,21 @@ export function ReportPhotosPage() {
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  // Set by Refresh: the next load fetches the photos from ArcGIS again.
+  const refreshNext = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     const path = { params: { path: { report_id: id } } };
+    const refresh = refreshNext.current;
+    refreshNext.current = false;
     Promise.all([
       api.GET("/api/v1/reports/{report_id}", path).then(unwrap),
-      api.GET("/api/v1/reports/{report_id}/photos", path).then(unwrap),
+      api
+        .GET("/api/v1/reports/{report_id}/photos", {
+          params: { path: { report_id: id }, query: refresh ? { refresh } : {} },
+        })
+        .then(unwrap),
     ]).then(
       ([report, list]) => !cancelled && setLoad({ kind: "ok", report, photos: list.photos }),
       (error: unknown) => {
@@ -155,6 +163,23 @@ export function ReportPhotosPage() {
           regeneration on.
         </p>
         <p className="small muted">Current cover: {coverText(report, photos)}</p>
+        {report.current_version == null && (
+          <p className="small muted">
+            Not generated yet: these photos were fetched from ArcGIS and are kept until you refresh.{" "}
+            <button
+              type="button"
+              className="btn text sm"
+              onClick={() => {
+                refreshNext.current = true;
+                setNotice(null);
+                setLoad({ kind: "loading" });
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Refresh from ArcGIS
+            </button>
+          </p>
+        )}
         {notice && (
           <div
             className={notice.error ? "field-error" : "small"}
@@ -170,8 +195,8 @@ export function ReportPhotosPage() {
         <section className="card empty">
           <h2>No photos</h2>
           <p className="muted">
-            {report.current_version == null ? "ArcGIS has" : "The current version has"} no photos
-            in the General notes, Recommendations or Observations layers.
+            {report.current_version == null ? "ArcGIS has" : "The current version has"} no photos in
+            the General notes, Recommendations or Observations layers.
           </p>
         </section>
       ) : (

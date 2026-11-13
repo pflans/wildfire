@@ -27,7 +27,7 @@ const PHOTOS = [
   photo("marker-12/1", "observations", "Marker 2", "Woodpile against the deck"),
 ];
 
-type Sent = { method: string; path: string; body?: unknown };
+type Sent = { method: string; path: string; search: string; body?: unknown };
 
 /** Fake the report, photos and cover photo API; `coverStatus` fails the cover request. */
 function mockApi(photos: Photo[] = PHOTOS, coverStatus = 200, start = report) {
@@ -35,9 +35,9 @@ function mockApi(photos: Photo[] = PHOTOS, coverStatus = 200, start = report) {
   let current = start;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input as Request;
-    const path = new URL(request.url).pathname;
+    const { pathname: path, search } = new URL(request.url);
     const body: unknown = request.method === "GET" ? undefined : await request.json();
-    sent.push({ method: request.method, path, body });
+    sent.push({ method: request.method, path, search, body });
     if (path === "/api/v1/reports/4") return jsonResponse(current);
     if (path === "/api/v1/reports/4/photos") return jsonResponse({ photos });
     if (path === "/api/v1/reports/4/cover/photo") {
@@ -81,6 +81,7 @@ describe("ReportPhotosPage", () => {
     expect(sent.at(-1)).toEqual({
       method: "PUT",
       path: "/api/v1/reports/4/cover/photo",
+      search: "",
       body: { photo: "marker-12/1" },
     });
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -111,6 +112,25 @@ describe("ReportPhotosPage", () => {
     expect(await screen.findByRole("heading", { name: "No photos" })).toBeInTheDocument();
     expect(screen.getByText(/The current version has no photos/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Observations" })).not.toBeInTheDocument();
+  });
+
+  it("refreshes the photos from ArcGIS before the first version", async () => {
+    const sent = mockApi(PHOTOS, 200, { ...report, current_version: null });
+    renderApp("/reports/4/photos");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh from ArcGIS" }));
+
+    await screen.findByRole("region", { name: "General notes" });
+    const lists = sent.filter((s) => s.path === "/api/v1/reports/4/photos");
+    expect(lists.map((s) => s.search)).toEqual(["", "?refresh=true"]);
+  });
+
+  it("has no Refresh once the report has a version", async () => {
+    mockApi();
+    renderApp("/reports/4/photos");
+
+    await screen.findByRole("region", { name: "General notes" });
+    expect(screen.queryByRole("button", { name: "Refresh from ArcGIS" })).not.toBeInTheDocument();
   });
 
   it("says ArcGIS has no photos before the first version", async () => {

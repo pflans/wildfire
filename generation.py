@@ -225,7 +225,7 @@ def fetch_live_photos(db_path, storage_root, report_id):
     """The photos on the report's property straight from ArcGIS, for the Photos tab of a
     report with no version yet: the general notes' and the locations of concern's photos, as
     the next generation would fetch them, saved into storage.live_photos_relpath with a
-    photos.json listing. Returns (relpath, photos as locations_of_concern.report_photos lists
+    photos.json listing that live_photos reads back. Returns (relpath, photos as locations_of_concern.report_photos lists
     them). Raises GenerationError when the property cannot be located."""
     objectid = db.get_report_summary(db_path, report_id)["objectid"]
     ctx = JobContext(db_path=db_path, storage_root="", staging="", progress=lambda *args: None)
@@ -244,14 +244,14 @@ def fetch_live_photos(db_path, storage_root, report_id):
 
 
 def live_photos(storage_root, report_id):
-    """(relpath, photos) that fetch_live_photos last saved for the report; photos is []
+    """(relpath, photos) that fetch_live_photos last saved for the report; photos is None
     before the first fetch."""
     relpath = storage.live_photos_relpath(report_id)
     try:
         with open(os.path.join(storage_root, relpath, "photos.json")) as f:
             return relpath, json.load(f)
     except FileNotFoundError:
-        return relpath, []
+        return relpath, None
 
 
 def lookup_failures(notes):
