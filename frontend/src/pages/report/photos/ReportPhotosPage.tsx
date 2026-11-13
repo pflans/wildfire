@@ -11,7 +11,9 @@ type Load =
   | { kind: "loading" }
   | { kind: "not-found"; message: string }
   | { kind: "error"; message: string }
-  | { kind: "ok"; report: Report; photos: Photo[] };
+  // photos is null while they load: the report shows first, since fetching the photos from
+  // ArcGIS before the first version takes a while.
+  | { kind: "ok"; report: Report; photos: Photo[] | null };
 
 // The layers the photos come from, in the order the API lists them (locations_of_concern.PHOTO_LAYERS).
 const LAYERS = [
@@ -26,10 +28,11 @@ function photoName(photo: Photo): string {
 }
 
 /** What the report's cover is now, for the line above the photos. */
-function coverText(report: Report, photos: Photo[]): string {
+function coverText(report: Report, photos: Photo[] | null): string {
   const { source, photo } = report.cover;
   if (source !== "upload") return "Google Street View";
   if (!photo) return "An uploaded image";
+  if (!photos) return "A photo";
   const match = photos.find((p) => p.key === photo);
   return match ? photoName(match) : "A photo from an earlier version";
 }
@@ -54,8 +57,18 @@ export function ReportPhotosPage() {
     const path = { params: { path: { report_id: id } } };
     const refresh = refreshNext.current;
     refreshNext.current = false;
+    const report = api.GET("/api/v1/reports/{report_id}", path).then(unwrap);
+    // Show the page while the photos load, unless they are already in.
+    report.then(
+      (report) =>
+        !cancelled &&
+        setLoad((prev) =>
+          prev.kind === "ok" && prev.photos ? prev : { kind: "ok", report, photos: null },
+        ),
+      () => {},
+    );
     Promise.all([
-      api.GET("/api/v1/reports/{report_id}", path).then(unwrap),
+      report,
       api
         .GET("/api/v1/reports/{report_id}/photos", {
           params: { path: { report_id: id }, query: refresh ? { refresh } : {} },
@@ -136,7 +149,7 @@ export function ReportPhotosPage() {
           body: { photo: photo.key },
         }),
       );
-      setLoad({ kind: "ok", report: updated, photos });
+      setLoad({ kind: "ok", report: updated, photos: photos ?? [] });
       setNotice({ text: `Cover set to ${photoName(photo)}. Regenerate to update the report.` });
     } catch (error) {
       setNotice({ text: errorMessage(error), error: true });
@@ -163,7 +176,7 @@ export function ReportPhotosPage() {
           regeneration on.
         </p>
         <p className="small muted">Current cover: {coverText(report, photos)}</p>
-        {report.current_version == null && (
+        {report.current_version == null && photos !== null && (
           <p className="small muted">
             Not generated yet: these photos were fetched from ArcGIS and are kept until you refresh.{" "}
             <button
@@ -172,7 +185,7 @@ export function ReportPhotosPage() {
               onClick={() => {
                 refreshNext.current = true;
                 setNotice(null);
-                setLoad({ kind: "loading" });
+                setLoad({ kind: "ok", report, photos: null });
                 setAttempt((n) => n + 1);
               }}
             >
@@ -191,7 +204,25 @@ export function ReportPhotosPage() {
         )}
       </div>
 
-      {photos.length === 0 ? (
+      {photos === null ? (
+        <section className="card photos-loading" aria-busy="true">
+          <div className="loadbar" aria-hidden="true"></div>
+          <div className="card-body" role="status">
+            <span className="i i-sync spin" aria-hidden="true"></span>
+            {report.current_version == null ? (
+              <span>
+                <b>Fetching the photos from ArcGIS…</b>
+                <br />
+                <span className="small muted">
+                  The report has not been generated yet, so this can take up to a minute.
+                </span>
+              </span>
+            ) : (
+              <b>Loading photos…</b>
+            )}
+          </div>
+        </section>
+      ) : photos.length === 0 ? (
         <section className="card empty">
           <h2>No photos</h2>
           <p className="muted">
