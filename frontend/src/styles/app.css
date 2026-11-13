@@ -399,6 +399,15 @@ button.chip {
 .photos-intro {
   margin-bottom: var(--s4);
 }
+.photos-loading {
+  overflow: hidden;
+}
+.photos-loading .card-body {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s6) var(--s5);
+}
 .photos + .photos {
   margin-top: var(--s4);
 }

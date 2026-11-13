@@ -29,8 +29,9 @@ const PHOTOS = [
 
 type Sent = { method: string; path: string; search: string; body?: unknown };
 
-/** Fake the report, photos and cover photo API; `coverStatus` fails the cover request. */
-function mockApi(photos: Photo[] = PHOTOS, coverStatus = 200, start = report) {
+/** Fake the report, photos and cover photo API; `coverStatus` fails the cover request and
+ * `slow` never answers the photos request. */
+function mockApi(photos: Photo[] = PHOTOS, coverStatus = 200, start = report, slow = false) {
   const sent: Sent[] = [];
   let current = start;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -39,7 +40,9 @@ function mockApi(photos: Photo[] = PHOTOS, coverStatus = 200, start = report) {
     const body: unknown = request.method === "GET" ? undefined : await request.json();
     sent.push({ method: request.method, path, search, body });
     if (path === "/api/v1/reports/4") return jsonResponse(current);
-    if (path === "/api/v1/reports/4/photos") return jsonResponse({ photos });
+    if (path === "/api/v1/reports/4/photos") {
+      return slow ? new Promise<Response>(() => {}) : jsonResponse({ photos });
+    }
     if (path === "/api/v1/reports/4/cover/photo") {
       if (coverStatus !== 200) {
         return jsonResponse({ error: { code: "conflict", message: "Report 4 is archived." } }, 409);
@@ -123,6 +126,15 @@ describe("ReportPhotosPage", () => {
     await screen.findByRole("region", { name: "General notes" });
     const lists = sent.filter((s) => s.path === "/api/v1/reports/4/photos");
     expect(lists.map((s) => s.search)).toEqual(["", "?refresh=true"]);
+  });
+
+  it("shows the page while the photos are fetched from ArcGIS", async () => {
+    mockApi(PHOTOS, 200, { ...report, current_version: null }, true);
+    renderApp("/reports/4/photos");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Fetching the photos from ArcGIS…");
+    expect(screen.getByRole("link", { name: "Photos" })).toHaveClass("active");
+    expect(screen.queryByRole("button", { name: "Refresh from ArcGIS" })).not.toBeInTheDocument();
   });
 
   it("has no Refresh once the report has a version", async () => {
